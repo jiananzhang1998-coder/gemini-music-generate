@@ -1,0 +1,6 @@
+{
+  "name": "Harmonic Atelier · C++17 算法和声与久石让风格钢琴伴奏工坊",
+  "description": "基于 C++17 算法的嵌套和声进行生成器与流行钢琴流动织体实时试听工坊，支持 4536251、1645、卡农与爵士进行，以及随机离调与同主音借用和弦变奏。",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

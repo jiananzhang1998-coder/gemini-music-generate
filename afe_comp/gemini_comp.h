@@ -1,0 +1,385 @@
+#ifndef GEMINI_COMP_H
+#define GEMINI_COMP_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ============================================================================
+ * AuraFlow (AFE) x Gemini Comp 3.0 Read-Only C17 Asset Interface
+ * ============================================================================
+ * Design Contract:
+ *  - Fixed 4/4 straight-beat grid: 3000 units/beat, 12000 units/bar,
+ *    24000 units per 2-bar odd/even song-bar cycle.
+ *  - Odd/Even phase follows song-absolute 0-based bar parity (bar & 1):
+ *      even index (0,2,4... -> "奇小节" Bar 1,3,5...) reads [0, 11999]
+ *      odd  index (1,3,5... -> "偶小节" Bar 2,4,6...) reads [12000, 23999]
+ *  - NO upper-register melody sparkles (> C5 / MIDI 72) in Comp:
+ *    high-register melody & ornamentation belong strictly to AFE Lead.
+ *  - Left-Hand piano accompaniment (bass anchor, wide-10th flow, Bar-4 LH
+ *    pickup) is RETAINED via explicit hand/gesture metadata so full two-hand
+ *    pianist feel survives while AFE host coordinates with standalone Bass.
+ *  - Pure read-only tables & bounded lookup API. No dynamic allocation,
+ *    no swing/humanize clock, no CC64 pedal stream, no GM program selection.
+ * ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+ * 1. Core Event & Pattern ABI (Exact Section 5 Boundary)
+ * ---------------------------------------------------------------------------- */
+
+typedef struct {
+    uint16_t at_units, dur_units, selector;
+    uint8_t velocity, op_flags;
+} ga_comp_event_t;
+
+enum { GA_ROW_A = 1u, GA_ROW_B = 2u, GA_BOTH_ROWS = 3u };
+enum { GA_REGULAR = 0, GA_DRUM_FILL = 1, GA_DRUMS_OFF = 2 };
+
+typedef struct {
+    uint16_t pattern_id, weight_x10, total_units, event_count;
+    uint8_t gk_index, row_mask, density, bar_use;
+    const ga_comp_event_t *events;
+} ga_comp_pattern_t;
+
+/* Core bounded query API (Section 5) */
+size_t ga_comp_pattern_count(uint8_t gk_index);
+const ga_comp_pattern_t *ga_comp_pattern_at(uint8_t gk_index, size_t ordinal);
+
+/* Direct lookup by stable pattern_id (returns NULL if not found) */
+const ga_comp_pattern_t *ga_comp_pattern_by_id(uint16_t pattern_id);
+size_t ga_comp_total_pattern_count(void);
+
+/* ----------------------------------------------------------------------------
+ * 2. Companion Voicing, Register, LH-Retention & AFE Path Binding Side Table
+ *    Keyed by pattern_id (never alters the 5-field ga_comp_event_t layout).
+ * ---------------------------------------------------------------------------- */
+
+typedef enum {
+    GA_STYLE_LOFI      = 0, /* GK-00, GK-01 */
+    GA_STYLE_JAZZ      = 1, /* GK-02, GK-03 */
+    GA_STYLE_RNB       = 2, /* GK-04, GK-05 */
+    GA_STYLE_POP       = 3, /* GK-06, GK-07 */
+    GA_STYLE_PIANOSONG = 4  /* GK-08, GK-09 */
+} ga_comp_style_t;
+
+typedef enum {
+    GA_ORIGIN_GEMINI_CORE_NEW     = 0, /* 30 core Gemini PT-xxA/B/C (new body) */
+    GA_ORIGIN_GEMINI_CORE_VARIANT = 1, /* Gemini core retaining performance variant */
+    GA_ORIGIN_AFE_REUSE_BODY      = 2, /* Adopted distinct AFE E... body */
+    GA_ORIGIN_COMPANION_DERIVED   = 3  /* Fill / Drums-Off / Narrow companion */
+} ga_comp_origin_t;
+
+typedef enum {
+    GA_PATH_DIRECT_EXTERNAL = 0, /* Ready now: Generic (50) + 17 BLOCK/CHOP textures */
+    GA_PATH_GROUP_HEAD_HOOK = 1, /* Needs host group-head hook on self-rhythmic ARP/ROLL/WASH/ANSWER */
+    GA_PATH_LOFI_DEDICATED  = 2, /* Lo-fi dedicated (ID 52): BED / SUPPORT / ANSWER */
+    GA_PATH_PIANOSONG_FLOW  = 3  /* Pianosong dedicated (ID 51): Two-Hand / Piano Flow */
+} ga_comp_entry_path_t;
+
+typedef enum {
+    GA_LH_NONE              = 0, /* Pure RH-only (e.g. AFE universal / Piano Flow RH cell) */
+    GA_LH_LOCKED_ANCHOR     = 1, /* Retained LH bass anchor locked to GK bass_follow_mask */
+    GA_LH_SHELL_GUIDE       = 2, /* Retained LH shell (1-7 / 1-3) cooperating with Bass */
+    GA_LH_WIDE_10TH_FLOW    = 3, /* Retained LH 1-5-10 / 1-5-8-9-10 / 1-5-9-10-9-5 */
+    GA_LH_OCTAVE_EPIC       = 4  /* Retained LH octave anchor for Pop/Cinematic */
+} ga_comp_lh_mode_t;
+
+typedef enum {
+    GA_LOFI_ROLE_ANY     = 0,
+    GA_LOFI_ROLE_BED     = 1,
+    GA_LOFI_ROLE_SUPPORT = 2,
+    GA_LOFI_ROLE_ANSWER  = 3
+} ga_comp_lofi_role_t;
+
+typedef enum {
+    GA_DUAL_STEP_NA            = 0, /* GK has no dual-marked step */
+    GA_DUAL_STEP_REST          = 1, /* Explicitly rests on the dual-marked step */
+    GA_DUAL_STEP_SUSTAIN_ACROSS = 2, /* Prior voicing sustains cleanly across (no new head) */
+    GA_DUAL_STEP_STRIKE        = 3  /* Intentional musical strike */
+} ga_comp_dual_step_policy_t;
+
+/* Bitflags for ga_comp_voice_spec_t.spec_flags */
+enum {
+    GA_SPEC_NARROW_FALLBACK   = 1u << 0, /* Narrow-register variant (48-60 or Lo-fi 50-72) */
+    GA_SPEC_FLOW_WHITELIST_OK = 1u << 1, /* 4/4 straight, <=8 ev/bar, whole-chord (Flow eligible) */
+    GA_SPEC_HAS_LH_PICKUP     = 1u << 2, /* Retains optional Bar-4 LH chromatic pickup metadata */
+    GA_SPEC_CONTAINS_ROLL     = 1u << 3, /* Uses group-head + internal finger stagger */
+    GA_SPEC_ALLOWS_BEAT4_SOLO = 1u << 4  /* GK-08/09 Bar-4 solo piano turnaround */
+};
+
+typedef struct {
+    uint16_t pattern_id;
+    uint16_t group_root_id;      /* Stable group identity linking Regular / Fill / DrumsOff / Narrow */
+    uint16_t fill_companion_id;  /* 0 if none */
+    uint16_t drums_off_id;       /* 0 if none */
+    uint16_t narrow_variant_id;  /* 0 if self is already narrow */
+    uint16_t afe_source_id;      /* Original AFE ID (e.g. 65, 66, 67, 1379, 1417) or 0 for Gemini core */
+    uint8_t  style;              /* ga_comp_style_t */
+    uint8_t  origin;             /* ga_comp_origin_t */
+    uint8_t  entry_path;         /* ga_comp_entry_path_t */
+    uint8_t  primary_tex_id;     /* Canonical AFE texture case ID (0..52) */
+    uint8_t  secondary_tex_id;   /* Secondary AFE texture case ID (0..52, or 255 if none) */
+    uint8_t  rh_min_midi;        /* Hard RH lower bound (48=C3 or 50=D3) */
+    uint8_t  rh_max_midi;        /* Hard RH upper bound (60=C4 narrow or 72=C5 standard; NEVER >72) */
+    uint8_t  min_attack_voices;  /* Minimum voices per single RH attack (1..3) */
+    uint8_t  norm_attack_voices; /* Normal voices per single RH attack (1..3) */
+    uint8_t  max_attack_voices;  /* Max voices per single RH attack incl. optional 4th (1..4) */
+    uint8_t  peak_held_keys;     /* Peak simultaneous held keys counting overlaps + LH if active */
+    uint8_t  lh_mode;            /* ga_comp_lh_mode_t (LH retained!) */
+    uint8_t  lofi_role;          /* ga_comp_lofi_role_t */
+    uint8_t  dual_step_policy;   /* ga_comp_dual_step_policy_t */
+    uint8_t  spec_flags;         /* GA_SPEC_* bitmask */
+    uint16_t lh_pickup_units;    /* Bar-4 LH pickup position in bar (e.g. 11250 = 4a) or 0 */
+    const char *code;            /* Stable ID string: "PT-00A".."PT-09C" or "AFE-00D".."AFE-09D" */
+    const char *afe_body_ref;    /* "NEW" or "E001"/"E005"/"E285"/etc. */
+    const char *pedal_tail_hint; /* Host pedal expectation (no CC64 emitted here) */
+} ga_comp_voice_spec_t;
+
+const ga_comp_voice_spec_t *ga_comp_voice_spec_by_id(uint16_t pattern_id);
+size_t ga_comp_voice_spec_count(void);
+const ga_comp_voice_spec_t *ga_comp_voice_spec_at(size_t index);
+
+/* ----------------------------------------------------------------------------
+ * 3. Per-Event Gesture & Hand/Voicing Subset Side Table
+ *    Keyed by (pattern_id, event_index).
+ *    Used whenever an attack needs top/inner/dyad/roll/LH-10th articulation
+ *    distinct from plain full-voicing block (op_flags=0, selector=0).
+ * ---------------------------------------------------------------------------- */
+
+typedef enum {
+    GA_HAND_RH_ONLY   = 0, /* Right-hand harmonic accompaniment */
+    GA_HAND_BOTH      = 1, /* Synchronized LH anchor + RH voicing */
+    GA_HAND_LH_ONLY   = 2  /* Retained LH wide-10th / shell / bass-lock step */
+} ga_comp_hand_t;
+
+typedef enum {
+    GA_GEST_FULL_BLOCK      = 0, /* Full current voicing (1-3 + opt 4th) */
+    GA_GEST_UPPER_DYAD      = 1, /* Top two voices of current RH voicing (<= C5) */
+    GA_GEST_INNER_THUMB     = 2, /* Single quiet inner-thumb ghost voice */
+    GA_GEST_TOP_VOICE_ONLY  = 3, /* Single upper chord voice inside C3-C5 (not >C5 Lead!) */
+    GA_GEST_ROLL_UP         = 4, /* Bottom-to-top harp/velvet roll; finger_gap_ms > 0 */
+    GA_GEST_ROLL_DOWN       = 5, /* Top-down raindrop / descending arp inside C3-C5 */
+    GA_GEST_CRUSHED_GRACE   = 6, /* Diatonic crushed grace hammer-on into cluster */
+    GA_GEST_ARP_UP          = 7, /* Single ascending arp step from current voicing */
+    GA_GEST_LH_10TH_STEP    = 8, /* Retained LH 1-5-8-9-10 wide-10th arpeggio step */
+    GA_GEST_QUARTAL_CLUSTER = 9, /* Modern R&B quartal/close cluster voicing */
+    GA_GEST_SOLO_TURNAROUND = 10 /* GK-08/09 Beat-4 piano solo turnaround note (<= C5) */
+} ga_comp_gesture_kind_t;
+
+typedef struct {
+    uint16_t pattern_id;
+    uint16_t event_index;   /* 0-based index into pattern->events[] */
+    uint8_t  hand;          /* ga_comp_hand_t */
+    uint8_t  gesture;       /* ga_comp_gesture_kind_t */
+    uint8_t  voice_count;   /* Sounding voices for this specific event (1..4) */
+    uint8_t  finger_gap_ms; /* Internal roll stagger per finger (0 for block, 15..60ms for roll) */
+    uint8_t  droppable_mask;/* Bitmask of voicing slots allowed to drop in narrow window (bit0=5th, bit1=7th, bit2=dupRoot) */
+    uint8_t  flags;         /* bit0=cross_chord_tie_ok, bit1=release_before_snare, bit2=lh_yield_if_bass_dense */
+} ga_comp_gesture_t;
+
+const ga_comp_gesture_t *ga_comp_gesture_for_event(uint16_t pattern_id, uint16_t event_index);
+size_t ga_comp_gesture_count(void);
+const ga_comp_gesture_t *ga_comp_gesture_at(size_t index);
+
+/* ----------------------------------------------------------------------------
+ * 4. Footprint & Diagnostics Helpers
+ * ---------------------------------------------------------------------------- */
+size_t ga_comp_rodata_bytes_estimate(void);
+
+/* ----------------------------------------------------------------------------
+ * 5. Full-Replacement C17 Comp Realization Engine ABI
+ *    Owns: voicing architecture (Drop 2 / Drop 3 / Drop 2&4 / Hisaishi Inner-2nd),
+ *    Berklee harmonic priority, Slash-Chord priority, actual-Bass b9/clearance
+ *    avoidance, Two-Phase voicing, Option A harmony-aware transitions & diatonic
+ *    crushed graces, rolled-chord group_id/roll_offset_ms expansion, cross-window
+ *    voice-leading continuity, and 4-level graceful fallback.
+ *
+ *    AFE Host retains: locked chords, register_by_role, actual Bass, single
+ *    GrooveContract 2.0 clock/swing/humanize (afe_gk_performed_tick on group_head),
+ *    CC64 sustain pedal, MIDI output, Drums/Bass/Pad, and post-backing Lead.
+ *
+ *    Zero dynamic allocation, zero mutable global state (ESP32-S3 safe).
+ * ---------------------------------------------------------------------------- */
+
+#define GA_COMP_UNITS_PER_BEAT  3000u
+#define GA_COMP_UNITS_PER_BAR   12000u
+#define GA_COMP_UNITS_PER_2BAR  24000u
+#define GA_COMP_NO_PC           255u
+#define GA_COMP_NO_MIDI         (-1)
+
+typedef enum {
+    GA_ARCH_DROP_2             = 0, /* Jazz / Lo-fi compact rootless Drop 2 */
+    GA_ARCH_DROP_3             = 1, /* R&B Neo-Soul / Slow-Jam / Brush open Drop 3 */
+    GA_ARCH_DROP_2_4           = 2, /* Pop / Cinematic open spread Drop 2&4 */
+    GA_ARCH_HISAISHI_INNER_2ND = 3  /* Pianosong acoustic inner-2nd sparkling add9/maj9 */
+} ga_comp_voicing_arch_t;
+
+typedef enum {
+    GA_FALLBACK_NONE            = 0, /* Exact pattern & full voicing realized */
+    GA_FALLBACK_NARROW          = 1, /* Auto-switched to narrow companion (48-60 / 50-72) */
+    GA_FALLBACK_REDUCED_VOICES  = 2, /* Narrow register: dropped P5/dupRoot/7th cleanly */
+    GA_FALLBACK_MINIMAL_PATTERN = 3, /* Short/empty window: emitted single clean block */
+    GA_FALLBACK_REST            = 4  /* Unplayable register/window: clean musical rest (0 notes) */
+} ga_comp_fallback_t;
+
+/* Bitflags for ga_comp_note_out_t.flags */
+enum {
+    GA_NOTE_GROUP_HEAD           = 1u << 0, /* AFE projects ONLY this note via afe_gk_performed_tick */
+    GA_NOTE_ROLL_MEMBER          = 1u << 1, /* Staggered roll finger; keep roll_offset_ms verbatim */
+    GA_NOTE_GRACE                = 1u << 2, /* Diatonic crushed grace (negative roll_offset_ms) */
+    GA_NOTE_TRANSITION           = 1u << 3, /* Option A harmony-aware transition into next_chord */
+    GA_NOTE_CROSS_TIE_OK         = 1u << 4, /* Common tone allowed to ring smoothly into next chord */
+    GA_NOTE_RELEASE_BEFORE_SNARE = 1u << 5  /* Crisp release cue before snare/fill boundary */
+};
+
+/* Locked chord contract provided by AFE HarmonicPlan */
+typedef struct {
+    uint8_t  root_pc;        /* 0..11 (C=0 .. B=11) */
+    uint8_t  bass_pc;        /* 0..11 (if != root_pc -> Slash Chord Priority!) */
+    uint16_t chord_pc_mask;  /* 12-bit mask of all chord tones */
+    uint16_t stable_pc_mask; /* 12-bit mask of R/3/5/7 core tones */
+    uint16_t color_pc_mask;  /* 12-bit mask of extensions (9/11/13/6/add9/#11) */
+    uint8_t  third_pc;       /* 0..11 or GA_COMP_NO_PC (255) for sus/power chords */
+    uint8_t  seventh_pc;     /* 0..11 or GA_COMP_NO_PC (255) for triads/6th */
+    uint16_t key_scale_mask; /* 12-bit active key scale mask for diatonic graces (0 = chromatic fallback) */
+    uint8_t  is_final_chord; /* 1 if final cadence chord of section/song */
+} ga_comp_chord_t;
+
+/* Single-window Comp realization request from AFE Host (one Comp per window) */
+typedef struct {
+    uint8_t  gk_index;              /* 0..9 (AFE GK 1..10 mapped to 0..9) */
+    uint8_t  drum_row;              /* GA_ROW_A (1) or GA_ROW_B (2) */
+    uint16_t song_bar;              /* 0-based absolute song bar (bar & 1 selects 2-bar phase!) */
+    uint16_t bar_offset_units;      /* Window start inside bar: 0..11999 (e.g. 0 or 6000 for split bar) */
+    uint16_t window_dur_units;      /* Window duration in straight units (e.g. 6000, 12000) */
+    uint8_t  bar_use;               /* GA_REGULAR (0), GA_DRUM_FILL (1), GA_DRUMS_OFF (2) */
+    uint8_t  lofi_role;             /* GA_LOFI_ROLE_ANY/BED/SUPPORT/ANSWER */
+    uint8_t  density_hint;          /* 0=sparse, 1=medium, 2=busy (used when pattern_id==0) */
+    uint8_t  phrase_bar_pos;        /* 0..3 within 4-bar phrase for dynamic arc [-4, 0, +6, +2] */
+
+    /* Instrument register & coordination contracts from AFE */
+    uint8_t  reg_lo;                /* Host register_by_role floor (e.g. 48 or 50) */
+    uint8_t  reg_hi;                /* Host register_by_role ceiling (capped <= 72 C5) */
+    uint8_t  max_voices;            /* Host max attack voices (1..4; 0 -> pattern default) */
+    uint8_t  actual_bass_midi;      /* Actual Bass MIDI played by AFE Bass track (0 if none) */
+    uint8_t  lead_floor_midi;       /* Optional Lead floor ceiling to yield below (0 if none) */
+    uint8_t  pianosong_unknown_lead;/* 1 -> strict 48..60 3-distinct-PC route (PLANNED_UNKNOWN) */
+    uint8_t  require_flow_whitelist;/* 1 -> restrict selection to GA_SPEC_FLOW_WHITELIST_OK */
+    uint8_t  allow_lh_inner;        /* 0 = pure RH Comp (AFE Bass owns low end); 1 = allow LH inner guide */
+
+    /* Pattern routing: explicit pattern_id > 0 overrides auto-selection;
+     * otherwise preferred_afe_tex_id (0..52, or 255 = auto by GK/role/density) routes 1-to-1. */
+    uint16_t pattern_id;
+    uint16_t preferred_afe_tex_id;  /* 0..52 canonical AFE profile/texture ID, or 255 for auto */
+    uint32_t seed;                  /* Deterministic tie-break seed */
+
+    /* Locked harmonic window + optional lookahead next chord (Option A transitions) */
+    ga_comp_chord_t chord;
+    uint8_t         has_next_chord;
+    ga_comp_chord_t next_chord;
+} ga_comp_window_req_t;
+
+/* Exact realized Comp note output (straight-beat units + roll group metadata) */
+typedef struct {
+    uint8_t  midi;           /* Exact MIDI pitch strictly inside effective [lo, hi] (NEVER clamped) */
+    uint8_t  velocity;       /* Musical performance velocity (1..127) */
+    uint8_t  voice_slot;     /* Stable inner-voice lane 0..3 (bottom..top) for host voice tracking */
+    uint8_t  hand;           /* GA_HAND_RH_ONLY (0) or GA_HAND_LH_ONLY (2) */
+    uint16_t start_units;    /* Window-relative straight-beat start [0, window_dur_units) */
+    uint16_t dur_units;      /* Straight-beat gate length (clipped cleanly to window/release) */
+    uint16_t group_id;       /* Shared ID for simultaneous block / rolled chord / grace gesture */
+    int16_t  roll_offset_ms; /* 0=head/block, +15..+60ms=roll fingers, -28ms=crushed grace */
+    uint8_t  flags;          /* GA_NOTE_* bitmask */
+} ga_comp_note_out_t;
+
+/* Solved voicing & Option A transition pool for a chord window */
+typedef struct {
+    uint8_t eff_lo;
+    uint8_t eff_hi;
+    uint8_t arch;                   /* ga_comp_voicing_arch_t */
+    uint8_t fallback_level;         /* ga_comp_fallback_t */
+    uint8_t phase1_midis[4];        /* Full Phase-1 voicing (ascending) */
+    uint8_t phase1_count;
+    uint8_t phase2_midis[4];        /* Color-reinforced Phase-2 voicing (ascending) */
+    uint8_t phase2_count;
+    uint8_t transition_midis[3];    /* Option A voice-led transition cluster into next_chord */
+    uint8_t transition_count;
+    int16_t transition_lead_midi;   /* Single <=2st voice-led approach note, or GA_COMP_NO_MIDI (-1) for breath */
+    int16_t lh_inner_midi;          /* Optional LH inner shell/guide (if allow_lh_inner && safe), else -1 */
+} ga_comp_voicing_result_t;
+
+/* Re-entrant cross-window voice-leading & section continuity state (caller-owned) */
+typedef struct {
+    uint8_t  prev_midis[4];         /* Previous window's Phase-1 ascending MIDI pitches */
+    uint8_t  prev_count;            /* 0 on first bar of song/section */
+    uint8_t  prev_arch;
+    uint16_t active_pattern_id;     /* Last regular pattern ID used */
+    uint16_t active_group_root_id;  /* Section-locked group_root_id for Fill/DrumsOff companion switching */
+    uint16_t next_group_id;         /* Monotonic gesture group_id counter */
+} ga_comp_state_t;
+
+/* Render diagnostics returned alongside note array */
+typedef struct {
+    uint16_t                 used_pattern_id;
+    uint8_t                  used_arch;      /* ga_comp_voicing_arch_t */
+    uint8_t                  fallback_level; /* ga_comp_fallback_t */
+    size_t                   note_count;     /* Actual notes written to out_notes */
+    size_t                   total_generated;/* Total notes generated (if > out_cap, truncated safely) */
+    ga_comp_voicing_result_t voicing;
+} ga_comp_render_result_t;
+
+/* Initialize caller-owned state before a song or section reset */
+void ga_comp_state_init(ga_comp_state_t *st);
+
+/* Map any AFE canonical texture/profile ID (0..52) + context into a pattern_id
+ * from the 85-pattern replacement table (returns 0 only if gk_index >= 10). */
+uint16_t ga_comp_map_afe_texture(
+    uint8_t gk_index,
+    uint16_t afe_tex_id,
+    uint8_t lofi_role,
+    uint8_t bar_use,
+    uint8_t narrow_mode,
+    uint8_t require_flow_whitelist
+);
+
+/* Select the single active pattern_id for a window (handles Regular, Fill,
+ * Drums-Off, Narrow, Lo-fi BED/SUPPORT/ANSWER, Pianosong Flow whitelist,
+ * and section group_root_id continuity). */
+uint16_t ga_comp_select_pattern(
+    const ga_comp_window_req_t *req,
+    const ga_comp_state_t *st
+);
+
+/* Resolve the deterministic voicing architecture for (gk_index, pattern_id). */
+ga_comp_voicing_arch_t ga_comp_resolve_arch(uint8_t gk_index, uint16_t pattern_id);
+
+/* Solve Phase-1, Phase-2, and Option A transition voicings for a window without
+ * allocating memory or clamping pitches. Returns 0 on success, -1 on invalid args. */
+int ga_comp_solve_voicing(
+    const ga_comp_window_req_t *req,
+    ga_comp_voicing_arch_t arch,
+    const ga_comp_state_t *prev_st,
+    ga_comp_voicing_result_t *out
+);
+
+/* Full single-window Comp renderer: receives locked chord + register + actual Bass
+ * + GrooveContract coordinates, solves voicing & inner-voice movement, realizes
+ * block/roll/arp/grace/transition/rests, sanitizes same-MIDI overlaps, updates st,
+ * and writes exact note-by-note output into out_notes[0..out_cap).
+ * Returns number of notes written (>=0), or -1 on invalid pointer/GK. */
+int ga_comp_render_window(
+    const ga_comp_window_req_t *req,
+    ga_comp_state_t *st,
+    ga_comp_note_out_t *out_notes,
+    size_t out_cap,
+    ga_comp_render_result_t *out_meta
+);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GEMINI_COMP_H */
