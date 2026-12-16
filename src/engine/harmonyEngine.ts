@@ -2989,7 +2989,7 @@ function assembleSongProgressionBlueprints(config: GeneratorConfig, mask: number
         });
       });
 
-      if (['boombap', 'pop', 'rnb'].includes(style) && !['fill_in', 'tacet'].includes(sec.directives[lastBar].drum) && rng() < 0.45) {
+      if (['boombap', 'pop', 'rnb'].includes(style) && !['fill_in', 'tacet'].includes(sec.directives[lastBar].drum) && rng() < 0.35) {
         sec.directives[lastBar].drum = 'drum_drop';
         sec.directives[lastBar].fill = 0;
       }
@@ -3037,6 +3037,12 @@ export function resolveBpmAlignedSwingRatio(
   if (contract.grid === 'sixteenth' && contract.swingRatio > 0.5 && safeBpm > 116) {
     const excess = contract.swingRatio - 0.5;
     const compressFactor = Math.max(0.45, 1 - (safeBpm - 116) * 0.012);
+    return Math.round((0.5 + excess * compressFactor) * 10000) / 10000;
+  }
+  if (contract.grid === 'eighth' && contract.swingRatio > 0.6 && safeBpm > 116) {
+    // Fast jazz/swing tempos naturally tighten triplet ratio (0.667 -> ~0.60 by 140 BPM)
+    const excess = contract.swingRatio - 0.5;
+    const compressFactor = Math.max(0.60, 1 - (safeBpm - 116) * 0.014);
     return Math.round((0.5 + excess * compressFactor) * 10000) / 10000;
   }
   return contract.swingRatio;

@@ -1,6 +1,6 @@
 import { phraseBlocks, type BlockBars } from './phraseBlocks';
 import { buildAfeDrumKits } from './afeDrums';
-import { LIGHT_PIECES } from './sectionArrangement';
+import { createDrumPerformerV2, planDrumFillV2, type PlannedDrumFillV2 } from './drumPerformer';
 import type { BarDirective } from './types';
 import { closeNoteGates, DRUM_GM_NOTE } from './midiNotes';
 import {
@@ -319,7 +319,7 @@ export const GROOVE_MODE_META: Record<GrooveModeId, GrooveModeSpec> = {
       grid: 'eighth',
       swingRatio: 0.62,
       rhLaybackBeats: 0.028,
-      snareBackbeatLaybackBeats: 0.008,
+      snareBackbeatLaybackBeats: 0.02,
       hatOffsetBeats: 0,
       bassPocketOffsetBeats: 0.004,
       humanizeMaxBeats: 0.0146,
@@ -349,7 +349,7 @@ export const GROOVE_MODE_META: Record<GrooveModeId, GrooveModeSpec> = {
       grid: 'eighth',
       swingRatio: 0.54,
       rhLaybackBeats: 0.022,
-      snareBackbeatLaybackBeats: 0.01,
+      snareBackbeatLaybackBeats: 0.018,
       hatOffsetBeats: 0,
       bassPocketOffsetBeats: 0.004,
       humanizeMaxBeats: 0.0167,
@@ -379,7 +379,7 @@ export const GROOVE_MODE_META: Record<GrooveModeId, GrooveModeSpec> = {
       grid: 'eighth',
       swingRatio: 2.0 / 3.0,
       rhLaybackBeats: 0.015,
-      snareBackbeatLaybackBeats: 0.005,
+      snareBackbeatLaybackBeats: 0.008,
       hatOffsetBeats: 0,
       bassPocketOffsetBeats: 0,
       humanizeMaxBeats: 0.0125,
@@ -409,7 +409,7 @@ export const GROOVE_MODE_META: Record<GrooveModeId, GrooveModeSpec> = {
       grid: 'eighth',
       swingRatio: 0.62,
       rhLaybackBeats: 0.018,
-      snareBackbeatLaybackBeats: 0,
+      snareBackbeatLaybackBeats: 0.008,
       hatOffsetBeats: 0,
       bassPocketOffsetBeats: 0,
       humanizeMaxBeats: 0.0104,
@@ -439,7 +439,7 @@ export const GROOVE_MODE_META: Record<GrooveModeId, GrooveModeSpec> = {
       grid: 'sixteenth',
       swingRatio: 0.58,
       rhLaybackBeats: 0.022,
-      snareBackbeatLaybackBeats: 0.014,
+      snareBackbeatLaybackBeats: 0.018,
       hatOffsetBeats: 0,
       bassPocketOffsetBeats: 0.006,
       humanizeMaxBeats: 0.0125,
@@ -469,7 +469,7 @@ export const GROOVE_MODE_META: Record<GrooveModeId, GrooveModeSpec> = {
       grid: 'sixteenth',
       swingRatio: 0.56,
       rhLaybackBeats: 0.03,
-      snareBackbeatLaybackBeats: 0.012,
+      snareBackbeatLaybackBeats: 0.019,
       hatOffsetBeats: 0,
       bassPocketOffsetBeats: 0.006,
       humanizeMaxBeats: 0.0146,
@@ -499,7 +499,7 @@ export const GROOVE_MODE_META: Record<GrooveModeId, GrooveModeSpec> = {
       grid: 'eighth',
       swingRatio: 0.5,
       rhLaybackBeats: 0.008,
-      snareBackbeatLaybackBeats: 0,
+      snareBackbeatLaybackBeats: 0.006,
       hatOffsetBeats: 0,
       bassPocketOffsetBeats: 0,
       humanizeMaxBeats: 0.0083,
@@ -529,7 +529,7 @@ export const GROOVE_MODE_META: Record<GrooveModeId, GrooveModeSpec> = {
       grid: 'sixteenth',
       swingRatio: 0.5,
       rhLaybackBeats: 0.012,
-      snareBackbeatLaybackBeats: 0,
+      snareBackbeatLaybackBeats: 0.008,
       hatOffsetBeats: 0,
       bassPocketOffsetBeats: 0,
       humanizeMaxBeats: 0.0104,
@@ -673,46 +673,6 @@ export function beatBit(beat: number): number {
 
 export function isBassFollowBeat(kit: GrooveDrumKitSpec, beat: number): boolean {
   return Boolean(regularKickGrid(kit, Math.floor(beat / 4), false).pulse & beatBit(beat));
-}
-
-function createDrumSubRng(seed: number): () => number {
-  let s = (seed >>> 0) || 0x4452554d;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function resolveDrumPieceRole(piece: DrumPiece, baseVelocity: number, step: number, isFill: boolean,
-  kit: GrooveDrumKitSpec): RhythmAlignmentRole {
-  if (piece === 'snare' || piece === 'clap' || piece === 'brush_tap' || piece === 'brush_slap') {
-    return 'DRUM_SNARE';
-  }
-  if (piece === 'ghost_snare' || piece === 'side_stick' || piece === 'brush_swirl') {
-    if (piece === 'ghost_snare') return 'DRUM_GHOST';
-    if (piece === kit.topPiece) return 'DRUM_HAT';
-    // A side-stick or brush can be either the backbeat or its quiet answer.
-    // Fills have no mask. Their quietest backbeat is louder than the strongest ghost (62).
-    const ghost = isFill ? baseVelocity < 64 : (kit.ghostMask & ~kit.snareMask & (1 << step)) !== 0;
-    return ghost ? 'DRUM_GHOST' : 'DRUM_SNARE';
-  }
-  if (
-    piece === 'closed_hat' ||
-    piece === 'open_hat' ||
-    piece === 'pedal_hat' ||
-    piece === 'ride' ||
-    piece === 'ride_bell' ||
-    piece === 'shaker' ||
-    piece === 'maracas' ||
-    piece === 'cabasa' ||
-    piece === 'tambourine' ||
-    piece === 'triangle'
-  ) {
-    return 'DRUM_HAT';
-  }
-  return 'DRUM_KICK';
 }
 
 export type BarFillKind = 0 | 1 | 2; // 0 = none, 1 = phrase (小过门), 2 = section (换段大过门)
@@ -1060,17 +1020,26 @@ export function resolveDrumFillVariationHits(
   }
 }
 
-function bandStops(groove: GrooveModeId, kind: BarFillKind, variation: number) {
-  return kind === 2 && variation === 1 && groove !== 'jazz' && groove !== 'jazz_bossa' &&
-    groove !== 'pianosong' && groove !== 'pianosong_cinematic';
-}
-
-export function planDrumFill(kit: GrooveDrumKitSpec, bar: number, kind: BarFillKind, seed: number,
-  simple: boolean, fillIn: boolean) {
-  const variation = drumFillVariation(bar, kit.groove, kind, seed, simple, fillIn);
-  const base = kind === 2 ? kit.bigFillCutStep : kit.smallFillCutStep;
-  const cutStep = variation ? Math.min(base, (variation === 2 || variation === 4) && kind === 2 ? 10 : 12) : base;
-  return Object.freeze({ variation, cutStep, bandStop: bandStops(kit.groove, kind, variation) });
+export function planDrumFill(
+  kit: GrooveDrumKitSpec,
+  bar: number,
+  kind: BarFillKind,
+  seed: number,
+  simple: boolean,
+  fillIn: boolean,
+  ctx?: {
+    drum?: BarDirective['drum'];
+    nextDrum?: BarDirective['drum'];
+    nextEntry?: boolean;
+    nextIsOutro?: boolean;
+    energy?: number;
+    sectionEnd?: boolean;
+  }
+): PlannedDrumFillV2 {
+  return planDrumFillV2(kit, bar, kind, seed, simple, {
+    ...ctx,
+    drum: ctx?.drum ?? (fillIn ? 'fill_in' : 'groove'),
+  });
 }
 
 type CompletePlan = ReturnType<typeof import('./harmonyEngine').createArrangementPlan>;
@@ -1082,6 +1051,7 @@ export interface DrumScoreHit {
   readonly bar: number;
   readonly piece: DrumPiece;
   readonly straightBeatInBar: number;
+  readonly unwarpedBeatInBar?: boolean;
   readonly role: RhythmAlignmentRole;
   readonly jitterBeats: number;
   readonly earliestBeat: number;
@@ -1106,13 +1076,20 @@ function drumTempo(bpm?: number) {
  * Calling next() writes just this phrase, including any choke from the last. */
 export function* drumScoreBlocks(plan: CompletePlan, blockBars: BlockBars = 4) {
   const { kit, contract, config, bars, drumSeed } = plan;
-  const writeBar = createDrumWriter(kit, contract, bars, drumSeed, config.tempoBpm, config.popBKitProgram,
-    config.textureComplexity === 'simple');
+  const activeProg = drumProgram(kit, config.popBKitProgram);
+  const writeBar = createDrumPerformerV2(
+    kit,
+    contract,
+    bars,
+    drumSeed,
+    config.tempoBpm,
+    activeProg,
+    config.textureComplexity === 'simple'
+  );
   for (const block of phraseBlocks(plan, blockBars)) {
     const hits: DrumScoreHit[] = [];
     for (let b = block.firstBar; b < block.endBar; ++b) {
-      const bar = bars[b];
-      writeBar(b, hits, bar.entry === undefined ? undefined : bar);
+      writeBar(b, hits);
     }
     yield { ...block, hits };
   }
@@ -1134,7 +1111,14 @@ export function performDrums(score: DrumScore, warp: DrumClock): DrumEvent[] {
   const { hits, totalBars, contract, tempoBpm } = score;
   const drums = hits.map<DrumEvent>(hit => {
     const barStart = (hit.bar - 1) * 4;
-    const warped = warp(hit.straightBeatInBar, hit.role, contract, true, tempoBpm);
+    let warped: number;
+    if (hit.unwarpedBeatInBar) {
+      const whole = Math.floor(hit.straightBeatInBar + 1e-9);
+      const frac = hit.straightBeatInBar - whole;
+      warped = warp(whole, hit.role, contract, true, tempoBpm) + frac;
+    } else {
+      warped = warp(hit.straightBeatInBar, hit.role, contract, true, tempoBpm);
+    }
     const raw = barStart + warped + hit.jitterBeats;
     const startBeat = Math.max(hit.earliestBeat, Math.min(totalBars * 4 - 0.04, Math.round(raw * 10000) / 10000));
     const beatInBar = Math.max(0, Math.min(3.96, Math.round((startBeat - barStart) * 10000) / 10000));
@@ -1168,214 +1152,33 @@ export function renderDrumTrackForGroove(
   const resolvedFillKinds: BarFillKind[] = plannedFills ?? Array.from({ length: totalBars }, (_, b) =>
     (b + 1) % 8 === 0 ? (simpleTexture ? 1 : 2) : !simpleTexture && (b + 1) % 4 === 0 ? 1 : 0);
   const bars = Array.from({ length: totalBars }, (_, b) => {
-    const audible = directives?.[b]?.drum !== 'tacet';
+    const mode = directives?.[b]?.drum ?? 'groove';
+    const nextMode = directives?.[b + 1]?.drum;
+    const audible = mode !== 'tacet';
     const fill = drumFillEnabled ? resolvedFillKinds[b] ?? 0 : 0;
     if (audible && fill) fillBars.push(b + 1);
-    const mode = directives?.[b]?.drum;
-    const drumFill = planDrumFill(kit, b, fill, drumSeed, simpleTexture, mode === 'fill_in');
+    const drumFill = planDrumFill(kit, b, fill, drumSeed, simpleTexture, mode === 'fill_in', {
+      drum: mode,
+      nextDrum: nextMode,
+      nextEntry: directives?.[b + 1]?.entry,
+      energy: barEnergies?.[b] ?? 0.78,
+      sectionEnd: fill === 2,
+    });
     const kickGrid = regularKickGrid(kit, b, simpleTexture, mode, fill ? drumFill.cutStep : 16);
-    return { audible, fill, energy: barEnergies?.[b] ?? 0.78, drumFill, kickGrid };
+    return {
+      audible,
+      fill,
+      drum: mode,
+      entry: directives?.[b]?.entry,
+      energy: barEnergies?.[b] ?? 0.78,
+      drumFill,
+      kickGrid,
+    };
   });
-  const writeBar = createDrumWriter(kit, contract, bars, drumSeed, tempoBpm, popBKitProgram, simpleTexture);
+  const activeProg = drumProgram(kit, popBKitProgram);
+  const writeBar = createDrumPerformerV2(kit, contract, bars, drumSeed, tempoBpm, activeProg, simpleTexture);
   const hits: DrumScoreHit[] = [];
-  for (let b = 0; b < totalBars; ++b) writeBar(b, hits, directives?.[b]);
+  for (let b = 0; b < totalBars; ++b) writeBar(b, hits);
   const score = { hits, totalBars, contract, tempoBpm: drumTempo(tempoBpm) };
   return { drums: performDrums(score, warpFn), fillBars, barFillKinds: resolvedFillKinds };
-}
-
-function createDrumWriter(
-  kit: GrooveDrumKitSpec, contract: GrooveContract,
-  bars: readonly { audible: boolean; energy: number; fill: BarFillKind; drumFill: ReturnType<typeof planDrumFill>;
-    kickGrid: ReturnType<typeof regularKickGrid> }[],
-  drumSeed: number, tempoBpm: number | undefined, popBKitProgram: 16 | 24 | undefined,
-  simpleTexture: boolean
-) {
-  const groove = kit.groove;
-  const activeProg = drumProgram(kit, popBKitProgram);
-  const safeTempo = drumTempo(tempoBpm);
-  const rng = createDrumSubRng(drumSeed);
-  const humanizeMax = contract.humanizeMaxBeats ?? 0;
-
-  let prevEndedOpenHat = false;
-  return (b: number, score: DrumScoreHit[], directive?: { drum: BarDirective['drum']; entry?: boolean }) => {
-    if (!bars[b].audible) {
-      prevEndedOpenHat = false;
-      return;
-    }
-    const { energy, fill: fillKind } = bars[b];
-    const velScale = 0.78 + energy * 0.28;
-    const pushHit = (
-      tag: string,
-      piece: DrumPiece,
-      straightBeatInBar: number,
-      durBeats: number,
-      baseVel: number,
-      isFill = false,
-      noHumanize = false
-    ) => {
-      const role = resolveDrumPieceRole(piece, baseVel, Math.round(straightBeatInBar * 4), isFill, kit);
-      // Keep consuming the same RNG draw for dynamics; AFE timing itself is contractual (jitter = 0).
-      if (!noHumanize && humanizeMax > 0) rng();
-      const velJitter = Math.round((rng() * 2 - 1) * 5);
-      const finalVel = Math.max(20, Math.min(118, Math.round(baseVel * velScale) + velJitter));
-
-      score.push({
-        id: `dr-b${b}-${tag}`,
-        bar: b + 1,
-        straightBeatInBar, piece, role,
-        jitterBeats: 0,
-        earliestBeat: directive ? b * 4 + (directive.drum === 'fill_in' ? 2 : 0) : 0,
-        releaseBy: directive ? (b + 1) * 4 - (directive.drum === 'drum_drop' ? 2 : 0) : undefined,
-        durationBeats: durBeats,
-        velocity: finalVel,
-        isFill,
-      });
-    };
-
-    const isFillBar = fillKind > 0;
-    const isDrive = !simpleTexture && directive?.drum === 'drive';
-    const isClimax = isDrive && energy >= 0.91;
-    const { variation: fillVar, cutStep: fillCutStep } = bars[b].drumFill;
-
-    const { kickGrid } = bars[b];
-    const hits = kickGrid.even ? kit.evenStepHits : kit.stepHits;
-    const isPopOrRnb = groove === 'pop' || groove === 'pop_16th_ballad' || groove === 'rnb' || groove === 'rnb_halftime';
-    const hasSideStickAt = (step: number) => hits.some(h => h.step === step && h.piece === 'side_stick');
-    const hasPieceAt = (piece: DrumPiece, step: number) => hits.some(h => h.step === step && h.piece === piece);
-    const openHatLiftBar = isDrive && !isFillBar && (
-      ((groove === 'pop' || groove === 'pop_16th_ballad') && isClimax && b % 2 === 0) ||
-      ((groove === 'boombap' || groove === 'lofi_halftime' || groove === 'rnb' || groove === 'rnb_halftime') && b % 2 === 1)
-    );
-    let barHasHatAt0 = false;
-    let barEndedOpenHat = false;
-
-    hits.forEach((hit, idx) => {
-      if (hit.piece === 'kick' && !(kickGrid.kicks & (1 << hit.step))) return;
-      if (directive?.drum === 'fill_in' || (directive?.drum === 'drum_drop' && hit.step >= 8)) return;
-      let piece: DrumPiece = hit.piece;
-      let vel = hit.velocity;
-      if (directive?.drum === 'stripped') {
-        const isStrippedRim = isPopOrRnb && (hit.piece === 'snare' || hit.piece === 'clap') &&
-          (hit.step === 4 || hit.step === 12 || (groove === 'rnb_halftime' && hit.step === 8)) &&
-          !hasSideStickAt(hit.step);
-        if (isStrippedRim) {
-          piece = 'side_stick';
-          vel = Math.max(44, vel - 14);
-        } else if (!(LIGHT_PIECES as readonly DrumPiece[]).includes(hit.piece)
-            && !(groove === 'pianosong_cinematic' && hit.piece === 'tom_low' && hit.step === 0)) {
-          return;
-        }
-      }
-      if (simpleTexture) {
-        if (piece === 'ghost_snare' || piece === 'clap' || piece === 'tambourine') return;
-        if (hit.prob !== undefined && hit.prob < 1) return;
-        if (hit.step % 4 !== 0 && (
-          piece === 'closed_hat' || piece === 'open_hat' || piece === 'shaker' ||
-          piece === 'cabasa' || piece === 'maracas' ||
-          piece === 'brush_tap' || piece === 'brush_swirl' ||
-          ((groove === 'pop_16th_ballad' || groove === 'jazz_bossa') && piece === 'ride') ||
-          (groove === 'jazz' && piece === 'snare')
-        )) return;
-        if (groove === 'pianosong_cinematic' && hit.step >= 8 && piece === 'tom_low') return;
-      }
-      if (isFillBar && hit.step >= fillCutStep) return;
-      if (hit.prob !== undefined && rng() > hit.prob) return;
-
-      if (isDrive) {
-        if ((kit.id === 12 || kit.id === 14) && piece === 'closed_hat') {
-          piece = 'ride';
-          vel = Math.min(110, vel + 4);
-        }
-        if (groove === 'jazz' && b % 2 === 0 && hit.step === 4 && piece === 'ride') {
-          piece = 'ride_bell';
-          vel = Math.min(110, vel + 4);
-        }
-        if (openHatLiftBar && hit.step === 14 && (piece === 'closed_hat' || piece === 'ride')) {
-          return;
-        }
-        if ((groove === 'boombap' || groove === 'lofi_halftime' || groove === 'rnb' || groove === 'rnb_halftime') &&
-            piece === 'kick' && hit.step === 0) {
-          vel = Math.min(116, vel + 4);
-        }
-      }
-
-      if (hit.step === 0 && (piece === 'closed_hat' || piece === 'pedal_hat')) barHasHatAt0 = true;
-      if (piece === 'open_hat' && hit.step >= 12) barEndedOpenHat = true;
-      const straightBeat = hit.step * 0.25;
-      pushHit(
-        `s${hit.step}-${piece}-${idx}`,
-        piece,
-        straightBeat,
-        hit.durBeats ?? 0.24,
-        vel,
-        false,
-        hit.step === 0 && piece === 'kick'
-      );
-    });
-
-    if (prevEndedOpenHat && directive?.drum !== 'fill_in' && !barHasHatAt0) {
-      pushHit('oh-choke', 'pedal_hat', 0.0, 0.14, 26, false, true);
-    }
-
-    if (isDrive && !isFillBar) {
-      if (openHatLiftBar && !hasPieceAt('open_hat', 14)) {
-        const ohVel = (groove === 'pop' || groove === 'pop_16th_ballad') ? 62 : 56;
-        pushHit('drv-oh-14', 'open_hat', 3.5, 0.34, ohVel);
-        barEndedOpenHat = true;
-      }
-      if ((groove === 'pop' || groove === 'pop_16th_ballad') && isClimax) {
-        if (!hasPieceAt('tambourine', 4)) pushHit('drv-tamb-4', 'tambourine', 1.0, 0.20, 56);
-        if (!hasPieceAt('tambourine', 12)) pushHit('drv-tamb-12', 'tambourine', 3.0, 0.20, 56);
-      }
-      if (groove === 'rnb' && isClimax && !hasPieceAt('shaker', 0)) {
-        for (const s of [0, 4, 8, 12]) {
-          pushHit(`drv-shk-${s}`, 'shaker', s * 0.25, 0.18, s % 8 === 0 ? 44 : 38);
-        }
-      }
-      if (groove === 'jazz') {
-        const compSlot = ((b + (drumSeed & 7)) % 3 + 3) % 3;
-        const compStep = compSlot === 0 ? 6 : compSlot === 1 ? 14 : -1;
-        if (compStep >= 0 && !hasPieceAt('snare', compStep)) {
-          pushHit(`drv-jz-sn-${compStep}`, 'snare', compStep * 0.25, 0.16, 52);
-        }
-      }
-      if (groove === 'pianosong' && b % 2 === 0) {
-        if (kit.id === 16) pushHit('drv-ps-tom0', 'tom_low', 0.0, 0.45, 56, false, true);
-        else if (kit.id === 17) pushHit('drv-ps-tri0', 'triangle', 0.0, 0.65, 46, false, true);
-      }
-    }
-
-    if (fillKind !== 0) {
-      const fillHits: DrumStepHit[] = fillVar !== 0
-        ? resolveDrumFillVariationHits(groove, fillVar, fillKind)
-        : (fillKind === 2 ? kit.sectionFillHits : kit.fillHits);
-
-      const flamBeatOffset = Math.max(0.035, Math.min(0.06, 0.024 * (safeTempo ?? 96) / 60));
-      let flamDone = false;
-      const totalFill = fillHits.length;
-      for (let fi = 0; fi < totalFill; fi++) {
-        const hit = fillHits[fi];
-        if (directive?.drum === 'fill_in' && hit.step < Math.max(8, fillCutStep)) continue;
-        const ramp = !simpleTexture && totalFill >= 2
-          ? Math.round(-8 + (14 * fi) / (totalFill - 1))
-          : 0;
-        const hitVel = Math.max(32, Math.min(114, hit.velocity + ramp));
-        if (!simpleTexture && !flamDone && directive?.drum !== 'fill_in' &&
-            groove !== 'pianosong' && groove !== 'pianosong_cinematic' &&
-            (fillKind === 2 || fillVar === 2 || fillVar === 4) &&
-            (hit.piece === 'snare' || hit.piece === 'tom_hi' || hit.piece === 'tom_mid') &&
-            hit.step >= 8) {
-          const graceBeat = Math.max(2.0, hit.step / 4 - flamBeatOffset);
-          pushHit(`fill-flam-${hit.step}`, hit.piece, graceBeat, 0.12, Math.max(30, hitVel - 26), true, true);
-          flamDone = true;
-        }
-        if (hit.piece === 'open_hat' && hit.step >= 12) barEndedOpenHat = true;
-        pushHit(`fill-${hit.step}-${hit.piece}-${fi}`, hit.piece, hit.step / 4, hit.durBeats ?? 0.24, hitVel, true);
-      }
-      if (fillKind === 2 && kit.id === 13 && activeProg === 24) {
-        pushHit('fill-12-reverse_cymbal', 'reverse_cymbal', 3.0, 1.0, 86, true, true);
-      }
-    }
-    prevEndedOpenHat = barEndedOpenHat;
-  };
 }

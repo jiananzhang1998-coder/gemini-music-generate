@@ -345,7 +345,17 @@ export function buildSongPalette(style: GrooveStyleBankId, isMinor: boolean, see
     sec.seam = rising && !['in_dom_hold', 'in_last_4', 'in_vamp_pedal'].includes(sec.profile) ? 'buildup' : 'gentle';
     if (rising) {
       next.directives[0].entry = true;
-      if (end.drum === 'groove' || end.drum === 'drive') end.fill = 2;
+      if (end.drum === 'fill_in' && next.directives[0].drum === 'stripped') {
+        end.fill = 1; // gentle pickup into stripped verse, never stadium tom roll into whisper
+      } else if (end.drum !== 'tacet') {
+        end.fill = 2; // covers stripped, groove, drive, and fill_in climbing into chorus/head!
+      }
+    } else if (
+      next.directives[0].drum === 'tacet' ||
+      (next.slotRef === 'outro' && next.directives[0].drum === 'stripped')
+    ) {
+      // Never blast a fill into a quiet breakdown or silent outro!
+      end.fill = 0;
     }
   }
   return { style, isMinor, form, ...templates, intro, outro, arc, sections };

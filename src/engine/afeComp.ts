@@ -161,7 +161,7 @@ export function createCompVoicer(config: GeneratorConfig, chords: ChordEvent[], 
       const isFillBar = fillBarsSet ? fillBarsSet.has(bar + 1) : (config.drumFillEnabled !== false && bar % 4 === 3);
       const end = Math.min(until === stop ? next?.timing?.gridStart ?? until : until,
         scheduled?.endBeat ?? (isFillBar && contract.compFillAction === 'clear_beat4' ? bar * 4 + 3 : Infinity),
-        ch.directive?.drum === 'drum_drop' ? bar * 4 + 2 : Infinity);
+        ch.directive?.drum === 'drum_drop' ? bar * 4 + 2.85 : Infinity);
       if (entry >= end) { at = until; continue; }
       while (bassIndex < bass.length && bass[bassIndex].startBeat + bass[bassIndex].durationBeats <= entry) bassIndex++;
       let actualBass = 0, bassHigh = 0, bassAvoids = 0;

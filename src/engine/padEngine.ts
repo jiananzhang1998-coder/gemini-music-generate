@@ -687,7 +687,7 @@ export function planPadCutTick(ch: ChordEvent, beforeFill: boolean,
   const start = ticks(ch.timing?.scoreStart ?? ch.beatStart);
   const end = start + ticks(ch.timing?.scoreDuration ?? ch.durationBeats);
   const first = Math.floor(start / 1920);
-  if (ch.directive?.drum === 'drum_drop') return first * 1920 + 900;
+  if (ch.directive?.drum === 'drum_drop') return first * 1920 + 1320;
   for (let b = first; b * 1920 < end; ++b) {
     if (start >= b * 1920 + 1392) continue;
     const bar = barAt(b);

@@ -418,7 +418,7 @@ export function createBassWriter(params: BassOptions) {
     let pickupLimit = nextTiming && nextTiming.gridStart < gridEnd
       ? nextTiming.gridStart : gridEnd;
     const change = pickupLimit;
-    let cut = mode === 'drum_drop' ? barStart + 2 : mode ? barStart + 4 : Infinity;
+    let cut = mode === 'drum_drop' ? barStart + 2.75 : mode ? barStart + 4 : Infinity;
     if (params.plan) {
       const restBar = params.plan.slots[idx].release.restBar;
       if (restBar) {
@@ -482,8 +482,23 @@ export function createBassWriter(params: BassOptions) {
       if ((!entry && gridBeat <= bassEntry) || gridBeat >= pickupLimit) return;
       const grid = kickGridAt(gridBeat), bit = beatBit(gridBeat);
       if (grid.solo & bit) return;
+      const barIdx = Math.floor(gridBeat / 4);
+      const barPlan = params.plan?.bars[barIdx];
+      const beatInBar = gridBeat - barIdx * 4;
       const pulse = followKit && !!(grid.pulse & bit);
-      const lockKick = !!(grid.kicks & bit) && (pulse || (gridBeat % 4 === 0 && groove === 'jazz_bossa'));
+      // Lock Bass to feathered stripped Beat-1/3 kicks, Beat-4 fill_in entrance, and Beat-3 stop/section-fill anchors (0ms flam!)
+      const ensembleDrumAnchor =
+        drumsEnabled && (
+          (mode === 'stripped' && groove !== 'pianosong' && (beatInBar === 0 || beatInBar === 2)) ||
+          (mode === 'fill_in' && beatInBar === 3) ||
+          (mode === 'drum_drop' && beatInBar === 2) ||
+          (barPlan?.drumFill.mode === 'section_2beat' && beatInBar === 2)
+        );
+      const lockKick =
+        ensembleDrumAnchor ||
+        (!!(grid.kicks & bit) && (pulse || (beatInBar === 0 && (groove === 'jazz_bossa' || groove === 'jazz' || groove === 'pianosong_cinematic')))) ||
+        (groove === 'jazz' && beatInBar % 1 === 0 && !!(grid.kicks & bit)) ||
+        (beatInBar === 2 && !!(grid.kicks & bit) && (groove === 'jazz_bossa' || groove === 'pop' || groove === 'pianosong_cinematic'));
       const independentPulse = pulse && !lockKick;
       const jitter = !lockKick && !independentPulse && humanizeMax > 0 ? (rng() * 2 - 1) * humanizeMax : 0;
       const earliest = Math.max(chord.timing?.gridStart ?? 0, mode === 'fill_in' ? barStart + 3 : mode ? barStart : 0);
@@ -519,7 +534,16 @@ export function createBassWriter(params: BassOptions) {
       }
       return;
     }
+    const isFullDrumFillBar = (barNum: number) => {
+      const m = params.plan?.bars[barNum - 1]?.drumFill.mode;
+      return m === 'phrase_1beat' || m === 'section_2beat';
+    };
     if (!simpleTexture && chord.directive?.approach && mode !== 'drum_drop' && scoreDuration >= 1) {
+      if (groove !== 'jazz' && isFullDrumFillBar(chord.bar)) {
+        // Let the drummer own Beat 4 cleanly during full fills instead of rushing ahead on 4&!
+        pushBass(rootMidi, scoreStart, scoreDuration - 0.14, velBase - 4, PEDAL);
+        return;
+      }
       pushBass(rootMidi, scoreStart, scoreDuration - 0.58, velBase - 4, PEDAL);
       pushBass(approachTo(nextRootMidi), scoreStart + scoreDuration - 0.5, 0.38, velBase - 6,
         { role: 'pickup_4a', intent: 'approach', ...nextLanding });
@@ -581,6 +605,7 @@ export function createBassWriter(params: BassOptions) {
             !(kickGridAt(sb).pulse & beatBit(sb))))) continue;
         const bar = Math.floor(sb / 4) + 1;
         if (stroke.degree === 'approach' && (
+            (groove !== 'jazz' && isFullDrumFillBar(bar)) ||
             (groove === 'jazz_bossa' && (fillBarsSet.has(bar) || target === rootMidi)) ||
             ((groove === 'boombap' || groove === 'pop_16th_ballad') && target === rootMidi))) continue;
         const anchorFifth = groove === 'boombap' && stroke.degree === 'fifth' && bar % 2 === 1;
@@ -599,7 +624,8 @@ export function createBassWriter(params: BassOptions) {
           } else if (mode === 'drive' && bar % 2 === 1 && beatInBar === 0.5) {
             continue;
           }
-          if ((mode === 'groove' || mode === 'drive') && fillBarsSet.has(bar) && beatInBar === 3.0) {
+          if ((mode === 'groove' || mode === 'drive') && isFullDrumFillBar(bar) &&
+              (beatInBar === 3.0 || (params.plan?.bars[bar - 1]?.drumFill.mode === 'section_2beat' && beatInBar >= 3.0))) {
             continue;
           }
         }

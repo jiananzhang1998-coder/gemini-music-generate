@@ -46,15 +46,27 @@ export function planArrangement(config: GeneratorConfig, score: ChordEvent[], pa
     const ch = score[cursor], section = palette?.sections[ch.cycleIndex];
     if (ch.cycleIndex !== sectionIndex) { sectionStart = b; sectionIndex = ch.cycleIndex; }
     const dir = directives?.[b];
+    const nextDir = directives?.[b + 1];
+    const nextSection = palette?.sections[ch.cycleIndex + 1];
+    const sectionEnd = section ? (b - sectionStart === section.bars - 1) : ((b + 1) % 8 === 0);
     const audible = drums && dir?.drum !== 'tacet';
     const fill: BarFillKind = !audible || config.drumFillEnabled === false ? 0 :
       simple ? (fills[b] === 2 ? 1 : 0) : fills[b];
-    const drumFill = planDrumFill(kit, b, fill, drumSeed, simple, dir?.drum === 'fill_in');
-    const kickGrid = regularKickGrid(kit, b, simple, audible ? dir?.drum : 'tacet', fill ? drumFill.cutStep : 16);
-    const solo = !!fill && contract.compFillAction === 'solo_piano_turnaround';
-    const stop = !!fill && (contract.compFillAction === 'clear_beat4' || drumFill.bandStop);
+    const drumFill = planDrumFill(kit, b, fill, drumSeed, simple, dir?.drum === 'fill_in', {
+      drum: dir?.drum ?? 'groove',
+      nextDrum: nextDir?.drum,
+      nextEntry: nextDir?.entry,
+      nextIsOutro: sectionEnd && nextSection?.slotRef === 'outro',
+      energy,
+      sectionEnd,
+    });
+    const activeFill = fill && drumFill.mode !== 'none' && drumFill.mode !== 'quiet_taper';
+    const fullBarFill = activeFill && drumFill.mode !== 'micro_tail';
+    const kickGrid = regularKickGrid(kit, b, simple, audible ? dir?.drum : 'tacet', activeFill ? drumFill.cutStep : 16);
+    const solo = !!fullBarFill && contract.compFillAction === 'solo_piano_turnaround';
+    const stop = !!fullBarFill && (contract.compFillAction === 'clear_beat4' || drumFill.bandStop);
     const transition = dir?.drum === 'drum_drop' ? 'drop' : solo ? 'solo' : stop ? 'stop' :
-      fill === 2 ? 'section' : fill === 1 ? 'phrase' : 'none';
+      fullBarFill && fill === 2 ? 'section' : fullBarFill && fill === 1 ? 'phrase' : 'none';
     const role = usePalette && section ? planner.plan_role(partRole[section.slotRef], b-sectionStart, +simple) : 0;
     const tier = ch.compTexture && dir ? dir.tier :
       config.auditionTexture === 'groove_flow' ? 2 : config.auditionTexture === 'groove_pulse' ? 0 : 1;
@@ -66,12 +78,12 @@ export function planArrangement(config: GeneratorConfig, score: ChordEvent[], pa
         role, density, config.afePattern ?? 0, +!!config.afeNarrow, 1);
       if (role) patterns[role] = pattern;
     }
-    const use = locked ? 0 : !audible ? 2 : fill ? 1 : 0;
+    const use = locked ? 0 : !audible ? 2 : fullBarFill ? 1 : 0;
     const comp = Object.freeze({ role: roles[role], pattern, seed, density, use,
-      releaseBy: stop ? b*4 + 2.94 : undefined,
-      endBeat: b*4 + (transition === 'drop' ? 2 : stop && contract.compFillAction === 'clear_beat4' ? 3 : 4) });
+      releaseBy: transition === 'drop' ? b*4 + 2.72 : stop ? b*4 + 2.94 : undefined,
+      endBeat: b*4 + (transition === 'drop' ? 2.85 : stop && contract.compFillAction === 'clear_beat4' ? 3 : 4) });
     return Object.freeze({ bar: b+1, section: ch.cycleIndex, energy, drum: dir?.drum ?? 'groove', entry: dir?.entry,
-      audible, fill, drumFill, kickGrid, transition, stop, rhythmRest: solo || stop, comp, pad: pad.bars[b] });
+      audible, fill: fullBarFill ? fill : 0, drumFill, kickGrid, transition, stop, rhythmRest: solo || stop, comp, pad: pad.bars[b] });
   });
 
   const rule = contract.chordChanges;

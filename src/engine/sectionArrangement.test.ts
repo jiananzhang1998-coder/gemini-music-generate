@@ -112,10 +112,11 @@ test('buildups land on the following section, while drum masks and manual locks 
         const hits = song.drums.filter(hit => hit.bar === bar);
         if (d.drum === 'tacet') assert.equal(hits.length, 0);
         if (d.drum === 'fill_in') assert.ok(hits.every(h => h.isFill && h.beatInBar >= 2));
-        if (d.drum === 'stripped') assert.ok(hits.every(h => h.id.includes('sec-entry') || (LIGHT_PIECES as readonly string[]).includes(h.piece)));
+        if (d.drum === 'stripped') assert.ok(hits.every(h => h.isFill || h.id.includes('sec-entry') || h.id.includes('strip-kick') || (LIGHT_PIECES as readonly string[]).includes(h.piece)));
         if (d.drum === 'drum_drop') {
-          assert.ok(hits.every(h => h.beatInBar + h.durationBeats <= 2.001));
-          assert.ok(song.bassNotes.every(n => n.startBeat >= bar * 4 || n.startBeat + n.durationBeats <= bar * 4 - 2 + 0.001));
+          // Beat-3 Ensemble Stop Hit cuts cleanly by Beat 2.85, leaving air before optional 4& pickup (>= 3.5)
+          assert.ok(hits.every(h => h.beatInBar >= 3.45 || h.beatInBar + h.durationBeats <= 2.86));
+          assert.ok(song.bassNotes.every(n => n.startBeat >= bar * 4 || n.startBeat + n.durationBeats <= bar * 4 - 1.25 + 0.001));
         }
         bar++;
       }

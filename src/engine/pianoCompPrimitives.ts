@@ -38,7 +38,7 @@ export function planCompRelease(ch: ChordEvent, groove: GrooveModeId, contract: 
   const dry = !!ch.directive?.hold || ch.directive?.drum === 'fill_in' ||
     !(groove.startsWith('pop') || groove.startsWith('pianosong') || groove === 'rnb_halftime');
   let follow = false, stopBar = 0, restBar = 0;
-  let lift = ch.directive?.drum === 'drum_drop' ? (ch.bar-1)*4 + 1.92 : Infinity;
+  let lift = ch.directive?.drum === 'drum_drop' ? (ch.bar-1)*4 + 2.72 : Infinity;
   for (let b = ch.bar-1; b*4 < end; ++b) {
     const bar = barAt(b);
     if (start < b*4 + 2.90) {

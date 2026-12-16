@@ -47,16 +47,16 @@ test('open-hat choke, M3 bass line and velocity RNG survive a phrase boundary', 
   const piano = bassOptions(createArrangementPlan({ ...resolveSeedToConfig(42), textureComplexity: 'complex', bassMode: 'on' }));
   for (const width of [2, 4] as const) {
     const drums = [...drumScoreBlocks(pop, width)];
-    const first = drums.findIndex(block => block.firstBar === 36);
-    assert.ok(drums[first-1].hits.some(h => h.bar === 36 && h.piece === 'open_hat' && h.straightBeatInBar === 3.5));
-    const chokes = drums[first].hits.filter(h => h.id === 'dr-b36-oh-choke');
-    assert.deepEqual(chokes.map(h => [h.straightBeatInBar, h.piece, h.velocity]), [[0, 'pedal_hat', 23]]);
+    const first = drums.findIndex(block => block.firstBar === 12);
+    assert.ok(drums[first-1].hits.some(h => h.bar === 12 && h.piece === 'open_hat' && h.straightBeatInBar === 3.5));
+    const chokes = drums[first].hits.filter(h => h.id === 'dr-b12-oh-choke');
+    assert.deepEqual(chokes.map(h => [h.straightBeatInBar, h.piece, h.velocity]), [[0, 'pedal_hat', 37]]);
     const bass = [...bassScoreBlocks(piano, width)];
     const next = bass.findIndex(block => block.firstBar === 28);
     assert.equal(piano.chords[bass[next].firstSlot].bassDirection, -1);
     const line = [...bass[next-1].bassNotes, ...bass[next].bassNotes]
       .filter(n => n.startBeat >= 108 && n.startBeat <= 116 && n.startBeat % 4 === 0);
-    assert.deepEqual(line.map(n => [n.midi, n.velocity]), [[46, 67], [44, 73], [43, 77]]);
+    assert.deepEqual(line.map(n => [n.midi, n.velocity]), [[46, 67], [44, 77], [43, 74]]);
   }
 });
 
@@ -116,8 +116,8 @@ test('a chord answer sharing the next bass pitch is not an approach (#149)', () 
 
 test('the writer records destinations before swing, including Pop and PianoSong approaches', () => {
   for (const [seed, at, role, intent, targetSlot, targetMidi] of [
-    [149, 111.75, 'pickup_4a', 'approach', 33, 41],
-    [2, 173.5, 'pickup_4a', 'approach', 50, 37],
+    [149, 27.75, 'pickup_4a', 'approach', 8, 46],
+    [2, 51.5, 'pickup_4a', 'approach', 15, 38],
     [5, 51, 'walking_step', 'approach', 14, 35],
     [51, 19, 'walking_step', 'chromatic', 5, 43],
   ] as const) {
@@ -136,25 +136,25 @@ test('the writer records destinations before swing, including Pop and PianoSong 
 });
 
 test('a Bass rest can hand off to Comp at the target, never to a later chord or a false loop', () => {
-  for (const [seed, at, targetSlot, lh] of [[1, 127.5, 35, 42], [490, 143, 42, 44], [165, 141.5, 41, undefined]] as const) {
+  for (const [seed, at, targetSlot, lh] of [[111, 79.5, 22, 36], [490, 143, 42, 44]] as const) {
     const { bass, song } = rhythmTake(seed);
     const source = bass.find(n => n.startBeat === at)!;
     assert.equal(source.targetSlot, targetSlot);
     assert.ok(!song.bassNotes.some(n => n.chordId === song.chords[targetSlot].id));
-    if (seed === 1) assert.equal(song.bassNotes[0].midi, source.targetMidi);
+    if (seed === 111) assert.equal(song.bassNotes[0].midi, source.targetMidi);
     const result = bassLandings(song).get(source.id);
     assert.ok(result?.state === 'rest');
     assert.equal(result.handoff?.midi, lh);
-    if (result.handoff) {
-      const notes = song.notes.map(n => n === result.handoff ? { ...n, gridTick: n.gridTick! + 1 } : n);
-      const delayed = bassLandings({ ...song, notes }).get(source.id);
-      assert.ok(delayed?.state === 'rest' && !delayed.handoff);
-    }
+    const notes = song.notes.map(n => n === result.handoff ? { ...n, gridTick: n.gridTick! + 1 } : n);
+    const delayed = bassLandings({ ...song, notes }).get(source.id);
+    assert.ok(delayed?.state === 'rest' && !delayed.handoff);
+    const silentTarget = bassLandings({ ...song, notes: song.notes.filter(n => n.chordId !== song.chords[targetSlot].id) }).get(source.id);
+    assert.ok(silentTarget?.state === 'rest' && !silentTarget.handoff);
   }
 });
 
 test('a written loop target resolves only against the actual opening attack', () => {
-  const plan = createArrangementPlan({ ...resolveSeedToConfig(1), songAssembly: 'single', bassMode: 'on' });
+  const plan = createArrangementPlan({ ...resolveSeedToConfig(1), songAssembly: 'single', bassMode: 'on', drumFillEnabled: false });
   const song = performArrangement(generateArrangementScore(plan));
   const tail = song.bassNotes.at(-1)!;
   assert.deepEqual([tail.intent, tail.targetSlot, tail.targetMidi], ['approach', 0, 42]);
@@ -228,7 +228,7 @@ test('Pop fill leaves beat four free after a mid-bar change', () => {
   assert.ok(!bass.some(n => n.startBeat === bar.bar * 4 - 1));
 });
 
-for (const [seed, bar, tier] of [[89, 28, 'complex'], [6, 6, 'simple']] as const) {
+for (const [seed, bar, tier] of [[6, 28, 'complex'], [6, 6, 'simple']] as const) {
   test(`Boom Bap follows the sounding ${tier === 'simple' ? 'simple row' : 'fill replacement'} (#${seed})`, () => {
     const { plan, drums, bass } = rhythmTake(seed, tier);
     const kicks = drums.filter(d => d.bar === bar && d.piece === 'kick');
@@ -298,4 +298,44 @@ test('style-specific drum fill variations 1..4 stay idiomatic and pop_16th_balla
   assert.ok(follow.length);
   for (const d of follow) assert.ok(bass.some(n =>
     n.lockKick && n.startBeat === (d.bar - 1) * 4 + d.straightBeatInBar));
+});
+
+test('Drum Performer V2 invariants: zero stripped->fill_in dropouts, zero silent drum_drop chords, crash entries & 0ms Kick-Bass lock', () => {
+  let dropBridgeChords = 0, crashEntries = 0;
+  for (let seed = 1; seed <= 80; seed++) {
+    const cfg = { ...resolveSeedToConfig(seed), textureComplexity: 'complex' as const };
+    const plan = createArrangementPlan(cfg);
+    const song = performArrangement(generateArrangementScore(plan));
+    for (let b = 0; b < plan.bars.length; b++) {
+      const cur = plan.bars[b], prev = b > 0 ? plan.bars[b - 1] : undefined, next = plan.bars[b + 1];
+      if (prev) {
+        assert.ok(!(prev.drum === 'stripped' && cur.drum === 'fill_in'),
+          `#${seed} bar ${cur.bar}: stripped -> fill_in 3-beat dropout must not occur`);
+      }
+      if (cur.drum === 'drum_drop') {
+        for (const ch of song.chords.filter(c => c.bar === cur.bar && (c.timing?.scoreStart ?? c.beatStart) % 4 === 2)) {
+          dropBridgeChords++;
+          assert.ok(song.notes.some(n => n.chordId === ch.id), `#${seed} bar ${cur.bar}: drum_drop Beat-3 bridge chord went silent`);
+        }
+      }
+      if (next && next.drum === 'tacet' && cur.drum !== 'fill_in') {
+        assert.equal(cur.fill, 0, `#${seed} bar ${cur.bar}: must not blast fill into tacet`);
+      }
+      if (cur.entry && cur.drum === 'drive' && (cfg.groove === 'pop' || cfg.groove === 'pianosong_cinematic')) {
+        if (song.drums.some(d => d.bar === cur.bar && (d.piece === 'crash' || d.piece === 'crash2'))) crashEntries++;
+      }
+    }
+  }
+  assert.ok(dropBridgeChords > 0 && crashEntries > 0);
+  // Seed #30 regression: R&B Bass and anchored Kicks stay 0ms locked (zero bass rushing!)
+  const s30 = performArrangement(generateArrangementScore(createArrangementPlan({ ...resolveSeedToConfig(30), textureComplexity: 'complex' })));
+  const beatMs = 60000 / s30.config.tempoBpm;
+  for (const b of s30.bassNotes) {
+    if (b.role === 'pickup_4a') continue;
+    const nearKick = s30.drums.find(d => d.piece === 'kick' && Math.abs(d.startBeat - b.startBeat) < 0.12);
+    if (nearKick) {
+      assert.ok(Math.abs(nearKick.startBeat - b.startBeat) * beatMs <= 2.0,
+        `Seed #30 Kick-Bass flam at beat ${b.startBeat.toFixed(3)}: ${(Math.abs(nearKick.startBeat - b.startBeat) * beatMs).toFixed(1)}ms`);
+    }
+  }
 });
