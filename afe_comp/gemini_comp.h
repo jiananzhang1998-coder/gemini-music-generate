@@ -69,6 +69,7 @@ typedef enum {
     GA_ORIGIN_GEMINI_CORE_NEW     = 0, /* 30 core Gemini PT-xxA/B/C (new body) */
     GA_ORIGIN_GEMINI_CORE_VARIANT = 1, /* Gemini core retaining performance variant */
     GA_ORIGIN_AFE_REUSE_BODY      = 2, /* Adopted distinct AFE E... body */
+    GA_ORIGIN_SIGNATURE           = 4, /* Adopted rhythm and gesture only */
     GA_ORIGIN_COMPANION_DERIVED   = 3  /* Fill / Drums-Off / Narrow companion */
 } ga_comp_origin_t;
 
@@ -126,8 +127,8 @@ typedef struct {
     uint8_t  rh_max_midi;        /* Hard RH upper bound (60=C4 narrow or 72=C5 standard; NEVER >72) */
     uint8_t  min_attack_voices;  /* Minimum voices per single RH attack (1..3) */
     uint8_t  norm_attack_voices; /* Normal voices per single RH attack (1..3) */
-    uint8_t  max_attack_voices;  /* Max voices per single RH attack incl. optional 4th (1..4) */
-    uint8_t  peak_held_keys;     /* Peak simultaneous held keys counting overlaps + LH if active */
+    uint8_t  max_attack_voices;  /* Pattern cap (1..4); a written double alteration can open with four unless host-capped */
+    uint8_t  peak_held_keys;     /* Nominal pattern peak including LH; a four-note altered shell may also carry its LH anchor */
     uint8_t  lh_mode;            /* ga_comp_lh_mode_t (LH retained!) */
     uint8_t  lofi_role;          /* ga_comp_lofi_role_t */
     uint8_t  dual_step_policy;   /* ga_comp_dual_step_policy_t */
@@ -157,7 +158,7 @@ typedef enum {
 
 typedef enum {
     GA_GEST_FULL_BLOCK      = 0, /* Full current voicing (1-3 + opt 4th) */
-    GA_GEST_UPPER_DYAD      = 1, /* Top two voices of current RH voicing (<= C5) */
+    GA_GEST_UPPER_DYAD      = 1, /* Guide-preserving two-voice response (<= C5) */
     GA_GEST_INNER_THUMB     = 2, /* Single quiet inner-thumb ghost voice */
     GA_GEST_TOP_VOICE_ONLY  = 3, /* Single upper chord voice inside C3-C5 (not >C5 Lead!) */
     GA_GEST_ROLL_UP         = 4, /* Bottom-to-top harp/velvet roll; finger_gap_ms > 0 */
@@ -166,7 +167,8 @@ typedef enum {
     GA_GEST_ARP_UP          = 7, /* Single ascending arp step from current voicing */
     GA_GEST_LH_10TH_STEP    = 8, /* Retained LH 1-5-8-9-10 wide-10th arpeggio step */
     GA_GEST_QUARTAL_CLUSTER = 9, /* Modern R&B quartal/close cluster voicing */
-    GA_GEST_SOLO_TURNAROUND = 10 /* GK-08/09 Beat-4 piano solo turnaround note (<= C5) */
+    GA_GEST_SOLO_TURNAROUND = 10, /* GK-08/09 Beat-4 piano solo turnaround note (<= C5) */
+    GA_GEST_ALBERTI         = 11 /* Low, high, middle, high from the solved grip */
 } ga_comp_gesture_kind_t;
 
 typedef struct {
@@ -209,6 +211,7 @@ size_t ga_comp_rodata_bytes_estimate(void);
 #define GA_COMP_UNITS_PER_2BAR  24000u
 #define GA_COMP_NO_PC           255u
 #define GA_COMP_NO_MIDI         (-1)
+#define GA_DENSITY_SIMPLE_FLAG  0x80u /* Bit7 of density_hint: restrict to sparsest patterns & calm syncopation */
 
 typedef enum {
     GA_ARCH_DROP_2             = 0, /* Jazz / Lo-fi compact rootless Drop 2 */
@@ -227,7 +230,7 @@ typedef enum {
 
 /* Bitflags for ga_comp_note_out_t.flags */
 enum {
-    GA_NOTE_GROUP_HEAD           = 1u << 0, /* AFE projects ONLY this note via afe_gk_performed_tick */
+    GA_NOTE_GROUP_HEAD           = 1u << 0, /* One non-grace anchor per complete group. May sort after a grace. */
     GA_NOTE_ROLL_MEMBER          = 1u << 1, /* Staggered roll finger; keep roll_offset_ms verbatim */
     GA_NOTE_GRACE                = 1u << 2, /* Diatonic crushed grace (negative roll_offset_ms) */
     GA_NOTE_TRANSITION           = 1u << 3, /* Option A harmony-aware transition into next_chord */
@@ -246,7 +249,28 @@ typedef struct {
     uint8_t  seventh_pc;     /* 0..11 or GA_COMP_NO_PC (255) for triads/6th */
     uint16_t key_scale_mask; /* 12-bit active key scale mask for diatonic graces (0 = chromatic fallback) */
     uint8_t  is_final_chord; /* 1 if final cadence chord of section/song */
+    uint8_t  guide;          /* Optional. 0=none, bits 0..3=interval, bit 4=descend a semitone. */
+    uint16_t avoid_pc_mask;  /* Absolute pitch classes vetoed by the host harmony contract */
 } ga_comp_chord_t;
+
+/* Identity of a reduced grip. A written sixth takes the seventh's place on 6/9 chords. */
+static inline uint8_t ga_comp_third_or_sus(const ga_comp_chord_t *ch) {
+    if (ch->third_pc < 12u) return ch->third_pc;
+    const uint8_t fourth = (ch->root_pc + 5u) % 12u;
+    const uint8_t second = (ch->root_pc + 2u) % 12u;
+    if (ch->stable_pc_mask & (1u << fourth)) return fourth;
+    if (ch->stable_pc_mask & (1u << second)) return second;
+    return GA_COMP_NO_PC;
+}
+
+static inline uint16_t ga_comp_guide_mask(const ga_comp_chord_t *ch) {
+    uint16_t mask = 0;
+    uint8_t third = ga_comp_third_or_sus(ch);
+    if (third < 12u) mask |= (uint16_t)(1u << third);
+    if (ch->seventh_pc < 12u) mask |= (uint16_t)(1u << ch->seventh_pc);
+    else mask |= ch->chord_pc_mask & (1u << ((ch->root_pc + 9u) % 12u));
+    return mask;
+}
 
 /* Single-window Comp realization request from AFE Host (one Comp per window) */
 typedef struct {
@@ -264,11 +288,11 @@ typedef struct {
     uint8_t  reg_lo;                /* Host register_by_role floor (e.g. 48 or 50) */
     uint8_t  reg_hi;                /* Host register_by_role ceiling (capped <= 72 C5) */
     uint8_t  max_voices;            /* Host max attack voices (1..4; 0 -> pattern default) */
-    uint8_t  actual_bass_midi;      /* Actual Bass MIDI played by AFE Bass track (0 if none) */
+    uint8_t  actual_bass_midi;      /* Scalar Bass reference when bass_at is NULL. 0 means silence. */
     uint8_t  lead_floor_midi;       /* Optional Lead floor ceiling to yield below (0 if none) */
     uint8_t  pianosong_unknown_lead;/* 1 -> strict 48..60 3-distinct-PC route (PLANNED_UNKNOWN) */
     uint8_t  require_flow_whitelist;/* 1 -> restrict selection to GA_SPEC_FLOW_WHITELIST_OK */
-    uint8_t  allow_lh_inner;        /* 0 = pure RH Comp (AFE Bass owns low end); 1 = allow LH inner guide */
+    uint8_t  allow_lh_inner;        /* 0 = yield low anchors to Bass; 1 = allow LH bass/inner guide */
 
     /* Pattern routing: explicit pattern_id > 0 overrides auto-selection;
      * otherwise preferred_afe_tex_id (0..52, or 255 = auto by GK/role/density) routes 1-to-1. */
@@ -280,6 +304,20 @@ typedef struct {
     ga_comp_chord_t chord;
     uint8_t         has_next_chord;
     ga_comp_chord_t next_chord;
+    /* Optional point query scoped by bass_ctx to the current harmony slot.
+     * A valid render samples once at song_bar * 12000 + bar_offset_units
+     * (3000 straight units per beat). Its result, including 0 for silence,
+     * replaces actual_bass_midi. No per-attack or next-slot queries.
+     * The workbench instead passes the first overlapping pitch with bass_at
+     * NULL. A host matching that path must supply the same pitch, reg_lo,
+     * allow_lh_inner, lh_wave_floor and bass_avoid_keys for the whole window.
+     * The callback changes only the scalar pitch, never those other fields. */
+    uint8_t (*bass_at)(void *ctx, uint32_t straight_units);
+    void *bass_ctx;
+    uint8_t exclude_straight_bossa; /* Keep JZ-03 manual-only on a swung GK-03 clock. */
+    uint8_t lh_wave_floor; /* Optional minimum MIDI for LH-only waves above Bass. 0 keeps pure RH when yielding. */
+    uint8_t planned_pattern; /* 1 = automatic/planned backing dynamics & simple thinning (set even if pattern_id == 0); 0 = locked/legacy score. */
+    uint32_t bass_avoid_keys; /* Union of Bass +13/+25 keys in the window, MIDI 48..72 at bits 0..24 */
 } ga_comp_window_req_t;
 
 /* Exact realized Comp note output (straight-beat units + roll group metadata) */
@@ -291,7 +329,8 @@ typedef struct {
     uint16_t start_units;    /* Window-relative straight-beat start [0, window_dur_units) */
     uint16_t dur_units;      /* Straight-beat gate length (clipped cleanly to window/release) */
     uint16_t group_id;       /* Shared ID for simultaneous block / rolled chord / grace gesture */
-    int16_t  roll_offset_ms; /* 0=head/block, +15..+60ms=roll fingers, -28ms=crushed grace */
+    int16_t  roll_offset_ms; /* Signed offset from the group's straight onset after host projection.
+                               * A finger promoted by later phrase thinning keeps its original offset. */
     uint8_t  flags;          /* GA_NOTE_* bitmask */
 } ga_comp_note_out_t;
 
@@ -335,7 +374,7 @@ typedef struct {
 void ga_comp_state_init(ga_comp_state_t *st);
 
 /* Map any AFE canonical texture/profile ID (0..52) + context into a pattern_id
- * from the 85-pattern replacement table (returns 0 only if gk_index >= 10). */
+ * from the C17 pattern table (returns 0 only if gk_index >= 10). */
 uint16_t ga_comp_map_afe_texture(
     uint8_t gk_index,
     uint16_t afe_tex_id,
@@ -369,7 +408,9 @@ int ga_comp_solve_voicing(
  * + GrooveContract coordinates, solves voicing & inner-voice movement, realizes
  * block/roll/arp/grace/transition/rests, sanitizes same-MIDI overlaps, updates st,
  * and writes exact note-by-note output into out_notes[0..out_cap).
- * Returns number of notes written (>=0), or -1 on invalid pointer/GK. */
+ * Returns number of notes written (>=0), or -1 on invalid pointer/GK.
+ * Check out_meta->total_generated before projecting a window. A truncated
+ * prefix can end inside a group, including between a grace and its head. */
 int ga_comp_render_window(
     const ga_comp_window_req_t *req,
     ga_comp_state_t *st,

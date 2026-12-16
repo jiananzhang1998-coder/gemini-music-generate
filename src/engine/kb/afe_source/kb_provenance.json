@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "engineRepo": "02_aurafow_tap_esp32s3/components/auraflow_engine",
+    "engineCommit": "717228d877b5ed0f05a7c625db49edb888ea9127",
+    "firmwareCommit": "1592ce632cd8befd90a2874d61f6e1105f604ad7"
+  },
+  "digests": {
+    "chtyCanonicalFnv1a64": "0x7bd0397adee95eda"
+  },
+  "counts": {
+    "chtyChordTypes": 46,
+    "chtyAliases": 159,
+    "chordVocabDefs": 114,
+    "h44Progressions": 67,
+    "h44Scales": 37,
+    "sandboxScales": 8
+  },
+  "files": {
+    "chord_types.json": {
+      "sourcePath": "data/src/iv/chord_types.json",
+      "kind": "verbatim",
+      "licenseTier": "GPL-2.0-or-later (AFAS IV; do not embed into proprietary C)",
+      "bytes": 7172,
+      "sha256": "63e4ae062621327b6c4ffa433c3f3434e47edc65469f1d5db63f79b819b464a9"
+    },
+    "chord_vocab.json": {
+      "sourcePath": "data/src/iv/chord_vocab.json",
+      "kind": "verbatim",
+      "licenseTier": "GPL-2.0-or-later (AFAS IV; do not embed into proprietary C)",
+      "bytes": 156046,
+      "sha256": "899f9eb7adf0969d4c23274b25f93a704edacb40078b6c6eed9e50d41ce4e59c"
+    },
+    "progressions.json": {
+      "sourcePath": "data/src/progressions/progressions.json",
+      "kind": "verbatim",
+      "licenseTier": "Proprietary (AFE H44 compiled KB)",
+      "bytes": 96727,
+      "sha256": "ea6bd1c65451f2d7ab84129ebcce06f153a91e3c689449feb0ec23d9098764c2"
+    },
+    "scales.json": {
+      "sourcePath": "data/src/scales/scales.json",
+      "kind": "verbatim",
+      "licenseTier": "Proprietary (AFE P3-1 input scales)",
+      "bytes": 1344,
+      "sha256": "9197e63b440e687fe82518f2bffdfd2968848cf7b50f79201f704809113baa8b"
+    },
+    "afe_groove_kb.json": {
+      "sourcePath": "data/src/groove/afe_groove_kb.json",
+      "kind": "verbatim",
+      "licenseTier": "Proprietary (AFE Groove Contracts KB)",
+      "bytes": 112261,
+      "sha256": "3aa59ea87b125b170be8ddd226eca2bfe4758852284d4e42c4807188612824f2"
+    },
+    "h44_scales.json": {
+      "sourcePath": "src/harmony/afe_h44_kb_scales.c",
+      "kind": "extracted",
+      "licenseTier": "Proprietary (AFE H44 37 scales)",
+      "bytes": 6472,
+      "sha256": "1e85913ad599bed8c7b91db2adca910f0d70f4eb034910bfd48908d60d96b1e0",
+      "sourceSha256": "574cb5acce9b5fa1e72e9226a0b4ac9abf5bd1d4635387aa5c4e438ea3788575"
+    },
+    "h44_theory_rules.json": {
+      "sourcePath": "src/harmony/afe_h44_kb_{tension,modes,tonicization,tsd}.c + afe_h44_harmony.c",
+      "kind": "extracted",
+      "licenseTier": "Proprietary (AFE H44 theory rules)",
+      "bytes": 19290,
+      "sha256": "bb3c7248def10321f94dd4753c371bb10ac2049489a3b7fb7f4c5a4fb354676e"
+    }
+  },
+  "upstreamCSources": {
+    "src/harmony/afe_h44_kb_scales.c": {
+      "licenseTier": "Proprietary (AFE H44 37 scales)",
+      "bytes": 4193,
+      "sha256": "574cb5acce9b5fa1e72e9226a0b4ac9abf5bd1d4635387aa5c4e438ea3788575"
+    },
+    "src/harmony/afe_h44_kb_tension.c": {
+      "licenseTier": "Proprietary (AFE H44 tension rules)",
+      "bytes": 4431,
+      "sha256": "fb035bd065b1962296dcd980b22f9b94a474b5192e08d7134914de9850699f4d"
+    },
+    "src/harmony/afe_h44_kb_chord_scales.c": {
+      "licenseTier": "Proprietary (AFE H44 chord-scale resolver)",
+      "bytes": 7044,
+      "sha256": "b199bd144c089fa3af4c39b1ca0fb223d444e2aedce14de902ad09e945aa7c69"
+    },
+    "src/harmony/afe_h44_kb_modes.c": {
+      "licenseTier": "Proprietary (AFE H44 modal vamp table)",
+      "bytes": 2604,
+      "sha256": "b2ae6dad39f2f48ee0c81c2d4eebe47d8f7f3bd69c0f79a71c712d6f4fb8be24"
+    },
+    "src/harmony/afe_h44_kb_tonicization.c": {
+      "licenseTier": "Proprietary (AFE H44 tonicization policies)",
+      "bytes": 4508,
+      "sha256": "e2b3bace27ed9d8f81bad2370622186d6b5c712f815cef64ca435fa0a469f38b"
+    },
+    "src/harmony/afe_h44_kb_tsd.c": {
+      "licenseTier": "Proprietary (AFE H44 dynamic TSD dictionary)",
+      "bytes": 6722,
+      "sha256": "178dc173935ba93a396ed5ad3238bd714625eba61c2b4f3e39f096e36b4713e1"
+    },
+    "src/harmony/afe_h44_harmony.c": {
+      "licenseTier": "Proprietary (AFE H44 melody policy)",
+      "bytes": 86385,
+      "sha256": "e53919220bb0d34ad11a65411b40b7838a3e2da2e6bf624d0e82fe8b777aa50e"
+    },
+    "src/render/afe_render_bass_anchor.c": {
+      "licenseTier": "Proprietary (AFE H44 bass anchor resolver)",
+      "bytes": 1047,
+      "sha256": "38c5fd5b5a98c6b6f5df9640b98c049f5ac81c690cf427f75758b87d0acea69f"
+    }
+  }
+}

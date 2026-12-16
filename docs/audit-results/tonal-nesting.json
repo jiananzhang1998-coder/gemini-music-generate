@@ -1,0 +1,51 @@
+{
+  "count": 50000,
+  "slots": 2250360,
+  "domain": {
+    "entries": 13622,
+    "returns": 13622,
+    "firstRootIsHome": 1667,
+    "firstRootNotHome": 11955
+  },
+  "chains": {
+    "withShift": 23240,
+    "enterDuringIiV": 135,
+    "leaveDuringIiV": 110,
+    "changedAtLanding": 0,
+    "staleParentOnBlindRestore": 245
+  },
+  "nested": {
+    "songs": 7956,
+    "slots": 9056,
+    "resolutions": 8945,
+    "targetEqualsHome": 2020,
+    "oppositeHomeThird": 2020,
+    "targetEqualsDomain": 2709,
+    "threeDistinctRoots": 4216,
+    "unknownThird": 494,
+    "landingHasNextTarget": 157,
+    "parentChangedAtLanding": 0,
+    "sameTargetIiV": 296
+  },
+  "scale": {
+    "outerDropsTone": 8360,
+    "targetFlagDropsTone": 6124,
+    "knownThirdSlots": 8547,
+    "knownThirdTargetDropsTone": 6109,
+    "knownThirdBothDropTone": 6109,
+    "frozenDropsTone": 0
+  },
+  "notes": {
+    "songsWithLostTone": 5729,
+    "slotsWithLostTone": 6105,
+    "comp": 12217,
+    "bass": 415,
+    "pad": 1470
+  },
+  "examples": {
+    "unknownThird": "#16 b27 B13 → E9sus4",
+    "enterDuringIiV": "#290 b18 Emadd9 → A13 → Dmaj9",
+    "landingHasNextTarget": "#1060 b21 D7(#9) → Gm9 → C13sus4 → Fmaj9",
+    "leaveDuringIiV": "#1091 b28 C#m9 → F#7(b9) → Bm9"
+  }
+}

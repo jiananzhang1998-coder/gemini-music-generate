@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { midiToNoteName } from '../engine/harmonyEngine';
-import { ChordEvent, DrumPiece, ProgressionResult } from '../engine/types';
+import { midiToNoteName, PAD_PROGRAM_CATALOG } from '../engine/harmonyEngine';
+import { DrumPiece, ProgressionResult } from '../engine/types';
 
 interface PianoStageCanvasProps {
   progression: ProgressionResult;
@@ -8,7 +8,8 @@ interface PianoStageCanvasProps {
   isPlaying: boolean;
   activeMidis: Set<number>;
   activeDrums: Set<DrumPiece>;
-  selectedChord: ChordEvent | null;
+  onSeek: (beat: number) => void;
+  onAuditionKey: (midi: number) => void;
 }
 
 // Centered around C3-C4 with full E1-C6 view covering Groove Bass and Piano LH/RH
@@ -26,9 +27,11 @@ export const PianoStageCanvas: React.FC<PianoStageCanvasProps> = ({
   isPlaying,
   activeMidis,
   activeDrums,
-  selectedChord,
+  onSeek, onAuditionKey,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const hitTest = useRef<(x: number, y: number) => void>(() => {});
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -101,7 +104,21 @@ export const PianoStageCanvas: React.FC<PianoStageCanvasProps> = ({
 
     const lookaheadBeats = 8;
     const pxPerBeat = rollHeight / lookaheadBeats;
-    const currentBeat = isPlaying ? playheadBeat : selectedChord ? selectedChord.beatStart : 0;
+    const currentBeat = playheadBeat % progression.totalBeats;
+    hitTest.current = (x, y) => {
+      if (y < rollHeight) {
+        onSeek(currentBeat + (rollHeight - y) / pxPerBeat);
+        return;
+      }
+      if (y < rollHeight + keyboardHeight * 0.62) {
+        for (let m = MIN_MIDI; m <= MAX_MIDI; m++) {
+          if (!isBlackKey(m)) continue;
+          const key = getKeyX(m);
+          if (x >= key.x && x < key.x + key.w) return onAuditionKey(m);
+        }
+      }
+      onAuditionKey(whiteMidis[Math.min(whiteMidis.length - 1, Math.floor(x / whiteKeyW))]);
+    };
 
     // Draw drum alignment beat lines & highlight Kick / Snare / Fill horizontal ticks
     const firstBeatLine = Math.floor(currentBeat);
@@ -149,6 +166,39 @@ export const PianoStageCanvas: React.FC<PianoStageCanvasProps> = ({
           ctx.stroke();
           ctx.setLineDash([]);
         }
+      }
+    }
+
+    // 0. Ch4 PAD / Strings / Cello backdrop ribbons (violet soft fill behind Bass & Comp)
+    for (const pad of progression.padNotes ?? []) {
+      const offsets = isPlaying ? [0, totalBeats] : [0];
+      for (const off of offsets) {
+        const startB = pad.startBeat + off;
+        const endB = startB + pad.durationBeats;
+        if (endB < currentBeat - 0.5 || startB > currentBeat + lookaheadBeats) continue;
+
+        const yBottom = rollHeight - (startB - currentBeat) * pxPerBeat;
+        const yTop = rollHeight - (endB - currentBeat) * pxPerBeat;
+        const clampedTop = Math.max(0, yTop);
+        const clampedBottom = Math.min(rollHeight, yBottom);
+        const noteH = Math.max(4, clampedBottom - clampedTop);
+
+        const { x, w } = getKeyX(pad.midi);
+        const padX = Math.max(0.5, w * 0.04);
+        const rx = x + padX;
+        const rw = Math.max(4, w - padX * 2);
+        const radius = Math.min(4, rw / 2, noteH / 2);
+
+        ctx.fillStyle =
+          pad.mode === 'cello_counter'
+            ? 'rgba(124, 58, 237, 0.44)'
+            : 'rgba(124, 58, 237, 0.30)';
+        ctx.strokeStyle = 'rgba(109, 40, 217, 0.78)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.roundRect(rx, clampedTop, rw, noteH, radius);
+        ctx.fill();
+        ctx.stroke();
       }
     }
 
@@ -215,21 +265,28 @@ export const PianoStageCanvas: React.FC<PianoStageCanvasProps> = ({
     }
 
     const displayedMidis = new Set<number>(activeMidis);
-    if (!isPlaying && selectedChord) {
-      selectedChord.lhNotes.forEach((m) => displayedMidis.add(m));
-      selectedChord.rhNotes.forEach((m) => displayedMidis.add(m));
-    }
-
-    const lhSet = new Set(selectedChord?.lhNotes ?? []);
-    const rhSet = new Set(selectedChord?.rhNotes ?? []);
+    const lhSet = new Set<number>();
+    const rhSet = new Set<number>();
+    const bassSet = new Set<number>();
+    const padSet = new Set<number>();
     if (isPlaying) {
       for (const n of progression.notes) {
         if (
-          playheadBeat >= n.startBeat &&
-          playheadBeat <= n.startBeat + Math.min(n.durationBeats, 1.4)
+          currentBeat >= n.startBeat &&
+          currentBeat <= n.startBeat + Math.min(n.durationBeats, 1.4)
         ) {
           if (n.hand === 'LH') lhSet.add(n.midi);
           else rhSet.add(n.midi);
+        }
+      }
+      for (const b of progression.bassNotes) {
+        if (currentBeat >= b.startBeat && currentBeat < b.startBeat + b.durationBeats) {
+          bassSet.add(b.midi);
+        }
+      }
+      for (const p of progression.padNotes ?? []) {
+        if (currentBeat >= p.startBeat && currentBeat < p.startBeat + p.durationBeats) {
+          padSet.add(p.midi);
         }
       }
     }
@@ -243,9 +300,15 @@ export const PianoStageCanvas: React.FC<PianoStageCanvasProps> = ({
 
     for (const m of whiteMidis) {
       const { x, w } = getKeyX(m);
-      const active = displayedMidis.has(m);
-      if (active) {
+      const compActive = displayedMidis.has(m);
+      const bassActive = bassSet.has(m);
+      const padActive = padSet.has(m);
+      if (compActive) {
         ctx.fillStyle = lhSet.has(m) && !rhSet.has(m) ? '#CBD5E1' : '#FEF3C7';
+      } else if (bassActive) {
+        ctx.fillStyle = '#CCFBF1';
+      } else if (padActive) {
+        ctx.fillStyle = '#EDE9FE';
       } else {
         ctx.fillStyle = '#FFFFFF';
       }
@@ -254,8 +317,25 @@ export const PianoStageCanvas: React.FC<PianoStageCanvasProps> = ({
       ctx.strokeStyle = '#DDD7CD';
       ctx.strokeRect(x, rollHeight, w, keyboardHeight);
 
-      if (active) {
+      if (compActive) {
         ctx.fillStyle = lhSet.has(m) && !rhSet.has(m) ? '#1E293B' : '#B45309';
+        ctx.beginPath();
+        ctx.arc(x + w / 2, rollHeight + keyboardHeight - 10, 3, 0, Math.PI * 2);
+        ctx.fill();
+        if (padActive) {
+          ctx.strokeStyle = '#7C3AED';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(x + w / 2, rollHeight + keyboardHeight - 10, 5.2, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else if (bassActive) {
+        ctx.fillStyle = '#0F766E';
+        ctx.beginPath();
+        ctx.arc(x + w / 2, rollHeight + keyboardHeight - 10, 3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (padActive) {
+        ctx.fillStyle = '#7C3AED';
         ctx.beginPath();
         ctx.arc(x + w / 2, rollHeight + keyboardHeight - 10, 3, 0, Math.PI * 2);
         ctx.fill();
@@ -266,10 +346,16 @@ export const PianoStageCanvas: React.FC<PianoStageCanvasProps> = ({
       if (!isBlackKey(m)) continue;
       const { x, w } = getKeyX(m);
       const bh = keyboardHeight * 0.62;
-      const active = displayedMidis.has(m);
+      const compActive = displayedMidis.has(m);
+      const bassActive = bassSet.has(m);
+      const padActive = padSet.has(m);
 
-      if (active) {
+      if (compActive) {
         ctx.fillStyle = lhSet.has(m) && !rhSet.has(m) ? '#334155' : '#B45309';
+      } else if (bassActive) {
+        ctx.fillStyle = '#0F766E';
+      } else if (padActive) {
+        ctx.fillStyle = '#7C3AED';
       } else {
         ctx.fillStyle = '#18181B';
       }
@@ -279,23 +365,31 @@ export const PianoStageCanvas: React.FC<PianoStageCanvasProps> = ({
     }
 
     ctx.restore();
-  }, [progression, playheadBeat, isPlaying, activeMidis, selectedChord]);
+  }, [progression, playheadBeat, isPlaying, activeMidis, onSeek, onAuditionKey]);
 
-  const currentBeat = isPlaying ? playheadBeat : selectedChord ? selectedChord.beatStart + 0.5 : -1;
+  const currentBeat = playheadBeat % progression.totalBeats;
   const activePedal = progression.pedals.find(
     (p) => currentBeat >= p.startBeat && currentBeat <= p.endBeat
   );
-  const currentBar = Math.floor(Math.max(0, isPlaying ? playheadBeat : selectedChord?.beatStart ?? 0) / 4) + 1;
+  const currentBar = Math.floor(currentBeat / 4) + 1;
   const inFillBar = progression.fillBars.includes(currentBar);
-  const kickHot = activeDrums.has('kick');
+  const kickHot =
+    activeDrums.has('kick') ||
+    activeDrums.has('surdo_open') ||
+    activeDrums.has('surdo_mute');
   const snareHot =
     activeDrums.has('snare') ||
     activeDrums.has('clap') ||
     activeDrums.has('ghost_snare') ||
+    activeDrums.has('side_stick') ||
     activeDrums.has('brush_tap') ||
+    activeDrums.has('brush_slap') ||
     activeDrums.has('brush_swirl');
   const tomFillHot =
-    activeDrums.has('tom_hi') || activeDrums.has('tom_mid') || activeDrums.has('tom_low');
+    activeDrums.has('tom_hi') ||
+    activeDrums.has('tom_mid') ||
+    activeDrums.has('tom_low') ||
+    activeDrums.has('reverse_cymbal');
 
   return (
     <div className="border border-[#DDD7CD] bg-[#FBF9F5] rounded-xl overflow-hidden">
@@ -316,6 +410,23 @@ export const PianoStageCanvas: React.FC<PianoStageCanvasProps> = ({
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
             <span className="inline-block w-2.5 h-2.5 rounded-xs bg-[#B45309]" />
             钢琴 RH
+          </span>
+          <span
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap ${
+              progression.activePadEnabled ? 'text-[#5B21B6] font-medium' : 'text-[#A1A1AA]'
+            }`}
+            data-testid="roll-legend-pad"
+          >
+            <span
+              className={`inline-block w-2.5 h-2.5 rounded-xs border ${
+                progression.activePadEnabled
+                  ? 'bg-[#7C3AED]/35 border-[#6D28D9]'
+                  : 'bg-[#E4E4E7] border-[#D4D4D8]'
+              }`}
+            />
+            {progression.activePadEnabled
+              ? `PAD · PC ${progression.padProgram} ${PAD_PROGRAM_CATALOG[progression.padProgram]?.enName ?? ''}`
+              : 'PAD 静默'}
           </span>
         </div>
 
@@ -361,7 +472,14 @@ export const PianoStageCanvas: React.FC<PianoStageCanvasProps> = ({
         <canvas
           ref={canvasRef}
           data-testid="piano-roll-canvas"
-          className="w-full h-full block"
+          aria-label="钢琴卷帘，点击音符区定位或点击琴键试听"
+          title="点击卷帘定位，点击琴键试听"
+          onPointerDown={e => {
+            const r = e.currentTarget.getBoundingClientRect();
+            hitTest.current((e.clientX - r.left) * Math.max(320, Math.floor(r.width)) / r.width,
+              (e.clientY - r.top) * Math.max(220, Math.floor(r.height)) / r.height);
+          }}
+          className="w-full h-full block cursor-pointer"
         />
       </div>
     </div>

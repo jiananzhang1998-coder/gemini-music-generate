@@ -1,0 +1,109 @@
+{
+ "schema": 1,
+ "source": "motifSandbox/model/sandboxScales.ts",
+ "comment": "P3-1 契约归一化音阶词汇（设计 docs/contracts/input_event_contract.md §2）; 序=声明序",
+ "scales": [
+  {
+   "id": "major",
+   "intervals": [
+    0,
+    2,
+    4,
+    5,
+    7,
+    9,
+    11
+   ],
+   "parent_mode": "major",
+   "is_blues": false
+  },
+  {
+   "id": "minor",
+   "intervals": [
+    0,
+    2,
+    3,
+    5,
+    7,
+    8,
+    10
+   ],
+   "parent_mode": "minor",
+   "is_blues": false
+  },
+  {
+   "id": "majorPent",
+   "intervals": [
+    0,
+    2,
+    4,
+    7,
+    9
+   ],
+   "parent_mode": "major",
+   "is_blues": false
+  },
+  {
+   "id": "minorPent",
+   "intervals": [
+    0,
+    3,
+    5,
+    7,
+    10
+   ],
+   "parent_mode": "minor",
+   "is_blues": false
+  },
+  {
+   "id": "majorBlues",
+   "intervals": [
+    0,
+    2,
+    3,
+    4,
+    7,
+    9
+   ],
+   "parent_mode": "major",
+   "is_blues": true
+  },
+  {
+   "id": "minorBlues",
+   "intervals": [
+    0,
+    3,
+    5,
+    6,
+    7,
+    10
+   ],
+   "parent_mode": "minor",
+   "is_blues": true
+  },
+  {
+   "id": "majorBluesPent",
+   "intervals": [
+    0,
+    3,
+    4,
+    7,
+    9
+   ],
+   "parent_mode": "major",
+   "is_blues": true
+  },
+  {
+   "id": "minorBluesPent",
+   "intervals": [
+    0,
+    3,
+    5,
+    6,
+    10
+   ],
+   "parent_mode": "minor",
+   "is_blues": true
+  }
+ ]
+}

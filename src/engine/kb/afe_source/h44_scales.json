@@ -1,0 +1,499 @@
+{
+  "schemaVersion": "h44_scales_v1",
+  "source": "src/harmony/afe_h44_kb_scales.c",
+  "majorScale": [
+    0,
+    2,
+    4,
+    5,
+    7,
+    9,
+    11
+  ],
+  "naturalMinorScale": [
+    0,
+    2,
+    3,
+    5,
+    7,
+    8,
+    10
+  ],
+  "count": 37,
+  "scales": [
+    {
+      "name": "Ionian",
+      "intervals": [
+        0,
+        2,
+        4,
+        5,
+        7,
+        9,
+        11
+      ],
+      "mask": 2741
+    },
+    {
+      "name": "Dorian",
+      "intervals": [
+        0,
+        2,
+        3,
+        5,
+        7,
+        9,
+        10
+      ],
+      "mask": 1709
+    },
+    {
+      "name": "Phrygian",
+      "intervals": [
+        0,
+        1,
+        3,
+        5,
+        7,
+        8,
+        10
+      ],
+      "mask": 1451
+    },
+    {
+      "name": "Lydian",
+      "intervals": [
+        0,
+        2,
+        4,
+        6,
+        7,
+        9,
+        11
+      ],
+      "mask": 2773
+    },
+    {
+      "name": "Mixolydian",
+      "intervals": [
+        0,
+        2,
+        4,
+        5,
+        7,
+        9,
+        10
+      ],
+      "mask": 1717
+    },
+    {
+      "name": "Aeolian",
+      "intervals": [
+        0,
+        2,
+        3,
+        5,
+        7,
+        8,
+        10
+      ],
+      "mask": 1453
+    },
+    {
+      "name": "Locrian",
+      "intervals": [
+        0,
+        1,
+        3,
+        5,
+        6,
+        8,
+        10
+      ],
+      "mask": 1387
+    },
+    {
+      "name": "Harmonic Minor",
+      "intervals": [
+        0,
+        2,
+        3,
+        5,
+        7,
+        8,
+        11
+      ],
+      "mask": 2477
+    },
+    {
+      "name": "Melodic Minor",
+      "intervals": [
+        0,
+        2,
+        3,
+        5,
+        7,
+        9,
+        11
+      ],
+      "mask": 2733
+    },
+    {
+      "name": "Major Pentatonic",
+      "intervals": [
+        0,
+        2,
+        4,
+        7,
+        9
+      ],
+      "mask": 661
+    },
+    {
+      "name": "Minor Pentatonic",
+      "intervals": [
+        0,
+        3,
+        5,
+        7,
+        10
+      ],
+      "mask": 1193
+    },
+    {
+      "name": "Blues",
+      "intervals": [
+        0,
+        3,
+        5,
+        6,
+        7,
+        10
+      ],
+      "mask": 1257
+    },
+    {
+      "name": "Major Blues",
+      "intervals": [
+        0,
+        2,
+        3,
+        4,
+        7,
+        9
+      ],
+      "mask": 669
+    },
+    {
+      "name": "Composite Blues",
+      "intervals": [
+        0,
+        3,
+        4,
+        5,
+        6,
+        7,
+        10
+      ],
+      "mask": 1273
+    },
+    {
+      "name": "Country Blues",
+      "intervals": [
+        0,
+        2,
+        3,
+        4,
+        7,
+        9,
+        10
+      ],
+      "mask": 1693
+    },
+    {
+      "name": "Mixolydian Pentatonic",
+      "intervals": [
+        0,
+        4,
+        5,
+        7,
+        10
+      ],
+      "mask": 1201
+    },
+    {
+      "name": "Lydian Pentatonic",
+      "intervals": [
+        0,
+        4,
+        6,
+        9,
+        11
+      ],
+      "mask": 2641
+    },
+    {
+      "name": "Locrian Pentatonic",
+      "intervals": [
+        0,
+        3,
+        5,
+        6,
+        10
+      ],
+      "mask": 1129
+    },
+    {
+      "name": "Minor Six Pentatonic",
+      "intervals": [
+        0,
+        3,
+        5,
+        7,
+        9
+      ],
+      "mask": 681
+    },
+    {
+      "name": "Altered",
+      "intervals": [
+        0,
+        1,
+        3,
+        4,
+        6,
+        8,
+        10
+      ],
+      "mask": 1371
+    },
+    {
+      "name": "Half-Whole Diminished",
+      "intervals": [
+        0,
+        1,
+        3,
+        4,
+        6,
+        7,
+        9,
+        10
+      ],
+      "mask": 1755
+    },
+    {
+      "name": "Whole-Half Diminished",
+      "intervals": [
+        0,
+        2,
+        3,
+        5,
+        6,
+        8,
+        9,
+        11
+      ],
+      "mask": 2925
+    },
+    {
+      "name": "Whole Tone",
+      "intervals": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10
+      ],
+      "mask": 1365
+    },
+    {
+      "name": "Lydian Dominant",
+      "intervals": [
+        0,
+        2,
+        4,
+        6,
+        7,
+        9,
+        10
+      ],
+      "mask": 1749
+    },
+    {
+      "name": "Augmented",
+      "intervals": [
+        0,
+        3,
+        4,
+        7,
+        8,
+        11
+      ],
+      "mask": 2457
+    },
+    {
+      "name": "Bebop Dominant",
+      "intervals": [
+        0,
+        2,
+        4,
+        5,
+        7,
+        9,
+        10,
+        11
+      ],
+      "mask": 3765
+    },
+    {
+      "name": "Bebop Major",
+      "intervals": [
+        0,
+        2,
+        4,
+        5,
+        7,
+        8,
+        9,
+        11
+      ],
+      "mask": 2997
+    },
+    {
+      "name": "Bebop Dorian",
+      "intervals": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        7,
+        9,
+        10
+      ],
+      "mask": 1725
+    },
+    {
+      "name": "Bebop Melodic Minor",
+      "intervals": [
+        0,
+        2,
+        3,
+        5,
+        7,
+        8,
+        9,
+        11
+      ],
+      "mask": 2989
+    },
+    {
+      "name": "Phrygian Dominant",
+      "intervals": [
+        0,
+        1,
+        4,
+        5,
+        7,
+        8,
+        10
+      ],
+      "mask": 1459
+    },
+    {
+      "name": "Mixolydian b6",
+      "intervals": [
+        0,
+        2,
+        4,
+        5,
+        7,
+        8,
+        10
+      ],
+      "mask": 1461
+    },
+    {
+      "name": "Lydian #9",
+      "intervals": [
+        0,
+        3,
+        4,
+        6,
+        7,
+        9,
+        11
+      ],
+      "mask": 2777
+    },
+    {
+      "name": "Harmonic Major",
+      "intervals": [
+        0,
+        2,
+        4,
+        5,
+        7,
+        8,
+        11
+      ],
+      "mask": 2485
+    },
+    {
+      "name": "Chromatic",
+      "intervals": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "mask": 4095
+    },
+    {
+      "name": "In-Sen",
+      "intervals": [
+        0,
+        1,
+        5,
+        7,
+        10
+      ],
+      "mask": 1187
+    },
+    {
+      "name": "Double Harmonic Major",
+      "intervals": [
+        0,
+        1,
+        4,
+        5,
+        7,
+        8,
+        11
+      ],
+      "mask": 2483
+    },
+    {
+      "name": "Locrian Natural 2",
+      "intervals": [
+        0,
+        2,
+        3,
+        5,
+        6,
+        8,
+        10
+      ],
+      "mask": 1389
+    }
+  ]
+}

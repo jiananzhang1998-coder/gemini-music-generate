@@ -1,0 +1,385 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "seed",
+      "x": 0,
+      "y": 0,
+      "title": "唯一 Seed",
+      "description": "五项都可选。更改、解除或清空条件会立即重抽，保留其余有效条件。直接载入编号会清空筛选并按同版本复现整曲。下游只接收 Seed 和解析后的五项结果。",
+      "source": "seedFunnel.ts · findSeedMatching / resolveSeedToConfig",
+      "kind": "seed",
+      "status": "open",
+      "note": "",
+      "layer": "L1a"
+    },
+    {
+      "id": "mode",
+      "x": 244,
+      "y": 0,
+      "title": "调性 · 大小调",
+      "description": "选择大调或小调。未指定时按风格权重抽取。大小调参与和声原谱筛选、离调处理与 PAD 音色选择。",
+      "source": "seedFunnel.ts · songMinor",
+      "kind": "manual",
+      "status": "open",
+      "note": "",
+      "layer": "L1a"
+    },
+    {
+      "id": "key",
+      "x": 466,
+      "y": 0,
+      "title": "调号 · 主音",
+      "description": "沿用工作台的十二个主音选项。主音与大小调合成完整调性，供和声器移调和各声部安排音区。",
+      "source": "harmonyEngine.ts · KEY_OPTIONS",
+      "kind": "manual",
+      "status": "open",
+      "note": "",
+      "layer": "L1a"
+    },
+    {
+      "id": "style",
+      "x": 688,
+      "y": 0,
+      "title": "风格 · 五选一",
+      "description": "风格限定成对的律动选项、曲式权重和各声部用料。换风格后仅允许该风格的两种律动参与搜索。",
+      "source": "seedFunnel.ts · resolveCoreFields",
+      "kind": "manual",
+      "status": "open",
+      "note": "",
+      "layer": "L1a"
+    },
+    {
+      "id": "groove",
+      "x": 910,
+      "y": 0,
+      "title": "律动 · 二选一",
+      "description": "每个风格提供两种 Groove。律动限定速度范围、鼓谱、时钟、低音、伴奏和 PAD 音色池。曲式编排器收到同一份律动信息。",
+      "source": "corpus100.ts · GROOVE_STYLE_META",
+      "kind": "manual",
+      "status": "open",
+      "note": "",
+      "layer": "L1a"
+    },
+    {
+      "id": "complexity",
+      "x": 1132,
+      "y": 0,
+      "title": "复杂度 · 二选一",
+      "description": "简洁或复杂参与 Seed 搜索和反向解析。声部据此安排疏密、过门与进出。相同编号在同一版本中始终解析为同一档。",
+      "source": "seedFunnel.ts · textureComplexity",
+      "kind": "manual",
+      "status": "open",
+      "note": "",
+      "layer": "L1a"
+    },
+    {
+      "id": "arranger",
+      "x": 0,
+      "y": 150,
+      "title": "曲式编排器",
+      "description": "保留 Seed 与五项条件，确定速度，统一规划前奏、正文、尾奏与起伏。标记段落位置、能量、连接目标与过门意图。L2 接收全部信息后再选和弦。",
+      "source": "songAssembler.ts · buildSongPalette",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L1b"
+    },
+    {
+      "id": "tempo",
+      "x": 244,
+      "y": 150,
+      "title": "速度 BPM",
+      "description": "按 Seed 在当前律动的速度范围内抽取，步长为 2 BPM。速度随时间轴下发，试听页只显示结果。",
+      "source": "seedFunnel.ts · getGrooveBpmRange",
+      "kind": "pool",
+      "status": "open",
+      "note": "",
+      "layer": "L1b"
+    },
+    {
+      "id": "form",
+      "x": 540,
+      "y": 150,
+      "title": "曲式与起伏",
+      "description": "编排器先确定正文顺序和段长。Jazz 可抽到回旋、标准曲或蓝调。蓝调正文为 A1 8 小节、B1 12 小节、C 8 小节、A2 8 小节，前尾奏另计。",
+      "source": "sectionArrangement.ts · SONG_FORM_SKELETONS",
+      "kind": "pool",
+      "status": "review",
+      "note": "曲式跟随风格和 Seed。工作台切换律动时会重抽，保留其余有效条件。蓝调曲式在两种 Jazz 律动中都可抽到。",
+      "layer": "L1b"
+    },
+    {
+      "id": "sections",
+      "x": 836,
+      "y": 150,
+      "title": "段落时间轴",
+      "description": "将曲式展开为有序段落，标明每段的角色、起止小节和能量走向。结构与素材引用意图随基础信息一起交给和声器。",
+      "source": "songAssembler.ts · buildSongPalette",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L1b"
+    },
+    {
+      "id": "markers",
+      "x": 1132,
+      "y": 150,
+      "title": "连接标记",
+      "description": "编排器在时间轴上标明连接位置和目标段，例如前奏末引向 A1。最后一段标记终止。标记随原谱传给离调器，M3 决定如何衔接。",
+      "source": "songAssembler.ts · SongSection.seam",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L1b"
+    },
+    {
+      "id": "harmonizer",
+      "x": 0,
+      "y": 300,
+      "title": "和声器",
+      "description": "沿用曲目输入和 L1 的完整段落计划。和声抽取器与离调器补上原谱、和弦和连接结果，再将全部信息交给 L3。",
+      "source": "harmonyEngine.ts · assembleSongProgressionBlueprints",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L2"
+    },
+    {
+      "id": "abc",
+      "x": 244,
+      "y": 300,
+      "title": "① 和声抽取器",
+      "description": "读取段落角色、长度、风格和调式，从 A/B/C 池抽取原谱，填入正文及前尾奏。原谱与连接标记按时间顺序一起交给离调器。",
+      "source": "songAssembler.ts · selectSongTemplatesABC",
+      "kind": "pool",
+      "status": "review",
+      "note": "整曲已覆盖 81 套原谱。Jazz 蓝调的 B1 只取同调式的 12 小节谱。可用 #28 大调与 #75 小调核对第 13 至 24 小节。",
+      "layer": "L2"
+    },
+    {
+      "id": "modulation",
+      "x": 688,
+      "y": 300,
+      "title": "② 离调器",
+      "description": "沿原谱处理 M1 离调、M2 借用和 M3 连接。走到连接标记时，M3 前瞻下一段的首和弦，在标记位置处理衔接，也可以保留自然连接。",
+      "source": "harmonyEngine.ts · applyUnifiedLayer2Harmony",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L2"
+    },
+    {
+      "id": "harmony",
+      "x": 1132,
+      "y": 300,
+      "title": "和声时间轴",
+      "description": "输出带有段落位置、和弦、时值与解决义务的完整和声时间轴。后续声部按同一时间轴编排。",
+      "source": "harmonyEngine.ts · assembleSongProgressionBlueprints",
+      "kind": "output",
+      "status": "open",
+      "note": "",
+      "layer": "L2"
+    },
+    {
+      "id": "plan",
+      "x": 0,
+      "y": 450,
+      "title": "声部编排器",
+      "description": "接收 L2 的全部信息。Drum、Bass、Comp 和 PAD 共用同一份计划，协调底鼓、低音、音区和释放位置。保留上游结果并附上四轨直拍谱，交给 L4。",
+      "source": "arrangementPlan.ts",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L3"
+    },
+    {
+      "id": "drums",
+      "x": 244,
+      "y": 450,
+      "title": "Drum 鼓组",
+      "description": "律动限定 A/B 鼓谱。编曲时按段落能量和进场位置选择过门变体。钢琴曲把独奏过门留给键盘。",
+      "source": "corpus100.ts · planDrumFill",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L3"
+    },
+    {
+      "id": "bass",
+      "x": 540,
+      "y": 450,
+      "title": "Bass 低音",
+      "description": "读取调性、和声目标与律动约束。跟随编曲计划提供的底鼓位置，处理导入音、休止和段末让位。",
+      "source": "arrangementBlocks.ts · createBassWriter",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L3"
+    },
+    {
+      "id": "comp",
+      "x": 836,
+      "y": 450,
+      "title": "Comp 伴奏",
+      "description": "按段落角色和能量选择织体，依据和声时间轴与 Bass 实际音区安排伴奏。",
+      "source": "arrangementBlocks.ts · writeCompBlocks",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L3"
+    },
+    {
+      "id": "pad",
+      "x": 1132,
+      "y": 450,
+      "title": "PAD 铺底",
+      "description": "按风格权重抽取是否启用 PAD，律动与大小调限定音色池。复杂度、段落与音区避让共同决定实际发声，页面显示抽中音色和出声情况。",
+      "source": "padEngine.ts · planPadBars",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L3"
+    },
+    {
+      "id": "perform",
+      "x": 0,
+      "y": 600,
+      "title": "演奏投影",
+      "description": "宿主按统一时钟投影摇摆、微时间和表情，复核同键门控与释放间隔。保留 5 ms 走带粒度。",
+      "source": "harmonyEngine.ts · performArrangement",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L4"
+    },
+    {
+      "id": "score",
+      "x": 244,
+      "y": 600,
+      "title": "直拍谱与时钟",
+      "description": "读取 L3 的四轨直拍谱，按继承的 Groove 和速度将直拍位置映射到演奏时钟。",
+      "source": "arrangementBlocks.ts · writeArrangementBlocks",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L4"
+    },
+    {
+      "id": "expression",
+      "x": 540,
+      "y": 600,
+      "title": "力度与门控",
+      "description": "结合段落动态和各轨释放意图生成力度、时值、踏板与表情事件。",
+      "source": "harmonyEngine.ts · performArrangement",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L4"
+    },
+    {
+      "id": "output",
+      "x": 836,
+      "y": 600,
+      "title": "试听与 MIDI",
+      "description": "引擎保留上游信息。MIDI 导出与 Web 试听消费实奏事件。通道 0 留给键盘，伴奏使用 2、3、4、9 通道。",
+      "source": "midiExport.ts · exportProgressionToMidiBytes",
+      "kind": "output",
+      "status": "open",
+      "note": "",
+      "layer": "L4"
+    },
+    {
+      "id": "audition",
+      "x": 1132,
+      "y": 600,
+      "title": "只读结果",
+      "description": "页面汇总各层的抽取结果、规则决定的状态和实际出声。速度、曲式、前尾奏、起伏、原谱、鼓组、过门、Bass、伴奏谱与 PAD 均不可手改。切换曲目时，所有结果由新编号重新计算。",
+      "source": "ControlDeck.tsx · ControlDeck",
+      "kind": "output",
+      "status": "review",
+      "note": "改变生成条件即重抽新 Seed。重新载入编号只按 Seed 生成，工作台试听和 MIDI 导出共用同一份实奏结果。",
+      "layer": "L4"
+    }
+  ],
+  "edges": [
+    {
+      "id": "seed-arranger",
+      "from": "seed",
+      "to": "arranger",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "arranger-harmonizer",
+      "from": "arranger",
+      "to": "harmonizer",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "harmonizer-plan",
+      "from": "harmonizer",
+      "to": "plan",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "plan-perform",
+      "from": "plan",
+      "to": "perform",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "form-sections",
+      "from": "form",
+      "to": "sections",
+      "label": "段落顺序",
+      "dashed": false
+    },
+    {
+      "id": "sections-markers",
+      "from": "sections",
+      "to": "markers",
+      "label": "位置与能量",
+      "dashed": false
+    },
+    {
+      "id": "abc-modulation",
+      "from": "abc",
+      "to": "modulation",
+      "label": "原谱与标记",
+      "dashed": false
+    },
+    {
+      "id": "modulation-harmony",
+      "from": "modulation",
+      "to": "harmony",
+      "label": "含 M3 连接",
+      "dashed": false
+    },
+    {
+      "id": "score-expression",
+      "from": "score",
+      "to": "expression",
+      "label": "演奏时钟",
+      "dashed": false
+    },
+    {
+      "id": "expression-output",
+      "from": "expression",
+      "to": "output",
+      "label": "实奏事件",
+      "dashed": false
+    },
+    {
+      "id": "output-audition",
+      "from": "output",
+      "to": "audition",
+      "label": "显示结果",
+      "dashed": false
+    }
+  ],
+  "sample": "seed=10025"
+}

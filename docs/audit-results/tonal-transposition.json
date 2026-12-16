@@ -1,0 +1,41 @@
+{
+  "totals": {
+    "count": 5000,
+    "eligible": 6462,
+    "differentScale": 1162,
+    "differentDuty": 40,
+    "differentTarget": 40,
+    "differentTsd": 0
+  },
+  "transitions": {
+    "m7 5ab → 5a9": 802,
+    "add9 ad5 → 6b5": 94,
+    "dom7 5b3 → 6b5": 112,
+    "h44_alt 55b → 53b": 30,
+    "dom7_sh5_sh9 55b → 53b": 86,
+    "dom7sus4 5b3 → 5ab": 38
+  },
+  "affected": {
+    "bass": 8,
+    "pad": 1,
+    "comp": 19
+  },
+  "heard": {
+    "bass": 0,
+    "pad": 1,
+    "comp": 6
+  },
+  "examples": {
+    "m7 5ab → 5a9": "#1 b22 Bbm7 → Gbm7",
+    "add9 ad5 → 6b5": "#2 b33 Eadd9 → Dbadd9",
+    "dom7 5b3 → 6b5": "#17 b28 D7 → B7",
+    "changed_bass": "#17",
+    "h44_alt 55b → 53b": "#102 b26 F#7alt → Ab7alt",
+    "dom7_sh5_sh9 55b → 53b": "#130 b26 F#7alt → A7alt",
+    "changed_comp": "#158",
+    "dom7sus4 5b3 → 5ab": "#215 b24 F#7sus4 → Eb7sus4",
+    "added_comp": "#750 b34 Ab7 MIDI 58",
+    "changed_pad": "#4644",
+    "added_pad": "#4644 b29 Gadd9 MIDI 53"
+  }
+}

@@ -1,5 +1,7 @@
 # AuraFlow Engine (AFE) 鼓织体与 GrooveContract 2.0 工程交付文档
 
+> **2026-12-15 工作台差异**　本文保留 2.0 交接时的基线。当前本地工作台的 GK-07A/B 复杂档 Bass 已改为 `kick_lock`，简洁档保留长音。20 套原鼓谱不变。工作台的过门变体和 Bass 策略不改变 AFE 的时钟或固件归属。有效拍位见[全曲编曲计划](docs/ARRANGEMENT_PLAN.md#跨声部规则的优先级)。
+
 > **文档状态**：基于当前实时运行的 AuraFlow 2.0 源码（`src/engine/harmonyEngine.ts` 与 `src/engine/corpus100.ts`）自动导出与编译验证。
 > **单一真源验证**：本文内嵌的 GNU C17 表与渲染器已使用 `gcc -std=gnu17 -O2 -Wall -Wextra -Werror` 零警告编译通过，并与 2.0 TypeScript 引擎在全部 **20 套鼓谱 × 8 小节（共 1910 条鼓事件）** 上完成逐事件比特级对齐（**0 差异**）。
 > **实测内存峰值**：20 套鼓谱 × 8 小节单小节最大事件数为 **22 条**（出现在 `GK-07A` Bar 5），固定 32 槽调用方缓冲区零 `malloc` 即可覆盖全曲。

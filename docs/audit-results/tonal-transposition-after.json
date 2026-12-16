@@ -1,0 +1,26 @@
+{
+  "totals": {
+    "count": 5000,
+    "eligible": 6462,
+    "differentScale": 0,
+    "differentDuty": 0,
+    "differentTarget": 0,
+    "differentTsd": 0,
+    "differentTargetMode": 0,
+    "differentCategory": 0,
+    "differentBass": 0,
+    "differentAvoid": 0
+  },
+  "transitions": {},
+  "affected": {
+    "bass": 0,
+    "pad": 0,
+    "comp": 0
+  },
+  "heard": {
+    "bass": 0,
+    "pad": 0,
+    "comp": 0
+  },
+  "examples": {}
+}
