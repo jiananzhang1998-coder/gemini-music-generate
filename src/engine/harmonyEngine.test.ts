@@ -73,7 +73,7 @@ import {
 } from './types';
 
 function isDropRest(ch: import('./types').ChordEvent) {
-  return ch.directive?.drum === 'drum_drop' && (ch.timing?.scoreStart ?? ch.beatStart) % 4 >= 2;
+  return ch.directive?.drum === 'drum_drop' && (ch.timing?.scoreStart ?? ch.beatStart) % 4 >= 2.85;
 }
 
 function makeConfig(overrides: Partial<GeneratorConfig> = {}): GeneratorConfig {
@@ -293,12 +293,13 @@ test('Unified AFE 2.0 GrooveContract Pocket Hierarchy differentiates all 5 style
   assert.equal(rnb8th, 0.5, '16th-note pocket swing keeps 8th upbeat locked at 0.50');
   assert.ok(Math.abs(rnb16e - 0.29) < 0.002, `R&B 16th 'e' should swing to 0.29 (got ${rnb16e})`);
 
-  // 4. Pop Straight-8 locks zero offset on Hat/Bass/LH/Snare
+  // 4. Pop Straight-8 locks zero offset on LH/Bass, subtle 5ms-perceptible pocket on Snare (< RH)
   const pop = GROOVE_MODE_META.pop.contract;
   assert.equal(warpBeatByGrooveContract(1.0, 'LH', pop, true, 106), 1.0);
   assert.equal(warpBeatByGrooveContract(1.0, 'BASS', pop, true, 106), 1.0);
-  assert.equal(warpBeatByGrooveContract(1.0, 'DRUM_SNARE', pop, true, 106), 1.0);
-  assert.ok(warpBeatByGrooveContract(1.0, 'RH', pop, true, 106) > 1.0);
+  const popSnare = warpBeatByGrooveContract(1.0, 'DRUM_SNARE', pop, true, 106);
+  const popRh = warpBeatByGrooveContract(1.0, 'RH', pop, true, 106);
+  assert.ok(popSnare > 1.0 && popRh > popSnare, 'Pop Snare sits subtly behind Kick/Bass and ahead of RH');
 
   // 5. BPM swing compression above 116 BPM prevents rushed trailing 16ths
   assert.ok(resolveBpmAlignedSwingRatio(rnb, 140) < rnb.swingRatio);

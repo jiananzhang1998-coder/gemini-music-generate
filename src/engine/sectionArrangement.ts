@@ -120,7 +120,7 @@ export const OUTRO_WEIGHTS = [
 
 export const DRUM_LABELS: Record<DrumMode, string> = { tacet: '留白', fill_in: '鼓花先进', stripped: '轻律动', groove: '完整律动', drive: '高潮全鼓', drum_drop: '后两拍刹停' };
 export const DRUM_IDS = Object.keys(DRUM_LABELS) as DrumMode[];
-export const LIGHT_PIECES = ['side_stick', 'closed_hat', 'pedal_hat', 'ride', 'ride_bell', 'shaker', 'brush_swirl', 'brush_tap', 'triangle', 'cabasa', 'maracas'] as const;
+export const LIGHT_PIECES = ['side_stick', 'ghost_snare', 'closed_hat', 'pedal_hat', 'ride', 'ride_bell', 'shaker', 'brush_swirl', 'brush_tap', 'triangle', 'cabasa', 'maracas'] as const;
 const textureSlots = ['groove_pulse', 'groove_comp', 'groove_flow'] as const;
 const textureTiers = [[2, 0, 1], [1, 0, 0], [2, 1, 0], [1, 2, 0], [2, 0, 1]] as const;
 const simpleTextureSlots = [0, 1, 2, 2, 2] as const; // boombap=LF-01, jazz=JZ-02, rnb=RB-03, pop=PP-03, pianosong=PS-03
@@ -181,9 +181,10 @@ function bodyBarDirector(
       }
       if (profile === 'C') {
         // Authentic Beat Drop / switch breathing before returning hard into A3/B.
+        // Keep steady stripped pulse through bar 8 (fill = 2 takes over cleanly, never 3-beat dropout!).
         return dramatic
-          ? { drum: b < 4 ? 'tacet' : b === 7 ? 'fill_in' : 'stripped', tier: secondHalf ? 1 : 0, energy: 0.44 + b * 0.04 }
-          : { drum: b === 7 ? 'fill_in' : 'stripped', tier: 0, energy: 0.54 + (b === 7 ? 0.04 : 0) };
+          ? { drum: b < 4 ? 'tacet' : 'stripped', tier: secondHalf ? 1 : 0, energy: 0.44 + b * 0.04 }
+          : { drum: 'stripped', tier: 0, energy: 0.54 + (b === 7 ? 0.04 : 0) };
       }
       // A3 / B / B1 / B2: warm, full Lo-Fi headroom (capped <= 0.90)
       return { drum: 'drive', tier: 2, energy: 0.86, entry: b === 0 };
@@ -228,10 +229,10 @@ function bodyBarDirector(
           : { drum: 'groove', tier: 1, energy: 0.72 };
       }
       if (profile === 'C') {
-        // Neo-Soul breakdown & glide back
+        // Neo-Soul breakdown & glide back (keep steady stripped pulse into bar-8 turnaround)
         return dramatic
-          ? { drum: b < 4 ? 'tacet' : b === 7 ? 'fill_in' : 'stripped', tier: secondHalf ? 1 : 0, energy: 0.45 + b * 0.04 }
-          : { drum: b === 7 ? 'fill_in' : 'stripped', tier: secondHalf ? 1 : 0, energy: 0.60 };
+          ? { drum: b < 4 ? 'tacet' : 'stripped', tier: secondHalf ? 1 : 0, energy: 0.45 + b * 0.04 }
+          : { drum: 'stripped', tier: secondHalf ? 1 : 0, energy: 0.60 };
       }
       if (profile === 'B1') {
         return dramatic
@@ -255,9 +256,9 @@ function bodyBarDirector(
           : { drum: 'stripped', tier: secondHalf ? 1 : 0, energy: 0.62 };
       }
       if (profile === 'C') {
-        // Solo interlude -> cinematic crescendo into finale.
+        // Solo interlude -> cinematic crescendo into finale (keep stripped pulse on bar 8).
         return dramatic
-          ? { drum: b < 4 ? 'tacet' : b === 7 ? 'fill_in' : 'stripped', tier: secondHalf ? 1 : 0, energy: 0.44 + b * 0.05 }
+          ? { drum: b < 4 ? 'tacet' : 'stripped', tier: secondHalf ? 1 : 0, energy: 0.44 + b * 0.05 }
           : { drum: secondHalf ? 'groove' : 'stripped', tier: 1, energy: secondHalf ? 0.76 : 0.66 };
       }
       if (profile === 'B1') {
@@ -282,7 +283,7 @@ function bodyBarDirector(
       }
       if (profile === 'C') {
         return dramatic
-          ? { drum: b < 4 ? 'tacet' : b === 7 ? 'fill_in' : 'stripped', tier: secondHalf ? 1 : 0, energy: 0.44 + b * 0.04 }
+          ? { drum: b < 4 ? 'tacet' : 'stripped', tier: secondHalf ? 1 : 0, energy: 0.44 + b * 0.04 }
           : { drum: 'stripped', tier: 0, energy: 0.64 };
       }
       if (profile === 'B1') {
@@ -308,10 +309,11 @@ export function sectionBars(profile: string, arc: DynamicArc, minor: boolean, st
         drum = 'tacet';
         energy = 0.42 + b * 0.02;
       } else if (style === 'jazz') {
-        drum = b === count - 1 ? 'fill_in' : (mode === 'last_4' || mode === 'vamp_2x') ? 'stripped' : 'tacet';
+        // Only use fill_in after tacet (dom_hold); stripped intros stay stripped into bar-end fill!
+        drum = (mode === 'last_4' || mode === 'vamp_2x') ? 'stripped' : (b === count - 1 ? 'fill_in' : 'tacet');
         energy = mode === 'last_4' ? 0.56 : mode === 'vamp_2x' ? 0.54 : 0.52;
       } else {
-        drum = b === count - 1 ? 'fill_in' : mode === 'last_4' ? 'stripped' : 'tacet';
+        drum = mode === 'last_4' ? 'stripped' : (b === count - 1 ? 'fill_in' : 'tacet');
         energy = style === 'rnb' ? 0.48 : 0.46;
       }
       if (mode.startsWith('vamp')) { source = b % 2; pedal = mode === 'vamp_pedal'; }
@@ -352,8 +354,13 @@ export function sectionBars(profile: string, arc: DynamicArc, minor: boolean, st
       if (b >= 4 && !steppedHalf) energy = Math.min(0.98, energy + 0.035);
     }
     energy = Math.round(Math.min(0.98, energy) * 1000) / 1000;
-    const fill = drum === 'fill_in' || (drum === 'drive' && b === count - 1) ? 2
-      : (drum === 'drive' || drum === 'groove') && b % 4 === 3 ? 1 : 0;
+    const fill =
+      drum === 'fill_in' ||
+      ((drum === 'drive' || (drum === 'stripped' && (intro || profile === 'C'))) && b === count - 1)
+        ? 2
+        : (drum === 'drive' || drum === 'groove') && b % 4 === 3
+          ? 1
+          : 0;
     const hold = outro && mode === 'button' ? (b ? 2 : 1) : 0;
     return { source, pedal, chords, directive: { drum, tier, energy, fill, hold, entry } };
   });

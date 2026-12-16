@@ -135,7 +135,7 @@ test('Piano Song reserves both AFE fill sizes for the keyboard', () => {
 
 test('small fills allow a held Pop grip without a new beat-four attack or a passing line', () => {
   const p = generateProgression({ ...resolveSeedToConfig(2), textureComplexity: 'complex' });
-  const bar = 16;
+  const bar = 40;
   assert.ok(p.fillBars.includes(bar));
   assert.equal(p.chords.find(c => c.bar === bar)?.directive?.fill, 1);
   const tail = p.notes.filter(n => n.gridTick! >= (bar - 1) * 1920 && n.gridTick! < bar * 1920);

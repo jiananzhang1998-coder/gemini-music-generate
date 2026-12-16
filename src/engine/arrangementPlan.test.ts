@@ -155,13 +155,13 @@ test('the release plan distinguishes backing silence, band stops and small fills
   assert.deepEqual([solo.stopBar, solo.pedal], [0, 'follow_release']);
   assert.equal(piano.bars[15].transition, 'solo');
 
-  const lofi = createArrangementPlan(resolveSeedToConfig(15));
-  const small = lofi.slots.find(s => s.harmony.bar === 8)!.release;
-  const stop = lofi.slots.find(s => s.harmony.bar === 36)!.release;
+  const band = createArrangementPlan(resolveSeedToConfig(119));
+  const small = band.slots.find(s => s.harmony.bar === 16)!.release;
+  const stop = band.slots.find(s => s.harmony.bar === 24)!.release;
   assert.deepEqual([small.stopBar, small.restBar], [0, 0]);
-  assert.deepEqual([stop.stopBar, stop.restBar, stop.pedal], [36, 36, 'dry']);
-  assert.ok(stop.liftBy! < lofi.bars[35].comp.releaseBy!);
-  const song = performArrangement(generateArrangementScore(lofi));
-  assert.ok(song.notes.filter(n => n.startBeat >= 140 && n.startBeat < 144)
-    .every(n => n.startBeat + n.durationBeats <= 142.94 + 1 / MIDI_PPQN));
+  assert.deepEqual([stop.stopBar, stop.restBar, stop.pedal], [24, 24, 'dry']);
+  assert.ok(stop.liftBy! < band.bars[23].comp.releaseBy!);
+  const song = performArrangement(generateArrangementScore(band));
+  assert.ok(song.notes.filter(n => n.startBeat >= 92 && n.startBeat < 96)
+    .every(n => n.startBeat + n.durationBeats <= 94.94 + 1 / MIDI_PPQN));
 });
