@@ -1,5 +1,94 @@
 # AuraFlow (AFE) × Gemini Comp 3.0 融合设计规格书与五风格接入方案
 
+## 当前工作台与移植用谱表
+
+工作台手选、Seed、和声实验室、SMF 导出和本机 GNU C17 导出共用 `gemini_comp.c`。常规谱 53 条，另有 20 条 Fill、10 条静鼓谱和 10 条窄音域谱，共 93 条。工作台可以按下表的代码试听新增谱。
+
+| 原 Signature | C17 谱号 | 保留的听感 |
+|---|---:|---|
+| LF-03 | 1005 | 八分上行琶音，两小节使用不同的休止位置 |
+| JZ-03 | 1035 | Bossa 十六分抢拍和短切分 |
+| RB-01 | 1054 | 福音式三次渐起滚奏，末次收紧指间延迟 |
+| RB-02 | 1045 | 轻内声接顶音长答句 |
+| PP-01 | 1065 | 八分柱式推动，正拍重、反拍轻 |
+| PP-02 | 1074 | 八分分解，延长指间连音 |
+| PS-01 | 1085 | 起拍滚奏接低、高、中、高的 Alberti 音型 |
+| PS-02 | 1094 | 电影钢琴渐强双音，双音取自当前和弦的引导音 |
+
+其余七种手势由原有常规谱承担。LF-01 的柔滚奏对应 PT-00B，LF-02 的短切对应 PT-00A，JZ-01 的 Charleston 对应 PT-02A，JZ-02 的连奏应答对应 PT-02C，RB-03 的长托短答对应 AFE-05D，PP-03 的副歌推进对应 PT-07A，PS-03 的亲密和弦应答对应 AFE-08E。落点和休止均按对应 GK 合同编排。
+
+`ga_comp_solve_voicing` 依据当前和弦、实奏贝斯和宿主音域计算手型。三音或挂留音与七音或六音构成引导音组合。三、四音手型跨度为 7–14 个半音，双音可取三度或三全音。应答声部和倚音也要与仍在响的按键兼容。短窗优先交代引导音，弱拍缩减保留引导音，变化和弦优先陈述谱面变化音。若调用方限制为单指或极窄音域，按可弹音数降级。
+
+宿主负责 Groove 时钟、Note-Off 和 CC64。`comp_phrase.h` 使用同一和声合同选择经过音。和弦卡片单列实奏左手、右手及经过音。
+
+## 契约 2 的 Bass 输入
+
+以下说明本仓独立接口与工作台的行为，目标固件尚未接线。
+
+**独立接口按窗口起点查询一次。** `ga_comp_render_window` 选到有效谱后，若提供 `bass_at`，就以 `song_bar × 12000 + bar_offset_units` 查询当前和声槽。小节号从 0 起，每拍 3000 直拍单位。宿主通过 `bass_ctx` 限定槽位。回调返回该时刻的贝斯 MIDI 音高，休止返回 0。两种结果都会覆盖本次渲染的 `actual_bass_midi`。后续手势和下一和弦预看均不再查询。单独调用 `ga_comp_solve_voicing` 时，进入选音阶段也按此坐标取值。回调只提供一个音高，音域、左手策略和冲突键仍由宿主填写。
+
+**工作台汇总同槽的整个直拍窗口。** `afeComp.ts` 和 GNU C17 整曲宿主按时间顺序读取与 `[entry, end)` 相交且属于当前和声槽的 Bass 音符，即 `on < end && off > entry`。包含进入窗口时仍在响的音，也包含窗口内稍后才起奏的音。按和弦归属过滤，邻槽拖尾不计。窗口可能包含提前进入的部分，`workbench_comp.h` 将同一份汇总用于对应抢拍和正文请求。它将 `bass_at` 留空，按下表设置请求字段。
+
+| 请求字段 | 工作台规则 |
+|---|---|
+| `actual_bass_midi` | 首个相交音的音高，空窗填 0 |
+| `allow_lh_inner` | 空窗填 1，有 Bass 填 0 |
+| `reg_lo` | GK-00、01 的基准下界为 50，其余为 48。取基准与窗内最高音加 1 的较大值，空窗使用基准 |
+| `lh_wave_floor` | 有 Bass 且为 GK-00、01、07、08、09 时填窗内最高音加 4，其余填 0。该下界仅用于左手连接音 |
+| `bass_avoid_keys` | 对每个相交音高分别加 13、25，将落入 48–72 的键按 `1u << (键号 - 48)` 取并集，空窗填 0 |
+
+**复现工作台时须同时匹配上述字段。** 其余请求字段和前序状态相同时，宿主可直接传入汇总并将 `bass_at` 置空。若保留回调，必须让每个请求的返回值匹配汇总首音，同时传入其余四项。
+
+例如，GK-07 窗口起点休止，随后依次弹 D2（38）和 A2（45）。工作台传入首音 38、音域下界 48、`allow_lh_inner = 0`、左手连接音下界 49，冲突键为 51、58、63、70。此时按起点实查会返回 0，覆盖预填的 38，可能改变左手织体。仅凭一个查询点无法推断这些窗口信息。
+
+## V3 声部提示
+
+本仓的 `ga_comp_chord_t.guide` 使用一个字节。无提示时调用方填 0。低四位表示期望保留的音相对当前根音的半音数，位 4 表示优先从前一手型下行半音到该音。和声器在段落衔接完成后，对 `IV → iv → I` 写入 `4, 0x13, 0x17`，对 `iiø7 → V7(♭9) → I` 写入 `6, 1, 0x17`。只有谱面允许五音时才给主和弦这个提示。
+
+Comp 在合法手型内优先选择带目标音的手型。到达主和弦的首次发音若缩减为双音，且现有手型包含三音与五音，优先留下这两个音。后续发音恢复常规引导音选择。音域、避音、休止和宿主低音限制继续生效。固件公共接口保持原状。
+
+## 工作台与整曲宿主的时序约定
+
+工作台默认种子使用本仓 AFE 鼓谱和时钟。GK-03 的自动选谱避开平直 Bossa 专用的 JZ-03，手动指定仍可用。单独调用 Comp 时由宿主用 `exclude_straight_bossa` 声明这一限制。
+
+`workbench_comp.h` 将 3000 单位的直拍窗口换算成每拍 480 ticks 的直拍事件，保留手势标记、组号和滚奏毫秒偏移。`comp_phrase.h` 在此坐标上插入经过音。宿主最后应用一次律动时钟，再叠加触键偏移。只有原谱第一拍可弹的音组可以提前。遇到反拍起句，保留原位置。上一小节已有 4& 时优先在原拍位换和弦，连续的 4e、4&、4a 回答保留完整。包含倚音、军鼓前释放或至少 192 ticks 内部空白的和弦保持干奏。踏板、器配和 MIDI 输出均由宿主负责。
+
+契约 2 按直拍起点和非零 `group_id` 标识手势。每个完整手势恰有一个非倚音的 `GA_NOTE_GROUP_HEAD`。无独立 Bass 时，补入的左手根音可担任组头。倚音可能排在组头前，宿主应先查完整组，再对该组的直拍起点投影一次。乐句减音若删掉组头，选偏移最早的存活正音接替，原有毫秒偏移和直拍起点保持不变。若只剩倚音，丢弃该组。组号 0 的独立经过音和尾奏按各自的直拍起点处理。
+
+整曲宿主通过 `comp_plan.h` 在写谱前确定段落角色、主谱和抢拍。底谱号与过门、静鼓、窄音域伴随谱分开保存。简洁档自动预选使用 `planned_pattern` 保留原有减音规则。独立 Bass 在场时，允许保留中音连接的窗口可用 `lh_wave_floor` 设置下界，0 表示关闭。第三拍切开长音时，只有旧手势仍有足够余量且新窗缺少及时起音，才补入轻双音。半速军鼓拍保持净空，Jazz 不启用此补音。
+
+## 齐停时的单次合奏
+
+L1 只给需要齐击的和声槽标记 `attackOnce`。在 `drum_drop` 小节，前两拍沿用原谱。第三拍桥和弦的窗口从 `bar_offset_units = 6000` 开始，`window_dur_units = 2250`，对应小节内直拍第 960 至 1320 tick。调用方设置 `ga_comp_window_req_t.attack_once = 1`，保留原有 `bar_use`、选谱、Bass 输入、音域和声部记忆。
+
+在可演奏的窗口内，渲染器只在入口输出一组手型。常规避拍、延迟应答、抢拍和额外抖动均暂停。门长取窗口长度与 2100 单位（0.70 拍）的较小值，力度在风格和乐句基准上增加 6。右手指间距在 `GA_DENSITY_SIMPLE_FLAG` 生效时为 0，其余为 6 ms。无独立 Bass 时可由左手低音担任组头。每个音都带 `GA_NOTE_RELEASE_BEFORE_SNARE`，宿主按干奏处理并守住投影后的收音上限。组头仍由宿主按角色投影一次。
+
+每次新建请求时使用 `ga_comp_window_req_t req = {0};` 或指定成员初始化。复用请求时须为普通窗口恢复 `attack_once = 0`。本仓 ARM64 和 WASM32 下，该字段使用 `planned_pattern` 与 `bass_avoid_keys` 之间的一个空闲字节，结构大小分别保持 88 和 80 字节。旧二进制未定义该字节，调用方须与头文件配套重编。工作台内部的 `comp_play_window` 和 WASM `play_window` 在 `jitter` 后接收此标记。目标固件的公共 ABI 保持原状。
+
+## 段界鼓花中的短和弦
+
+L1 按最终谱面标记 `splitSeam`（C17 为 `split_seam`）。整曲只标记拆分小节中紧接下一段的末槽。单模板只在全曲末尾的拆分小节回接开头时标记。原谱和新增拆分共用规则，M3 开关不参与演奏判定。轻律动遇到同低音拆拍时，仅在这样的末槽补弹，段内继续留空。爬坡段尾的 2+2 两槽共享 `bridgeBar`，鼓组据此决定是否齐停。仅末槽带贝斯的 `approach` 意图，实际演奏仍遵循鼓花和齐停的让位规则。
+
+工作台的 `comp_play_window` 和 WASM `play_window` 在 `attack_once` 后接收 `support_fill`，其值来自上述末槽标记。两端都在完整取得直拍窗口后调用 `ga_comp_support_fill`。该步骤只处理自动选谱的普通鼓花。手动锁谱、齐停、钢琴独奏和休止保持原样。
+
+当新和弦从第 3 拍或 3& 开始，全窗只有一组 3& 或 3a 的短击键，且所有手指在第 4 拍前或拍点上收音时，将这一组移到窗口内首个允许的拍点。半速军鼓和四拍摇摆继续避让第 3 拍。每个手指的谱面收音点、力度、音高及滚奏间距不变。后续短鼓花的连奏与宿主收音仍按原计划执行。
+
+## 给 AFE 主旋律配伴奏
+
+由 AFE 在伴奏冻结后生成 Impro-Visor 主旋律。Comp 不需要预先取得旋律，也不占用用户和 Lead 通道。保留两小节音型、写定的抢拍和原有经过音。自动伴奏把和弦的力度分给中间几根手指，减轻持续突出的顶音。
+
+- 自动规划的谱在 `ga_comp_window_req_t` 设置 `planned_pattern = 1`，即使已选好 `pattern_id` 也要设置。手动锁谱设 0。内部适配器 `comp_play_window` 在 `pattern` 后接收 `planned`，与密度参数分开。
+- 新触键规则只用于复杂档的常规自动谱。简洁档、专用过门、静鼓与窄音域伴随谱沿用既有演奏方式。和声窗首次落键即使在反拍也按新和弦处理。变化后的手型保留新音。
+- PT-00A 的 2& 与偶数小节 3&、PT-01C 的 3& 与偶数小节 4&，原手型重复时只复弹两个音，优先保留和弦引导音。PT-00A 的 2& 在空间足够时，奇偶小节分别保持 2250 与 1800 个直拍单位。如果新和声最晚在 3& 进入，保持原先的短收音。AFE-00E 的长滚奏保留三个指头的时间差，在重复和弦中让一个音提前松开，另外两音继续保持。
+- Jazz 保护切分重音，轻弹钢刷段和第二、四拍上的重复和弦。R&B 保留装饰与内声部，Pop 略收第二、四拍的重复和弦，PianoSong 保留分解重音与独奏过门。
+- 宿主有明确的旋律音区限制时，可传 `lead_floor_midi`。常规谱会先按有效音域选择普通或窄谱，跨度不超过 14 个半音时使用窄谱。所有窗口的右手最高音都低于该下限。过门与静鼓仍走专用谱。未知时填 0，工作台默认使用此路径。宿主仍需按实际旋律做碰撞复查。
+
+全曲阶段、回归数据及尚待移植的边界见本仓 [编曲计划](../docs/ARRANGEMENT_PLAN.md)。
+
+## 原始 Comp 3.0 设计记录
+
+以下保留原版 85 条谱的来源、实测数据和固件接入背景。当前行为以本节之前的说明、随附源码和测试为准。
+
 > **适用基线**：AFE 开发引擎 `fd4d537156c284e8d48b8305df0bbfe4505bb7e8` · 固件锚点 `a6fb945d` · GrooveContract 2.0  
 > **交付源码**：`/afe_comp/gemini_comp.h` · `/afe_comp/gemini_comp.c` · `/afe_comp/test_gemini_comp.c`  
 > **验证状态**：`cc -std=c17 -O2 -Wall -Wextra -Werror` 零警告通过，85 条只读谱 / 168 条事件手势规则 / 完整 C17 实时声部求解与渲染引擎全部通过 **7 组自动化快验**（含 `10 GK × 53 织体 × 4 小节 = 2120` 窗口全矩阵及 `G1..G5` 78 个参考音符逐音比对；表数据 `.rodata` 估计 **13.85 KB**，`gemini_comp.o` 实测 `text=30,313 B / data=7,000 B / bss=0 B`，零堆分配、零可变全局状态）。
@@ -211,7 +300,7 @@ cc -std=c17 -O2 -Wall -Wextra -Werror afe_comp/gemini_comp.c afe_comp/test_gemin
 | # | 旧版 AFE Comp 模块 | 新版接管入口与核心 API | 接管方式、保留/裁切边界与行为保证 |
 |---|---|---|---|
 | **1** | **普通填音（外谱事件 Comp）**<br>`AFE_ACCOMP_PROFILE_GENERIC` (`ID 50`) + `compPattern` (`65..68`) + STYV `E...` | `ga_comp_select_pattern()` + `ga_comp_render_window()`<br>（`preferred_afe_tex_id = 50` 或 `255` 自动按 GK/密度选谱） | 用 `45` 条主力常规谱 + `40` 条伴随谱（`1000..4090`）整体替代旧版按小节硬读 STYV `E...` 的选谱流。统一按 `song_bar & 1` 映射 `0 / 12000` 奇偶相位（根治奇数段落切段错位），直网格 `3000/beat`；鼓过门由 `fill_companion_id` 同组无感切换（`GK-00..07` 第 4 拍严格 `0` 新起音），不再发生 Pop 07B `118/120` 与 Fill `20/20` 撞拍。 |
-| **2** | **50 个具名奏法**<br>17 个 `BLOCK/CHOP` + 33 个 `ARP/ROLL/WASH/ANSWER/PLUCK/SUSTAIN` + TEXO 干奏 | `ga_comp_map_afe_texture(gk, afe_tex_id, ...)` + `ga_comp_gesture_for_event()` + `group_id / roll_offset_ms` | 1-to-1 覆盖 `0..49` 全部 50 个具名 ID：优先精确匹配 `primary_tex_id / secondary_tex_id`，跨 GK 请求时按五语义家族（`BLOCK / ROLL / ARP / WASH / ANSWER`）安全落回本 GK 合拍谱例。`ROLL/ARP/CRUSHED_GRACE` 事件在单一 `ga_comp_render_window()` 内一次性展开：组头标 `GA_NOTE_GROUP_HEAD`（`roll_offset_ms=0`）供 AFE 做 GK Swing 投影，滚奏分指标 `GA_NOTE_ROLL_MEMBER`（`+16..+60ms`），倚音标 `GA_NOTE_GRACE`（`-28ms`）。 |
+| **2** | **50 个具名奏法**<br>17 个 `BLOCK/CHOP` + 33 个 `ARP/ROLL/WASH/ANSWER/PLUCK/SUSTAIN` + TEXO 干奏 | `ga_comp_map_afe_texture(gk, afe_tex_id, ...)` + `ga_comp_gesture_for_event()` + `group_id / roll_offset_ms` | 1-to-1 覆盖 `0..49` 全部 50 个具名 ID：优先精确匹配 `primary_tex_id / secondary_tex_id`，跨 GK 请求时按五语义家族（`BLOCK / ROLL / ARP / WASH / ANSWER`）安全落回本 GK 合拍谱例。`ROLL/ARP/CRUSHED_GRACE` 事件在单一 `ga_comp_render_window()` 内一次性展开：原始组头标 `GA_NOTE_GROUP_HEAD`，供宿主投影共同的直拍起点。`GA_NOTE_ROLL_MEMBER` 保留累计的毫秒偏移，`GA_NOTE_GRACE` 使用负偏移。 |
 | **3** | **Lo-fi 专用 Comp**<br>入口 `ID 52` · 5 份 foundation · `BED / SUPPORT / ANSWER` | `gk_index ∈ {0, 1}` + `preferred_afe_tex_id = 52` + `lofi_role` (`BED/SUPPORT/ANSWER`) | 强制下限锁在 **`D3 (MIDI 50)`**（一把满足 #4 `50..72`；`C3-C5` 上限锁 `72`）。`BED` → `AFE-00D (1003)` / `PT-01A (1010)` / `AFE-01D (1013)`；`SUPPORT` → `PT-00A (1000)` / `PT-00B (1001)` / `PT-01C (1012)`；`ANSWER` → `PT-00C (1002)` / `PT-01B (1011)`。彻底修复基线 Lo-fi 42 推荐格 `0/180` 问题，并可选输出安全的左手 `D3/A3` 内声（`allow_lh_inner`）。 |
 | **4** | **Pianosong (`ACG`) 右手与 Piano Flow**<br>入口 `ID 51` · `PLANNED_UNKNOWN` · `E005 / E285` 白名单 | `gk_index ∈ {8, 9}` + `pianosong_unknown_lead` + `require_flow_whitelist` + `GA_DRUMS_OFF / GA_DRUM_FILL` | 常规右手在 `C3–C5 (48..72)` 采用 `GA_ARCH_HISAISHI_INNER_2ND`（保留 `add9/maj9` 内声大二度闪光）；`require_flow_whitelist = 1` 严格限定至白名单谱 `AFE-08D (E005=1083)`、`AFE-08E (E285=1084)`、`PT-08N/09N (4080/4090)`；`pianosong_unknown_lead = 1` 强制 `48..60` 严格 **3 不同音级上行骨架**；鼓过门 `2080..2091` 在第 4 拍提供 `<= C5` 单音歌唱性独奏承接；无鼓段自动切 `3080 / 3090`。 |
 | **5** | **找不到合适谱或音域极窄时的兜底** | `ga_comp_select_pattern()` 5 级选谱回退 + `ga_comp_solve_voicing()` / `ga_comp_render_window()` 4 级渐进降级 | 永不对超界音符逐音硬夹边，而是按音乐优先级优雅降级：`Level 1 GA_FALLBACK_NARROW`（切 `4000..4090` 窄版）→ `Level 2 GA_FALLBACK_REDUCED_VOICES`（按 Berklee 优先序自动弃 5 音 / 重复根音 / 9 和弦中的 7 音，`4→3→2→1`）→ `Level 3 GA_FALLBACK_MINIMAL_PATTERN`（极短时窗未命中事件时，躲开 GK `avoid_mask` 发射 1 组干净和弦）→ `Level 4 GA_FALLBACK_REST`（无可弹音阶/窗口 `<750u` 时干净休止 `0` 音符）。 |
@@ -241,7 +330,9 @@ cc -std=c17 -O2 -Wall -Wextra -Werror afe_comp/gemini_comp.c afe_comp/test_gemin
 
 ## 八、真实 C17 调用示例（收和弦与 Groove → 逐音完整输出）
 
-### 8.1 宿主端标准调用代码模板
+### 8.1 宿主端窗口调用与时钟投影示意
+
+以下示例直接处理完整窗口。和弦变量及宿主时钟、缓冲函数为伪代码。若另做乐句减音，先按上文规则选好存活组头，再进入投影循环。宿主在提交前统一校验同通道同音高的收音间隔，并负责踏板与 MIDI 输出。
 
 ```c
 #include "gemini_comp.h"
@@ -271,17 +362,30 @@ void afe_render_song_excerpt(void) {
     ga_comp_render_result_t meta;
     int n = ga_comp_render_window(&req, &comp_state, notes, 64u, &meta);
 
-    /* AFE 宿主输出循环（仅将 GA_NOTE_GROUP_HEAD 送入 afe_gk_performed_tick！） */
-    uint32_t cached_head_tick = 0u;
-    for (int i = 0; i < n; ++i) {
-        if (notes[i].flags & GA_NOTE_GROUP_HEAD) {
-            cached_head_tick = afe_gk_performed_tick(
-                req.gk_index, req.song_bar, req.bar_offset_units + notes[i].start_units
-            );
+    if (n < 0 || meta.total_generated != (size_t)n) return;
+    for (int first = 0; first < n; ) {
+        int end = first;
+        const ga_comp_note_out_t *head = NULL;
+        while (end < n && notes[end].group_id == notes[first].group_id &&
+               notes[end].start_units == notes[first].start_units) {
+            const ga_comp_note_out_t *key = &notes[end++];
+            if (!(key->flags & GA_NOTE_GROUP_HEAD)) continue;
+            if (head || (key->flags & GA_NOTE_GRACE)) return;
+            head = key;
         }
-        uint32_t final_tick = afe_apply_ms_offset(cached_head_tick, notes[i].roll_offset_ms);
-        uint32_t gate_ticks = afe_units_to_ticks(notes[i].dur_units);
-        afe_emit_midi_comp(notes[i].midi, final_tick, gate_ticks, notes[i].velocity);
+        if (!head) return;
+        const int32_t base = afe_gk_performed_tick(
+            req.gk_index, req.song_bar, req.bar_offset_units + head->start_units
+        );
+        for (int i = first; i < end; ++i) {
+            const ga_comp_note_out_t *key = &notes[i];
+            const int32_t on = base + host_signed_ms_to_ticks(key->roll_offset_ms);
+            const int32_t off = (key->flags & GA_NOTE_GRACE) ? base :
+                host_release_tick(&req, key->start_units + key->dur_units);
+            if (on < host_window_start_tick(&req) || off - on < host_transport_step_ticks()) continue;
+            host_buffer_comp(key->midi, key->velocity, on, off, key->flags);
+        }
+        first = end;
     }
 }
 ```

@@ -1,0 +1,224 @@
+<meta charset="utf-8">
+<div id="tonal-stack-motion" lang="zh-CN">
+  <div class="viz-controls" role="group" aria-label="调性示例">
+    <button class="btn" type="button" data-scene="0" aria-pressed="true">叠盘子 · #8</button>
+    <button class="btn" type="button" data-scene="1" aria-pressed="false">中层先结束 · #1091</button>
+  </div>
+  <div class="ts-focus" aria-live="polite" aria-atomic="true">
+    <h3 data-heading></h3>
+    <div class="text-small tabular-nums" data-position></div>
+  </div>
+  <div class="ts-drawing" role="img">
+    <div class="ts-row ts-home"></div>
+    <div class="ts-row ts-section"></div>
+    <div class="ts-row ts-goal"></div>
+  </div>
+  <div class="ts-steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="viz-row">
+    <button type="button" class="btn btn-primary" data-play>播放</button>
+    <button type="button" class="btn" data-back disabled>上一步</button>
+    <button type="button" class="btn" data-next>下一步</button>
+    <span class="tabular-nums text-small" data-counter>1 / 5</span>
+  </div>
+</div>
+<style>
+  #tonal-stack-motion {
+    --ink:var(--foreground,CanvasText);
+    --sheet:var(--background,Canvas);
+    --quiet:color-mix(in srgb, var(--ink) 68%, var(--sheet));
+    --rule:color-mix(in srgb, var(--ink) 18%, var(--sheet));
+    color:var(--ink);
+    container-type:inline-size;
+  }
+  #tonal-stack-motion .ts-focus {
+    display:flex; flex-wrap:wrap; gap:4px 16px; justify-content:space-between;
+    align-items:baseline; margin:20px 0 4px;
+  }
+  #tonal-stack-motion .ts-focus h3 {margin:0; font-size:1.2em; line-height:1.5; font-weight:600}
+  #tonal-stack-motion [data-position], #tonal-stack-motion [data-counter] { color:var(--quiet) }
+  #tonal-stack-motion [data-counter] {margin-inline-start:auto}
+  #tonal-stack-motion .ts-drawing {
+    position:relative; --row:clamp(78px,13.7cqi,96px);
+    height:calc(3 * var(--row) + 18px); overflow:hidden;
+  }
+  #tonal-stack-motion .ts-row {
+    --layer-ink:color-mix(in srgb, var(--color) 62%, var(--ink));
+    position:absolute; inset-inline:0; height:var(--row);
+    display:grid; grid-template-columns:47% 12% 1fr; align-items:center;
+  }
+  #tonal-stack-motion .ts-home {bottom:9px;--color:var(--viz-series-1)}
+  #tonal-stack-motion .ts-section {bottom:calc(var(--row) + 9px);--color:var(--viz-series-2)}
+  #tonal-stack-motion .ts-goal {bottom:calc(2 * var(--row) + 9px);--color:var(--viz-series-5)}
+  #tonal-stack-motion .ts-porcelain {
+    position:relative; justify-self:center; width:min(96%,264px);
+    aspect-ratio:260/99; display:grid; align-items:center;
+  }
+  #tonal-stack-motion .ts-porcelain svg {width:100%; height:auto; display:block; overflow:visible}
+  #tonal-stack-motion .ts-ghost {position:absolute; inset:0; color:var(--rule)}
+  #tonal-stack-motion .ts-plate {
+    position:relative; transform-origin:center; opacity:0;
+    transform:translateY(-68%) scale(.93);
+    transition:transform .55s cubic-bezier(.18,.8,.3,1), opacity .32s;
+  }
+  #tonal-stack-motion .ts-row[data-life="done"] .ts-plate {transform:translate(-95%,-38%) rotate(-8deg)}
+  #tonal-stack-motion .ts-row[data-life="live"] .ts-plate {opacity:1; transform:none}
+  #tonal-stack-motion .ts-row[data-life="live"] .ts-ghost {opacity:0}
+  #tonal-stack-motion .ts-link {height:0; margin-right:14px; border-top:1px dashed var(--rule); position:relative}
+  #tonal-stack-motion .ts-row[data-life="live"] .ts-link {border-top:1px solid var(--color)}
+  #tonal-stack-motion .ts-row[data-life="live"] .ts-link::after {
+    content:""; width:6px; height:6px; position:absolute; right:0; top:-3.5px;
+    border-radius:50%; background:var(--color);
+  }
+  #tonal-stack-motion .ts-legend {display:flex; flex-direction:column; align-items:flex-start; line-height:1.45}
+  #tonal-stack-motion .ts-legend small {font-size:.9em; color:var(--quiet)}
+  #tonal-stack-motion .ts-legend strong {font-size:1.25em; font-weight:600; color:var(--quiet)}
+  #tonal-stack-motion .ts-row[data-life="live"] strong {color:var(--layer-ink)}
+  #tonal-stack-motion .ts-legend em {font-style:normal; font-size:.88em; color:var(--quiet)}
+  #tonal-stack-motion .ts-row[data-focus="yes"] em {color:var(--ink); font-weight:600}
+  #tonal-stack-motion .ts-steps {display:flex; gap:5px; margin:4px 0 15px}
+  #tonal-stack-motion .ts-steps i {height:4px; border-radius:3px; flex:1; background:var(--rule)}
+  #tonal-stack-motion .ts-steps i.ts-seen {background:var(--quiet)}
+  #tonal-stack-motion .ts-steps i.ts-at {background:var(--ink)}
+  #tonal-stack-motion.ts-prepare .ts-plate {transition:none}
+  @container (max-width:540px) {
+    #tonal-stack-motion .ts-focus {display:grid; gap:2px; margin-top:14px}
+    #tonal-stack-motion .ts-row {grid-template-columns:45% 10% 1fr}
+    #tonal-stack-motion .ts-legend strong {font-size:1.14em}
+    #tonal-stack-motion .ts-link {margin-right:9px}
+    #tonal-stack-motion .ts-legend small, #tonal-stack-motion .ts-legend em {font-size:.86em}
+  }
+  @media (prefers-reduced-motion:reduce) {
+    #tonal-stack-motion .ts-plate {transition:none}
+  }
+</style>
+<script>
+(() => {
+  const host = document.getElementById('tonal-stack-motion');
+  const get = selector => host.querySelector(selector);
+  const all = selector => Array.from(host.querySelectorAll(selector));
+  const plates = all('.ts-row');
+  const scenes = [
+    {
+      seed:8, names:['B♭ 大调','A♭ 大调','Fm9'],
+      frames:[
+        ['先放底盘，记住全曲主调','第 17 小节第 1 拍','B♭add9',0,['当前主调','','']],
+        ['加一层，记住这一段的调','第 26 小节','E♭9sus4',1,['留在底下','当前调域','']],
+        ['最后放上短暂目标','第 27 小节','C7',2,['继续保留','继续保留','C7 要去 Fm9']],
+        ['拿走顶盘，仍在 A♭ 大调','第 28 小节','Fm9',2,['继续保留','这一段还在','已到达 Fm9']],
+        ['这段结束，回到 B♭ 大调','第 32 小节第 1 拍','A♭maj9/B♭',1,['主调重新生效','这一段结束','已到达 Fm9']]
+      ]
+    },
+    {
+      seed:1091, names:['B 小调','C♯ 小调','Bm9'],
+      frames:[
+        ['先记住全曲的 B 小调','第 24 小节第 1 拍','Dmaj9',0,['当前主调','','']],
+        ['这一段在 C♯ 小调','第 26 小节','E♭m7(♭5)',1,['留在底下','当前调域','']],
+        ['加上要去 Bm9 的目标','第 28 小节第 1 拍','C♯m9',2,['继续保留','这一段还在','正走向 Bm9']],
+        ['中层先结束，顶层还得留着','第 28 小节第 3 拍','F♯7(♭9)',1,['已回到主调','这一段已结束','还没到 Bm9']],
+        ['现在才到 Bm9','第 29 小节','Bm9',2,['继续用主调','这一段已结束','已到达 Bm9']]
+      ]
+    }
+  ];
+  const labels = ['底盘 · 全曲主调','中层 · 这段的调','顶盘 · 要去的和弦'];
+  const life = [
+    ['live','waiting','waiting'], ['live','live','waiting'], ['live','live','live'],
+    ['live','live','done'], ['live','done','done']
+  ];
+  const ns = 'http://www.w3.org/2000/svg';
+  function element(type, parent, attrs={}) {
+    const node = parent.namespaceURI === ns || type === 'svg'
+      ? document.createElementNS(ns,type) : document.createElement(type);
+    for(const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+    parent.appendChild(node);
+    return node;
+  }
+  plates.forEach((row,i) => {
+    const box = element('div',row,{class:'ts-porcelain'});
+    const svgAttrs = {viewBox:'0 0 260 99','aria-hidden':'true'};
+    const ghost = element('svg',box,{...svgAttrs,class:'ts-ghost'});
+    element('ellipse',ghost,{cx:130,cy:45,rx:123,ry:35,fill:'none',stroke:'currentColor','stroke-width':1.5,'stroke-dasharray':'5 6'});
+    const svg = element('svg',box,{...svgAttrs,class:'ts-plate'});
+    const tint = amount => 'color-mix(in srgb, var(--color) '+amount+'%, var(--sheet))';
+    const edge = {stroke:'var(--layer-ink)','stroke-width':1.4,'stroke-linejoin':'round'};
+    element('ellipse',svg,{cx:130,cy:77,rx:78,ry:18,fill:tint(58),...edge});
+    element('path',svg,{d:'M6 42 Q7 67 62 81 Q130 98 198 81 Q253 67 254 42 Z',fill:tint(46),...edge});
+    element('ellipse',svg,{cx:130,cy:41,rx:124,ry:37,fill:tint(19),...edge});
+    element('ellipse',svg,{cx:130,cy:41,rx:116,ry:32,fill:'none',stroke:'var(--color)','stroke-width':2.7});
+    element('ellipse',svg,{cx:130,cy:42,rx:92,ry:24,fill:tint(8),stroke:'var(--color)','stroke-width':1});
+    element('path',svg,{d:'M42 42 Q55 21 131 21 Q204 21 218 42 Q196 26 131 26 Q63 26 42 42',fill:tint(29)});
+    const mark = element('g',svg,{fill:'var(--layer-ink)'});
+    for(let j=0;j<=i;j++){
+      const x = 126 + (j-i/2)*24;
+      element('ellipse',mark,{cx:x,cy:51,rx:7.4,ry:4.8,transform:'rotate(-18 '+x+' 51)'});
+      element('path',mark,{d:'M'+(x+5.5)+' 51 v-19 h2 v19 Z'});
+      if(!i) element('path',mark,{d:'M132 32 q16 4 9 15 q1 -7 -9 -9 Z'});
+    }
+    if(i) element('path',mark,{d:'M'+(131.5-12*i)+' 32 h'+(24*i+2)+' v4 h-'+(24*i+2)+' Z'});
+    element('div',row,{class:'ts-link'});
+    const legend = element('div',row,{class:'ts-legend'});
+    element('small',legend).textContent=labels[i];
+    element('strong',legend);
+    element('em',legend);
+  });
+  let scene = 0, step = 0, timer = 0;
+  const play = get('[data-play]'), back=get('[data-back]'), next=get('[data-next]');
+  function draw() {
+    const s=scenes[scene], [headline,position,chord,focus,notes] = s.frames[step];
+    const states = scene===1 && step===3 ? ['live','done','live'] : life[step];
+    get('[data-heading]').textContent=headline;
+    get('[data-position]').textContent=position+' · '+chord;
+    get('[data-counter]').textContent=(step+1)+' / 5';
+    get('.ts-drawing').setAttribute('aria-label', labels.map((lbl,i)=>lbl+' '+s.names[i]+' '+(notes[i]||'尚未进入')).join('。'));
+    all('[data-scene]').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===scene)));
+    plates.forEach((row,i)=>{
+      row.dataset.life=states[i];
+      row.dataset.focus=i===focus?'yes':'no';
+      row.querySelector('strong').textContent=s.names[i];
+      row.querySelector('em').textContent=notes[i] || '尚未进入';
+    });
+    all('.ts-steps i').forEach((el,i)=>el.className=i===step?'ts-at':i<step?'ts-seen':'');
+    back.disabled=step===0;
+    next.disabled=step===4;
+    play.textContent=timer?'暂停':step===4?'重播':step?'继续':'播放';
+  }
+  function remember() {
+    const api=window.openai;
+    if(api && typeof api.setWidgetState==='function') {
+      api.setWidgetState({modelContent:{seed:scenes[scene].seed, step:step+1},privateContent:{scene,step}}).catch(()=>{});
+    }
+  }
+  function stop(){ clearInterval(timer); timer=0; }
+  function seek(n){stop();step=Math.min(4,Math.max(0,n));draw();remember()}
+  function load(s,n) {
+    stop(); scene=s; step=n;
+    host.classList.add('ts-prepare');
+    draw();
+    host.getBoundingClientRect();
+    host.classList.remove('ts-prepare');
+  }
+  function restore(state) {
+    const choice=state?.privateContent;
+    if(choice && (choice.scene===0||choice.scene===1) && Number.isInteger(choice.step) && choice.step>=0 && choice.step<=4) {
+      if(choice.scene!==scene||choice.step!==step) load(choice.scene,choice.step);
+    }
+  }
+  play.onclick=()=>{
+    if(timer){stop();draw();remember();return}
+    if(step===4) load(scene,0);
+    timer=setInterval(()=>{
+      ++step;
+      if(step===4) stop();
+      draw();
+      if(!timer) remember();
+    },2600);
+    draw();
+  };
+  next.onclick=()=>seek(step+1);
+  back.onclick=()=>seek(step-1);
+  all('[data-scene]').forEach((button,i)=>button.onclick=()=>{load(i,0);remember()});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden && timer){stop();draw()}});
+  load(0,0);
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals',e=>restore(e.detail?.globals?.widgetState));
+})();
+</script>

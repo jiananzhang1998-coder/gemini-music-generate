@@ -1,0 +1,5138 @@
+{
+ "schema": 1,
+ "source": "../auraflow_music_game_console_simulator@093979b2/newEngine/knowledge/progressions.ts（listProgressionPrototypes({}) 求值全量, 序=池序）",
+ "prototypes": [
+  {
+   "id": "pop_canon_8",
+   "style": "POP",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "chorus"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "add9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "3rd",
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m7",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "iii",
+     "type": "m7",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "bassRole": "5th",
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "add9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "add9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "add9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "pop_4536251_8",
+   "style": "POP",
+   "mode": "Major",
+   "sectionRoles": [
+    "chorus",
+    "ending"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "iii",
+     "type": "m7",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m7",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m7",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "pop_4536251_secvi_8",
+   "style": "POP",
+   "mode": "Major",
+   "sectionRoles": [
+    "chorus",
+    "bridge"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "III",
+     "type": "7b13",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true,
+     "borrowedFrom": "V/vi",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m7",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "pop_long_1645_4536_16",
+   "style": "POP",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "chorus"
+   ],
+   "lengthBars": 16,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "add9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m7",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "add9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "add9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V/vi",
+     "type": "7b9",
+     "scaleDegree": 5,
+     "rootOffset": 4,
+     "appliedTarget": {
+      "roman": "vi",
+      "rootOffset": 9
+     },
+     "lockType": true,
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "iii",
+     "type": "m7",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m7",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m7",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7b13",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "pop_minor_iv_sigh_8",
+   "style": "POP",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "intro"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "add9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "borrowedFrom": "parallel minor iv",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "I",
+     "type": "add9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m7",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m7",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "pop_epic_cadence_8",
+   "style": "POP",
+   "mode": "Major",
+   "sectionRoles": [
+    "ending",
+    "bridge"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m7",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7b13",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "bVI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true,
+     "borrowedFrom": "parallel minor bVI",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "bVII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true,
+     "borrowedFrom": "parallel minor bVII",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "pop_jpop_canon_251_bar_replace_8",
+   "style": "POP",
+   "mode": "Major",
+   "sectionRoles": [
+    "chorus",
+    "bridge"
+   ],
+   "lengthBars": 8,
+   "weight": 1.5,
+   "transformPolicy": {
+    "allowTonicization": true,
+    "maxTonicizePer16": 2,
+    "allowBorrowed": true,
+    "maxBorrowedPer16": 1,
+    "allowFullTwoFive": true,
+    "allowSubV": false,
+    "preferSusDominant": false
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "add9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "ii/vi",
+     "type": "m7b5",
+     "scaleDegree": 2,
+     "rootOffset": 11,
+     "appliedTarget": {
+      "roman": "vi",
+      "rootOffset": 9
+     },
+     "beats": 2,
+     "forcedScale": "Locrian",
+     "lockType": true,
+     "borrowedFrom": "ii/vi",
+     "borrowedSource": "secondary_ii_v",
+     "tonicizationPlacement": "approach",
+     "preserveType": true
+    },
+    {
+     "roman": "V/vi",
+     "type": "7",
+     "scaleDegree": 5,
+     "rootOffset": 4,
+     "appliedTarget": {
+      "roman": "vi",
+      "rootOffset": 9
+     },
+     "beats": 2,
+     "forcedScale": "Phrygian Dominant",
+     "lockType": true,
+     "borrowedFrom": "V/vi",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true,
+     "tonicizationPlacement": "approach",
+     "preserveType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m7",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "ii/IV",
+     "type": "m7",
+     "scaleDegree": 2,
+     "rootOffset": 7,
+     "appliedTarget": {
+      "roman": "IV",
+      "rootOffset": 5
+     },
+     "beats": 2,
+     "forcedScale": "Dorian",
+     "lockType": true,
+     "borrowedFrom": "ii/IV",
+     "borrowedSource": "secondary_ii_v",
+     "tonicizationPlacement": "approach",
+     "preserveType": true
+    },
+    {
+     "roman": "V/IV",
+     "type": "7",
+     "scaleDegree": 5,
+     "rootOffset": 0,
+     "appliedTarget": {
+      "roman": "IV",
+      "rootOffset": 5
+     },
+     "beats": 2,
+     "forcedScale": "Mixolydian",
+     "lockType": true,
+     "borrowedFrom": "V/IV",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true,
+     "tonicizationPlacement": "approach",
+     "preserveType": true
+    },
+    {
+     "roman": "IV",
+     "type": "add9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "V/vi",
+     "type": "7",
+     "scaleDegree": 5,
+     "rootOffset": 4,
+     "appliedTarget": {
+      "roman": "vi",
+      "rootOffset": 9
+     },
+     "beats": 2,
+     "forcedScale": "Phrygian Dominant",
+     "lockType": true,
+     "borrowedFrom": "V/vi",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true,
+     "tonicizationPlacement": "approach",
+     "preserveType": true
+    },
+    {
+     "roman": "V/ii",
+     "type": "7",
+     "scaleDegree": 5,
+     "rootOffset": 9,
+     "appliedTarget": {
+      "roman": "ii",
+      "rootOffset": 2
+     },
+     "beats": 2,
+     "forcedScale": "Phrygian Dominant",
+     "lockType": true,
+     "borrowedFrom": "V/ii",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true,
+     "tonicizationPlacement": "approach",
+     "preserveType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m7",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "V",
+     "type": "7",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true,
+     "preserveType": true
+    }
+   ]
+  },
+  {
+   "id": "pop_jpop_chromatic_walkdown_8",
+   "style": "POP",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "bridge",
+    "ending"
+   ],
+   "lengthBars": 8,
+   "weight": 0.75,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "add9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "add9",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "3rd",
+     "lockType": true
+    },
+    {
+     "roman": "ii/IV",
+     "type": "madd9",
+     "scaleDegree": 2,
+     "rootOffset": 7,
+     "bassRole": "3rd",
+     "appliedTarget": {
+      "roman": "IV",
+      "rootOffset": 5
+     },
+     "forcedScale": "Dorian",
+     "lockType": true,
+     "borrowedFrom": "ii/IV",
+     "borrowedSource": "secondary_ii_v"
+    },
+    {
+     "roman": "IV",
+     "type": "add9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "bassRole": "3rd",
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "madd9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "bassRole": "3rd",
+     "forcedScale": "Dorian",
+     "lockType": true,
+     "borrowedFrom": "parallel minor iv",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "I",
+     "type": "add9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "5th",
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "add9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "pop_min_aeolian_8",
+   "style": "POP",
+   "mode": "Minor",
+   "sectionRoles": [
+    "verse",
+    "chorus"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "III",
+     "type": "maj9",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "7sus4",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "III",
+     "type": "maj9",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7b13",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "pop_min_modal_cad_8",
+   "style": "POP",
+   "mode": "Minor",
+   "sectionRoles": [
+    "chorus",
+    "bridge"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "V/V",
+     "type": "9",
+     "scaleDegree": 5,
+     "rootOffset": 2,
+     "appliedTarget": {
+      "roman": "V",
+      "rootOffset": 7
+     },
+     "lockType": true,
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "V",
+     "type": "7b13",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "bVII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true,
+     "borrowedFrom": "Aeolian modal cadence",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m7",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7b13",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "pop_min_dorian_lift_8",
+   "style": "POP",
+   "mode": "Minor",
+   "sectionRoles": [
+    "bridge",
+    "chorus"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "borrowedFrom": "Dorian IV (raised 6)",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7b13",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "rnb_min_neo_soul_8",
+   "style": "RNB",
+   "mode": "Minor",
+   "sectionRoles": [
+    "verse",
+    "chorus"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "13sus4",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "III",
+     "type": "maj9",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m11",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "rnb_maj_common_tone_8",
+   "style": "RNB",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "chorus"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "13sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "borrowedFrom": "parallel minor iv",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "13",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true,
+     "mustResolve": true
+    }
+   ]
+  },
+  {
+   "id": "rnb_backdoor_8",
+   "style": "RNB",
+   "mode": "Major",
+   "sectionRoles": [
+    "chorus",
+    "ending"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "13sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "7#9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true,
+     "borrowedFrom": "VI7 chromatic color",
+     "borrowedSource": "chromatic_color"
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "borrowedFrom": "parallel minor iv",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "bVII",
+     "type": "13",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true,
+     "borrowedSource": "backdoor_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "rnb_applied_dominant_loop_8",
+   "style": "RNB",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "chorus"
+   ],
+   "lengthBars": 8,
+   "weight": 0.9,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "III",
+     "type": "7#9",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true,
+     "borrowedFrom": "V/vi",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "7alt",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true,
+     "borrowedFrom": "V/ii",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "13sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "borrowedFrom": "parallel minor iv",
+     "borrowedSource": "modal_interchange"
+    }
+   ]
+  },
+  {
+   "id": "rnb_backdoor_answer_8",
+   "style": "RNB",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "chorus",
+    "ending"
+   ],
+   "lengthBars": 8,
+   "weight": 0.85,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "III",
+     "type": "7#9",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true,
+     "borrowedFrom": "V/vi",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "13sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "borrowedFrom": "parallel minor iv",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "bVII",
+     "type": "13",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true,
+     "borrowedSource": "backdoor_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "rnb_minor_dorian_lift_8",
+   "style": "RNB",
+   "mode": "Minor",
+   "sectionRoles": [
+    "verse",
+    "chorus",
+    "bridge"
+   ],
+   "lengthBars": 8,
+   "weight": 0.8,
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "13",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "borrowedFrom": "Dorian IV",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "bVII",
+     "type": "13",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "bIII",
+     "type": "maj9",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "lockType": true
+    },
+    {
+     "roman": "bVI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m7b5",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7b9",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "jazz_1625_8",
+   "style": "JAZZ",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "chorus"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "7alt",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true,
+     "borrowedFrom": "V/ii",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "13",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "iii",
+     "type": "m7",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "7alt",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true,
+     "borrowedFrom": "V/ii",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7b9",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "jazz_min_251_8",
+   "style": "JAZZ",
+   "mode": "Minor",
+   "sectionRoles": [
+    "verse",
+    "chorus"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "ii",
+     "type": "m7b5",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7alt",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "13",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "III",
+     "type": "maj9",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "7alt",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "jazz_rhythm_bridge_8",
+   "style": "JAZZ",
+   "mode": "Major",
+   "sectionRoles": [
+    "bridge"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "III",
+     "type": "13",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true,
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "III",
+     "type": "13",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true,
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "VI",
+     "type": "13",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true,
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "VI",
+     "type": "13",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true,
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "II",
+     "type": "9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true,
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "II",
+     "type": "9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true,
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "V",
+     "type": "13",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7b9",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "jazz_autumn_leaves_8",
+   "style": "JAZZ",
+   "mode": "Minor",
+   "sectionRoles": [
+    "verse",
+    "chorus"
+   ],
+   "lengthBars": 8,
+   "slots": [
+    {
+     "roman": "iv",
+     "type": "m7",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "bVII",
+     "type": "7",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true,
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "bIII",
+     "type": "maj7",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "lockType": true
+    },
+    {
+     "roman": "bVI",
+     "type": "maj7",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m7b5",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7alt",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "jazz_blues_12",
+   "style": "JAZZ",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "chorus"
+   ],
+   "lengthBars": 12,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "7#9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true,
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "13",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "7alt",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true,
+     "borrowedFrom": "VI7 blues turnaround color",
+     "borrowedSource": "chromatic_color"
+    }
+   ]
+  },
+  {
+   "id": "jazz_backdoor_cadence_4",
+   "style": "JAZZ",
+   "mode": "Major",
+   "sectionRoles": [
+    "ending"
+   ],
+   "lengthBars": 4,
+   "weight": 0.85,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "borrowedFrom": "parallel minor iv",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "bVII",
+     "type": "13",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true,
+     "borrowedSource": "backdoor_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "I",
+     "type": "maj7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "jazz_applied_cadence_4",
+   "style": "JAZZ",
+   "mode": "Major",
+   "sectionRoles": [
+    "ending"
+   ],
+   "lengthBars": 4,
+   "weight": 1.5,
+   "slots": [
+    {
+     "roman": "VI",
+     "type": "7alt",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true,
+     "borrowedFrom": "V/ii",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "13",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "blues_12bar_dom",
+   "style": "BLUES",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "chorus",
+    "intro",
+    "ending"
+   ],
+   "lengthBars": 12,
+   "weight": 3,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "7",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "7",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "acg_piano_minor_pedal_intro_4",
+   "style": "ACG",
+   "mode": "Minor",
+   "sectionRoles": [
+    "intro"
+   ],
+   "lengthBars": 4,
+   "weight": 5.2,
+   "cadence": "open",
+   "slots": [
+    {
+     "roman": "i",
+     "type": "madd9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "pedal",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "i",
+     "type": "madd9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "pedal",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "i",
+     "type": "madd9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "pedal",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "i",
+     "type": "madd9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "pedal",
+     "lockType": true,
+     "preserveType": true
+    }
+   ]
+  },
+  {
+   "id": "acg_piano_minor_aeolian_theme_8",
+   "style": "ACG",
+   "mode": "Minor",
+   "sectionRoles": [
+    "verse",
+    "chorus",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 5.4,
+   "cadence": "modal",
+   "slots": [
+    {
+     "roman": "i",
+     "type": "madd9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "bVI",
+     "type": "add9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "bIII",
+     "type": "add9",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "bVII",
+     "type": "sus2",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "i",
+     "type": "madd9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "iv",
+     "type": "madd9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "bVI",
+     "type": "add9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "bVII",
+     "type": "sus2",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    }
+   ]
+  },
+  {
+   "id": "acg_piano_minor_aeolian_cell_4",
+   "style": "ACG",
+   "mode": "Minor",
+   "sectionRoles": [
+    "verse",
+    "chorus",
+    "loop"
+   ],
+   "lengthBars": 4,
+   "weight": 1.15,
+   "cadence": "loop",
+   "slots": [
+    {
+     "roman": "i",
+     "type": "madd9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "bVI",
+     "type": "add9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "bIII",
+     "type": "add9",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "bVII",
+     "type": "sus2",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    }
+   ]
+  },
+  {
+   "id": "acg_piano_minor_relative_dorian_lift_4",
+   "style": "ACG",
+   "mode": "Minor",
+   "sectionRoles": [
+    "bridge"
+   ],
+   "lengthBars": 4,
+   "weight": 4.8,
+   "cadence": "modal",
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "root",
+     "forcedScale": "Dorian",
+     "lockType": true,
+     "borrowedFrom": "Dorian tonic colour (raised 6)",
+     "borrowedSource": "modal_interchange",
+     "preserveType": true
+    },
+    {
+     "roman": "bIII",
+     "type": "add9",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "bVII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "V",
+     "type": "7sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "root",
+     "lockType": true,
+     "mustResolve": true,
+     "preserveType": true
+    }
+   ]
+  },
+  {
+   "id": "acg_piano_minor_harmonic_cadence_4",
+   "style": "ACG",
+   "mode": "Minor",
+   "sectionRoles": [
+    "ending"
+   ],
+   "lengthBars": 4,
+   "weight": 5,
+   "cadence": "soft_authentic",
+   "slots": [
+    {
+     "roman": "iv",
+     "type": "madd9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "bVI",
+     "type": "add9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "V",
+     "type": "7",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "root",
+     "lockType": true,
+     "mustResolve": true,
+     "preserveType": true
+    },
+    {
+     "roman": "i",
+     "type": "madd9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "root",
+     "lockType": true,
+     "preserveType": true
+    }
+   ]
+  },
+  {
+   "id": "acg_topvoice_major_planing_8",
+   "style": "ACG",
+   "mode": "Major",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "bridge",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 1.7,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "II",
+     "type": "maj9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "borrowedFrom": "constant-structure planing",
+     "borrowedSource": "chromatic_color",
+     "preserveType": true
+    },
+    {
+     "roman": "III",
+     "type": "maj9",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "borrowedFrom": "constant-structure planing",
+     "borrowedSource": "chromatic_color",
+     "preserveType": true
+    },
+    {
+     "roman": "bV",
+     "type": "maj9",
+     "scaleDegree": 5,
+     "rootOffset": 6,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "borrowedFrom": "constant-structure planing",
+     "borrowedSource": "chromatic_color",
+     "preserveType": true
+    },
+    {
+     "roman": "V",
+     "type": "maj9",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "borrowedFrom": "constant-structure planing",
+     "borrowedSource": "chromatic_color",
+     "preserveType": true
+    },
+    {
+     "roman": "bIII",
+     "type": "maj9",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "borrowedFrom": "constant-structure planing",
+     "borrowedSource": "chromatic_color",
+     "preserveType": true
+    },
+    {
+     "roman": "bVI",
+     "type": "maj13",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "bassRole": "3rd",
+     "forcedScale": "Lydian",
+     "lockType": true,
+     "borrowedFrom": "constant-structure planing",
+     "borrowedSource": "chromatic_color",
+     "preserveType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    }
+   ]
+  },
+  {
+   "id": "acg_topvoice_common_tone_8",
+   "style": "ACG",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "chorus",
+    "ending"
+   ],
+   "lengthBars": 8,
+   "weight": 1.1,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "V",
+     "type": "maj9",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "borrowedFrom": "top-voice planing",
+     "borrowedSource": "chromatic_color",
+     "preserveType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "bassRole": "3rd",
+     "forcedScale": "Dorian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "bassRole": "3rd",
+     "forcedScale": "Lydian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "bVII",
+     "type": "maj9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "borrowedFrom": "top-voice planing",
+     "borrowedSource": "chromatic_color",
+     "preserveType": true
+    },
+    {
+     "roman": "bVI",
+     "type": "maj13",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "bassRole": "3rd",
+     "forcedScale": "Lydian",
+     "lockType": true,
+     "borrowedFrom": "top-voice planing",
+     "borrowedSource": "chromatic_color",
+     "preserveType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "5th",
+     "forcedScale": "Mixolydian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    }
+   ]
+  },
+  {
+   "id": "acg_color_descent_8",
+   "style": "ACG",
+   "mode": "Major",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "bridge"
+   ],
+   "lengthBars": 8,
+   "weight": 1.5,
+   "slots": [
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "forcedScale": "Lydian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "bVII",
+     "type": "maj9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "bassRole": "3rd",
+     "forcedScale": "Lydian",
+     "lockType": true,
+     "borrowedFrom": "bVII (Mixolydian color)",
+     "borrowedSource": "modal_interchange",
+     "preserveType": true
+    },
+    {
+     "roman": "bII",
+     "type": "maj9",
+     "scaleDegree": 2,
+     "rootOffset": 1,
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "borrowedFrom": "bII constant-structure color",
+     "borrowedSource": "chromatic_color",
+     "preserveType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "forcedScale": "Dorian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "forcedScale": "Aeolian",
+     "lockType": true,
+     "borrowedFrom": "iv (parallel minor)",
+     "borrowedSource": "modal_interchange",
+     "preserveType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    }
+   ]
+  },
+  {
+   "id": "acg_borrowed_cadence_8",
+   "style": "ACG",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "chorus",
+    "ending"
+   ],
+   "lengthBars": 8,
+   "weight": 1.2,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "forcedScale": "Dorian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "forcedScale": "Aeolian",
+     "lockType": true,
+     "borrowedFrom": "iv (parallel minor)",
+     "borrowedSource": "modal_interchange",
+     "preserveType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "forcedScale": "Mixolydian",
+     "lockType": true,
+     "mustResolve": true,
+     "preserveType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "bVI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "forcedScale": "Lydian",
+     "lockType": true,
+     "borrowedFrom": "bVI (parallel minor)",
+     "borrowedSource": "modal_interchange",
+     "preserveType": true
+    },
+    {
+     "roman": "V",
+     "type": "13sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "forcedScale": "Mixolydian",
+     "lockType": true,
+     "mustResolve": true,
+     "preserveType": true
+    }
+   ]
+  },
+  {
+   "id": "acg_suspended_arrival_8",
+   "style": "ACG",
+   "mode": "Major",
+   "sectionRoles": [
+    "intro",
+    "chorus",
+    "ending"
+   ],
+   "lengthBars": 8,
+   "weight": 1.1,
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "forcedScale": "Lydian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "forcedScale": "Aeolian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "V",
+     "type": "13sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "forcedScale": "Mixolydian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "forcedScale": "Dorian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "forcedScale": "Mixolydian",
+     "lockType": true,
+     "mustResolve": true,
+     "preserveType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    }
+   ]
+  },
+  {
+   "id": "acg_jpop_456_deceptive_8",
+   "style": "ACG",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "chorus",
+    "bridge",
+    "ending"
+   ],
+   "lengthBars": 8,
+   "weight": 1.35,
+   "slots": [
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "forcedScale": "Lydian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "V",
+     "type": "9",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "forcedScale": "Mixolydian",
+     "lockType": true,
+     "mustResolve": true,
+     "preserveType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "forcedScale": "Aeolian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "forcedScale": "Aeolian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "forcedScale": "Lydian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "V",
+     "type": "9",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "forcedScale": "Mixolydian",
+     "lockType": true,
+     "mustResolve": true,
+     "preserveType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "forcedScale": "Aeolian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    }
+   ]
+  },
+  {
+   "id": "acg_minor_circle_8",
+   "style": "ACG",
+   "mode": "Minor",
+   "sectionRoles": [
+    "verse",
+    "chorus",
+    "bridge",
+    "ending"
+   ],
+   "lengthBars": 8,
+   "weight": 1.35,
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "forcedScale": "Aeolian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "forcedScale": "Dorian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "forcedScale": "Mixolydian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "III",
+     "type": "maj9",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "forcedScale": "Lydian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m7b5",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "forcedScale": "Locrian",
+     "lockType": true,
+     "preserveType": true
+    },
+    {
+     "roman": "V",
+     "type": "7b9",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "forcedScale": "Phrygian Dominant",
+     "lockType": true,
+     "mustResolve": true,
+     "preserveType": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "forcedScale": "Aeolian",
+     "lockType": true,
+     "preserveType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_major_two_chord_soul_2",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "chorus",
+    "loop",
+    "ending"
+   ],
+   "lengthBars": 2,
+   "weight": 2.2,
+   "cadence": "loop",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_major_three_chord_float_3",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "chorus",
+    "loop",
+    "ending"
+   ],
+   "lengthBars": 3,
+   "weight": 1.8,
+   "cadence": "open",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_short_four_cell_4",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "chorus",
+    "loop",
+    "ending"
+   ],
+   "lengthBars": 4,
+   "weight": 2.4,
+   "cadence": "loop",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_descending_soul_4",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "chorus",
+    "loop",
+    "ending"
+   ],
+   "lengthBars": 4,
+   "weight": 2.2,
+   "cadence": "weak",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "iii",
+     "type": "m7",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m11",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_251_soul_3",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "chorus",
+    "loop",
+    "ending"
+   ],
+   "lengthBars": 3,
+   "weight": 1.4,
+   "cadence": "soft_authentic",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "13sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_major_plagal_descent_2",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "chorus",
+    "loop",
+    "ending"
+   ],
+   "lengthBars": 2,
+   "weight": 1.65,
+   "cadence": "weak",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "IV",
+     "type": "add9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "bassRole": "3rd",
+     "beats": 1.5,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "beats": 2.5,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_major_whole_step_planing_4",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "loop"
+   ],
+   "lengthBars": 4,
+   "weight": 0.9,
+   "cadence": "modal",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj7",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "beats": 8,
+     "lockType": true
+    },
+    {
+     "roman": "II",
+     "type": "maj",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "beats": 4,
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "borrowedFrom": "whole-step constant-structure planing",
+     "borrowedSource": "chromatic_color"
+    },
+    {
+     "roman": "II",
+     "type": "maj7",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "beats": 4,
+     "forcedScale": "Ionian",
+     "lockType": true,
+     "borrowedFrom": "whole-step constant-structure planing",
+     "borrowedSource": "chromatic_color"
+    }
+   ]
+  },
+  {
+   "id": "lofi_major_parallel_minor_fall_4",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "chorus",
+    "loop",
+    "ending"
+   ],
+   "lengthBars": 4,
+   "weight": 1.15,
+   "cadence": "modal",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "min",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true,
+     "borrowedFrom": "parallel-minor tonic color",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "bVII",
+     "type": "maj",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "beats": 8,
+     "lockType": true,
+     "borrowedFrom": "parallel-minor bVII",
+     "borrowedSource": "modal_interchange"
+    }
+   ]
+  },
+  {
+   "id": "lofi_minor_two_chord_soul_2",
+   "style": "LOFI",
+   "mode": "Minor",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "chorus",
+    "loop",
+    "ending"
+   ],
+   "lengthBars": 2,
+   "weight": 2.2,
+   "cadence": "loop",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_minor_three_chord_float_3",
+   "style": "LOFI",
+   "mode": "Minor",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "chorus",
+    "loop",
+    "ending"
+   ],
+   "lengthBars": 3,
+   "weight": 1.8,
+   "cadence": "open",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_minor_four_chord_soul_4",
+   "style": "LOFI",
+   "mode": "Minor",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "chorus",
+    "loop",
+    "ending"
+   ],
+   "lengthBars": 4,
+   "weight": 2.4,
+   "cadence": "loop",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "III",
+     "type": "maj9",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_minor_turnaround_4",
+   "style": "LOFI",
+   "mode": "Minor",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "chorus",
+    "loop",
+    "ending"
+   ],
+   "lengthBars": 4,
+   "weight": 1.05,
+   "cadence": "loop",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "III",
+     "type": "maj7",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m7b5",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "beats": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7#9",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "beats": 2,
+     "lockType": true,
+     "borrowedFrom": "harmonic-minor dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "5th",
+     "beats": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "maj",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "beats": 2,
+     "forcedScale": "Mixolydian",
+     "lockType": true,
+     "borrowedFrom": "open dominant turnaround"
+    }
+   ]
+  },
+  {
+   "id": "lofi_minor_aeolian_ebb_8",
+   "style": "LOFI",
+   "mode": "Minor",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 0.85,
+   "cadence": "open",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "iv",
+     "type": "m7",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "v",
+     "type": "m7",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "v",
+     "type": "m7",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m7",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "v",
+     "type": "m7",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "min",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "maj",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_minor_late_cadence_4",
+   "style": "LOFI",
+   "mode": "Minor",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "chorus",
+    "loop",
+    "ending"
+   ],
+   "lengthBars": 4,
+   "weight": 1.25,
+   "cadence": "modal",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "i",
+     "type": "min",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "beats": 8,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "beats": 6,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "beats": 2,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_minor_third_bass_vamp_4",
+   "style": "LOFI",
+   "mode": "Minor",
+   "sectionRoles": [
+    "intro",
+    "loop"
+   ],
+   "lengthBars": 4,
+   "weight": 0.45,
+   "cadence": "open",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "beats": 16,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_major_warm_8",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "intro",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 1.35,
+   "cadence": "loop",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "13sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_emo_secondary_vi_8",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "chorus",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 1.3,
+   "cadence": "loop",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "III",
+     "type": "7sus4",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true,
+     "borrowedFrom": "soft V/vi",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "III",
+     "type": "7",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true,
+     "borrowedFrom": "V/vi",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "add9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_descending_bass_8",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 1.2,
+   "cadence": "weak",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "3rd",
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_soft_canon_8",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "intro",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 0.95,
+   "cadence": "weak",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "add9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "3rd",
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m7",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "iii",
+     "type": "m7",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "add9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "add9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "add9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "7sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_iv_start_float_8",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "intro",
+    "verse",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 1,
+   "cadence": "open",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "iii",
+     "type": "m7",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "iii",
+     "type": "m7",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_minor_aeolian_8",
+   "style": "LOFI",
+   "mode": "Minor",
+   "sectionRoles": [
+    "verse",
+    "intro",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 1.25,
+   "cadence": "loop",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_minor_emo_8",
+   "style": "LOFI",
+   "mode": "Minor",
+   "sectionRoles": [
+    "verse",
+    "chorus",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 1.15,
+   "cadence": "loop",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "III",
+     "type": "maj9",
+     "scaleDegree": 3,
+     "rootOffset": 3,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "9sus4",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_dorian_soft_8",
+   "style": "LOFI",
+   "mode": "Minor",
+   "sectionRoles": [
+    "bridge",
+    "loop",
+    "verse"
+   ],
+   "lengthBars": 8,
+   "weight": 0.7,
+   "cadence": "modal",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "borrowedFrom": "Dorian IV",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "borrowedFrom": "Dorian IV",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_minor_modal_cadence_8",
+   "style": "LOFI",
+   "mode": "Minor",
+   "sectionRoles": [
+    "ending",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 0.65,
+   "cadence": "modal",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "V/V",
+     "type": "9",
+     "scaleDegree": 5,
+     "rootOffset": 2,
+     "appliedTarget": {
+      "roman": "V",
+      "rootOffset": 7
+     },
+     "lockType": true,
+     "borrowedFrom": "V/V to home V",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "V",
+     "type": "7b13",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true,
+     "borrowedFrom": "Aeolian modal cadence V→bVII→i",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m7",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_minor_iv_sigh_8",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "ending",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 0.9,
+   "cadence": "weak",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "borrowedFrom": "parallel minor iv",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_neosoul_soft_8",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 0.85,
+   "cadence": "loop",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "borrowedFrom": "parallel minor iv",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "III",
+     "type": "7sus4",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true,
+     "borrowedFrom": "soft V/vi",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_251_sus_loop_8",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "loop",
+    "verse"
+   ],
+   "lengthBars": 8,
+   "weight": 0.8,
+   "cadence": "soft_authentic",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "13sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "iii",
+     "type": "m7",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_phrygian_hint_8",
+   "style": "LOFI",
+   "mode": "Minor",
+   "sectionRoles": [
+    "intro",
+    "bridge",
+    "loop"
+   ],
+   "lengthBars": 8,
+   "weight": 0.45,
+   "cadence": "modal",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "bII",
+     "type": "maj7",
+     "scaleDegree": 2,
+     "rootOffset": 1,
+     "lockType": true,
+     "borrowedFrom": "Phrygian bII color",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "i",
+     "type": "m9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    },
+    {
+     "roman": "VI",
+     "type": "maj9",
+     "scaleDegree": 6,
+     "rootOffset": 8,
+     "lockType": true
+    },
+    {
+     "roman": "VII",
+     "type": "add9",
+     "scaleDegree": 7,
+     "rootOffset": 10,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_pedal_major_16",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "intro",
+    "loop"
+   ],
+   "lengthBars": 16,
+   "weight": 0.75,
+   "cadence": "open",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "iii",
+     "type": "m7",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true,
+     "borrowedFrom": "parallel minor iv",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "pedal",
+     "bassPedalPc": 0,
+     "lockType": true
+    }
+   ]
+  },
+  {
+   "id": "lofi_emo_long_16",
+   "style": "LOFI",
+   "mode": "Major",
+   "sectionRoles": [
+    "verse",
+    "chorus",
+    "loop"
+   ],
+   "lengthBars": 16,
+   "weight": 1.1,
+   "cadence": "loop",
+   "transformPolicy": {
+    "allowTonicization": false,
+    "maxTonicizePer16": 0,
+    "allowBorrowed": false,
+    "maxBorrowedPer16": 0,
+    "allowFullTwoFive": false,
+    "allowSubV": false,
+    "preferSusDominant": true
+   },
+   "slots": [
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "III",
+     "type": "7sus4",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true,
+     "borrowedFrom": "soft V/vi",
+     "borrowedSource": "secondary_dominant",
+     "mustResolve": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "I",
+     "type": "6/9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "bassRole": "3rd",
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "bassRole": "3rd",
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "add9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "iii",
+     "type": "m7",
+     "scaleDegree": 3,
+     "rootOffset": 4,
+     "lockType": true
+    },
+    {
+     "roman": "vi",
+     "type": "m9",
+     "scaleDegree": 6,
+     "rootOffset": 9,
+     "lockType": true
+    },
+    {
+     "roman": "ii",
+     "type": "m9",
+     "scaleDegree": 2,
+     "rootOffset": 2,
+     "lockType": true
+    },
+    {
+     "roman": "IV",
+     "type": "maj9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true
+    },
+    {
+     "roman": "iv",
+     "type": "m9",
+     "scaleDegree": 4,
+     "rootOffset": 5,
+     "lockType": true,
+     "borrowedFrom": "parallel minor iv",
+     "borrowedSource": "modal_interchange"
+    },
+    {
+     "roman": "I",
+     "type": "maj9",
+     "scaleDegree": 1,
+     "rootOffset": 0,
+     "lockType": true
+    },
+    {
+     "roman": "V",
+     "type": "9sus4",
+     "scaleDegree": 5,
+     "rootOffset": 7,
+     "lockType": true
+    }
+   ]
+  }
+ ],
+ "legacySlotLayout": {
+  "pop_canon_8": "POP_CANON_8",
+  "pop_4536251_8": "POP_4536251_8",
+  "pop_4536251_secvi_8": "POP_4536251_SECONDARY_VI_8",
+  "pop_long_1645_4536_16": "POP_LONG_1645_TO_4536251_16",
+  "pop_minor_iv_sigh_8": "POP_MINOR_IV_SIGH_8",
+  "pop_epic_cadence_8": "POP_EPIC_CADENCE_8",
+  "pop_min_aeolian_8": "MINOR_AEOLIAN_POP_8",
+  "pop_min_modal_cad_8": "MINOR_MODAL_CADENCE_8",
+  "pop_min_dorian_lift_8": "MINOR_DORIAN_LIFT_8",
+  "rnb_min_neo_soul_8": "RNB_MINOR_NEO_SOUL_8",
+  "rnb_maj_common_tone_8": "RNB_MAJOR_COMMON_TONE_8",
+  "rnb_backdoor_8": "RNB_BACKDOOR_8",
+  "jazz_1625_8": "JAZZ_1625_8",
+  "jazz_min_251_8": "JAZZ_MINOR_251_8",
+  "blues_12bar_dom": "BLUES_12BAR_DOMINANT",
+  "acg_topvoice_major_planing_8": "ACG_MAJOR_PLANING_8",
+  "acg_topvoice_common_tone_8": "ACG_COMMON_TONE_8",
+  "acg_color_descent_8": "ACG_COLOR_DESCENT_8",
+  "acg_borrowed_cadence_8": "ACG_BORROWED_CADENCE_8",
+  "acg_suspended_arrival_8": "ACG_SUSPENDED_ARRIVAL_8",
+  "acg_jpop_456_deceptive_8": "ACG_JPOP_456_DECEPTIVE_8",
+  "acg_minor_circle_8": "ACG_MINOR_CIRCLE_8",
+  "acg_piano_minor_pedal_intro_4": "ACG_PIANO_MINOR_PEDAL_INTRO_4",
+  "acg_piano_minor_aeolian_cell_4": "ACG_PIANO_MINOR_AEOLIAN_CELL_4",
+  "acg_piano_minor_aeolian_theme_8": "ACG_PIANO_MINOR_AEOLIAN_THEME_8",
+  "acg_piano_minor_relative_dorian_lift_4": "ACG_PIANO_MINOR_RELATIVE_DORIAN_LIFT_4",
+  "acg_piano_minor_harmonic_cadence_4": "ACG_PIANO_MINOR_HARMONIC_CADENCE_4",
+  "pop_jpop_canon_251_bar_replace_8": "POP_JPOP_CANON_251_BAR_REPLACE_8",
+  "pop_jpop_chromatic_walkdown_8": "POP_JPOP_CHROMATIC_WALKDOWN_8",
+  "jazz_rhythm_bridge_8": "JAZZ_RHYTHM_BRIDGE_8",
+  "jazz_autumn_leaves_8": "JAZZ_AUTUMN_LEAVES_8",
+  "jazz_blues_12": "JAZZ_BLUES_12",
+  "lofi_major_warm_8": "LOFI_MAJOR_WARM_8",
+  "lofi_emo_secondary_vi_8": "LOFI_EMO_SECONDARY_VI_8",
+  "lofi_descending_bass_8": "LOFI_DESCENDING_BASS_8",
+  "lofi_soft_canon_8": "LOFI_SOFT_CANON_8",
+  "lofi_iv_start_float_8": "LOFI_IV_START_FLOAT_8",
+  "lofi_minor_aeolian_8": "LOFI_MINOR_AEOLIAN_8",
+  "lofi_minor_emo_8": "LOFI_MINOR_EMO_8",
+  "lofi_dorian_soft_8": "LOFI_DORIAN_SOFT_8",
+  "lofi_minor_modal_cadence_8": "LOFI_MINOR_MODAL_CADENCE_8",
+  "lofi_minor_iv_sigh_8": "LOFI_MINOR_IV_SIGH_8",
+  "lofi_neosoul_soft_8": "LOFI_NEOSOUL_SOFT_8",
+  "lofi_251_sus_loop_8": "LOFI_251_SUS_LOOP_8",
+  "lofi_phrygian_hint_8": "LOFI_PHRYGIAN_HINT_8",
+  "lofi_pedal_major_16": "LOFI_PEDAL_MAJOR_16",
+  "lofi_emo_long_16": "LOFI_EMO_LONG_16"
+ }
+}

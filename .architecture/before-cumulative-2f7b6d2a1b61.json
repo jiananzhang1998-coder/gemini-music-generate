@@ -1,0 +1,348 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "seed",
+      "x": 0,
+      "y": 0,
+      "title": "唯一 Seed",
+      "description": "所有自动抽取都从同一个 Seed 派生。工作台锁定条件时搜索满足条件的新编号。",
+      "source": "seedFunnel.ts · inspectSeedFunnel",
+      "kind": "seed",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "style",
+      "x": 315,
+      "y": 0,
+      "title": "风格选择",
+      "description": "选择风格，限定可用的曲式、律动和调式。风格随段落计划传给和声器与各声部。",
+      "source": "seedFunnel.ts · resolveCoreFields",
+      "kind": "pool",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "groove",
+      "x": 630,
+      "y": 0,
+      "title": "Groove 律动",
+      "description": "选取子律动与速度，提供节拍和声部约束。目标设计中编排器也读取律动条件。现有曲式权重按风格共享。",
+      "source": "seedFunnel.ts · getGrooveBpmRange",
+      "kind": "pool",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "key",
+      "x": 6,
+      "y": 158,
+      "title": "主音与调式",
+      "description": "在十二个主音中选取音级，按风格概率决定大小调。调性传入和声器，用于原谱筛选和移调。",
+      "source": "seedFunnel.ts · resolveCoreFields",
+      "kind": "pool",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "form",
+      "x": 252,
+      "y": 164,
+      "title": "曲式与起伏",
+      "description": "统一规划前奏、A/B/C 正文、尾奏和全曲起伏。四项选择由曲式编排器负责，抽取和声时不再改变段落结构。",
+      "source": "sectionArrangement.ts · SONG_FORM_SKELETONS",
+      "kind": "pool",
+      "status": "review",
+      "note": "同风格只换 Groove，2,000 首的骨架均未变化。切换曲式时，是否应该保留当前 Groove？",
+      "layer": "L1"
+    },
+    {
+      "id": "sections",
+      "x": 504,
+      "y": 164,
+      "title": "段落时间轴",
+      "description": "将曲式展开为有序段落，标明每段的角色、起止小节和能量走向。交给和声抽取器时仅传结构和素材引用意图，留出具体和弦。",
+      "source": "songAssembler.ts · buildSongPalette",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L1"
+    },
+    {
+      "id": "markers",
+      "x": 756,
+      "y": 164,
+      "title": "连接标记",
+      "description": "编排器在时间轴上标明连接位置和目标段，例如前奏末引向 A1。最后一段标记终止。标记随原谱传给离调器，M3 决定如何衔接。",
+      "source": "songAssembler.ts · SongSection.seam",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L1"
+    },
+    {
+      "id": "abc",
+      "x": 252,
+      "y": 328,
+      "title": "① 和声抽取器",
+      "description": "读取段落角色、长度、风格和调式，从 A/B/C 池抽取原谱，填入正文及前尾奏。原谱与连接标记按时间顺序一起交给离调器。",
+      "source": "songAssembler.ts · selectSongTemplatesABC",
+      "kind": "pool",
+      "status": "review",
+      "note": "81 套原谱中有 79 套可达。两套 12 小节 Jazz 原谱被段长条件排除，需核对曲式扩展边界。",
+      "layer": "L2"
+    },
+    {
+      "id": "modulation",
+      "x": 504,
+      "y": 328,
+      "title": "② 离调器",
+      "description": "沿原谱处理 M1 离调、M2 借用和 M3 连接。走到连接标记时，M3 前瞻下一段的首和弦，在标记位置处理衔接，也可以保留自然连接。",
+      "source": "harmonyEngine.ts · applyUnifiedLayer2Harmony",
+      "kind": "rule",
+      "status": "open",
+      "note": "",
+      "layer": "L2"
+    },
+    {
+      "id": "harmony",
+      "x": 746,
+      "y": 327,
+      "title": "和声时间轴",
+      "description": "输出带有段落位置、和弦、时值与解决义务的完整和声时间轴。后续声部按同一时间轴编排。",
+      "source": "harmonyEngine.ts · assembleSongProgressionBlueprints",
+      "kind": "output",
+      "status": "open",
+      "note": "",
+      "layer": "L2"
+    },
+    {
+      "id": "drums",
+      "x": 997,
+      "y": 4,
+      "title": "鼓组与过门",
+      "description": "律动限定 A/B 鼓谱。编曲时按段落能量和进场位置选择过门变体。钢琴曲把独奏过门留给键盘。",
+      "source": "corpus100.ts · planDrumFill",
+      "kind": "rule",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "pad",
+      "x": 1059,
+      "y": 327,
+      "title": "PAD 音色",
+      "description": "风格决定是否抽入 PAD，子律动与大小调决定音色候选。最终发声还受复杂度、分轨开关及音区避让约束。",
+      "source": "padEngine.ts · planPadBars",
+      "kind": "pool",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "plan",
+      "x": 916,
+      "y": 512,
+      "title": "统一编曲计划",
+      "description": "汇合段落指令、和声时间轴、鼓组和试听设置，逐小节与和声槽确定起音位置、可跟底鼓、让位、织体和释放意图。",
+      "source": "arrangementPlan.ts",
+      "kind": "rule",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "audition",
+      "x": 1093,
+      "y": 648,
+      "title": "试听覆盖",
+      "description": "工作台会保留部分试听选择。复杂度、分轨开关、固定钢琴谱和手选音色都会影响实际输出。",
+      "source": "App.tsx · mergeSeedWithAudition",
+      "kind": "manual",
+      "status": "review",
+      "note": "同一 Seed 可因试听配置不同产生不同的 MIDI。核对页面保留的设置和纯 Seed 结果。"
+    },
+    {
+      "id": "score",
+      "x": 790,
+      "y": 655,
+      "title": "声部编排",
+      "description": "鼓、Bass、Comp 和 PAD 按直拍坐标写谱。后续声部读取已写好的音符。Comp 在 Bass 休止时可以接替低音。",
+      "source": "arrangementBlocks.ts",
+      "kind": "rule",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "perform",
+      "x": 513,
+      "y": 656,
+      "title": "演奏投影",
+      "description": "宿主按统一时钟投影摇摆、微时间和表情，复核同键门控与释放间隔。保留 5 ms 走带粒度。",
+      "source": "harmonyEngine.ts · performArrangement",
+      "kind": "rule",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "output",
+      "x": 246,
+      "y": 631,
+      "title": "试听与 MIDI",
+      "description": "将实奏事件交给 MIDI 导出与 Web 试听。通道 0 留给键盘，伴奏使用 2、3、4、9 通道。",
+      "source": "midiExport.ts · exportProgressionToMidiBytes",
+      "kind": "output",
+      "status": "open",
+      "note": ""
+    }
+  ],
+  "edges": [
+    {
+      "id": "seed-style",
+      "from": "seed",
+      "to": "style",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "style-key",
+      "from": "style",
+      "to": "key",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "style-groove",
+      "from": "style",
+      "to": "groove",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "style-form",
+      "from": "style",
+      "to": "form",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "groove-form",
+      "from": "groove",
+      "to": "form",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "form-sections",
+      "from": "form",
+      "to": "sections",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "sections-markers",
+      "from": "sections",
+      "to": "markers",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "key-abc",
+      "from": "key",
+      "to": "abc",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "sections-abc",
+      "from": "sections",
+      "to": "abc",
+      "label": "段落计划",
+      "dashed": false
+    },
+    {
+      "id": "abc-modulation",
+      "from": "abc",
+      "to": "modulation",
+      "label": "原谱",
+      "dashed": false
+    },
+    {
+      "id": "markers-modulation",
+      "from": "markers",
+      "to": "modulation",
+      "label": "M3 连接",
+      "dashed": false
+    },
+    {
+      "id": "modulation-harmony",
+      "from": "modulation",
+      "to": "harmony",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "groove-drums",
+      "from": "groove",
+      "to": "drums",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "groove-pad",
+      "from": "groove",
+      "to": "pad",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "drums-plan",
+      "from": "drums",
+      "to": "plan",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "pad-plan",
+      "from": "pad",
+      "to": "plan",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "harmony-plan",
+      "from": "harmony",
+      "to": "plan",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "audition-plan",
+      "from": "audition",
+      "to": "plan",
+      "label": "",
+      "dashed": true
+    },
+    {
+      "id": "plan-score",
+      "from": "plan",
+      "to": "score",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "score-perform",
+      "from": "score",
+      "to": "perform",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "perform-output",
+      "from": "perform",
+      "to": "output",
+      "label": "",
+      "dashed": false
+    }
+  ],
+  "sample": "seed=202604"
+}

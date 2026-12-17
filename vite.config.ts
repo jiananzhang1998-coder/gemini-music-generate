@@ -3,10 +3,12 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import { architectureStorage } from './scripts/architecture-storage.ts';
 
 export default defineConfig(() => {
   return {
     plugins: [
+      architectureStorage(),
       react(),
       tailwindcss(),
       // Copies src/assets into dist/ so root-relative URLs like
@@ -28,6 +30,14 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rolldownOptions: {
+        input: {
+          main: path.resolve(import.meta.dirname, 'index.html'),
+          architecture: path.resolve(import.meta.dirname, 'architecture.html'),
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),

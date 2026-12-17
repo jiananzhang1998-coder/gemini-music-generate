@@ -156,7 +156,7 @@ static int test_structural_and_api_bounds(void) {
     CHECK(ga_comp_gesture_for_event(9999u, 0u) == NULL, "unknown gesture must return NULL");
 
     const size_t total = ga_comp_total_pattern_count();
-    CHECK(total == 85u, "expected 85 total patterns (45 reg + 20 fill + 10 drums-off + 10 narrow), got %zu", total);
+    CHECK(total == 93u, "expected 93 total patterns (53 reg + 20 fill + 10 drums-off + 10 narrow), got %zu", total);
     CHECK(ga_comp_voice_spec_count() == total, "voice_spec count %zu must equal total patterns %zu",
           ga_comp_voice_spec_count(), total);
 
@@ -273,7 +273,7 @@ static int test_structural_and_api_bounds(void) {
         CHECK(g->voice_count >= 1u && g->voice_count <= 4u, "gesture %zu invalid voice_count", i);
     }
 
-    printf("[PASS] Structural, ABI, 10 GK x 20 Rows, 30 Core + 15 AFE Adopted + 40 Companions\n");
+    printf("[PASS] Structural, ABI, 10 GK x 20 Rows, 30 Core + 15 AFE + 8 Signature rhythms + 40 Companions\n");
     return 0;
 }
 
@@ -333,7 +333,7 @@ static int test_groove2_pocket_avoid_and_fills(void) {
     CHECK(lofi00_rec_hits > 0, "Lo-fi GK-00 must fix baseline 0/180 rec hits");
     CHECK(rnb04_even_1a_hit, "R&B GK-04 must lock Bar-10 even-bar step 3 (1a = 14250u)");
 
-    printf("[PASS] Groove 2.0 Pocket Audit: 0 avoid collisions across all 55 regular/narrow patterns, "
+    printf("[PASS] Groove 2.0 Pocket Audit: 0 avoid collisions across all regular/narrow patterns, "
            "GK-00..07 Fill 0 Beat-4 collisions, GK-08/09 Beat-4 solo verified, R&B 04A 1a locked\n");
     return 0;
 }
@@ -410,7 +410,7 @@ static int test_parity_intrabar_chord_polyphony_roll_and_drumsoff(void) {
     CHECK(chord0_hits > 0 && chord1_hits > 0, "intra-bar chord split must trigger both chords");
     CHECK(hit_1a_in_chorus_bar1, "odd-length intro transition must read Even-bar phase (1a)");
 
-    /* 2. Peak simultaneous held keys audit across all 85 patterns */
+    /* 2. Peak simultaneous held keys audit across all patterns */
     for (uint8_t gk = 0u; gk < 10u; ++gk) {
         for (size_t i = 0u; i < ga_comp_pattern_count(gk); ++i) {
             const ga_comp_pattern_t *p = ga_comp_pattern_at(gk, i);
@@ -650,13 +650,115 @@ static int verify_rendered_notes_safety(
                 notes[j].start_units == a->start_units) {
                 uint8_t lo = (a->midi < notes[j].midi) ? a->midi : notes[j].midi;
                 uint8_t gap = (uint8_t)(a->midi < notes[j].midi ? (notes[j].midi - a->midi) : (a->midi - notes[j].midi));
-                uint8_t m2_floor = (meta->used_arch == GA_ARCH_HISAISHI_INNER_2ND) ? 60u : 64u;
-                CHECK(!(gap == 1u && lo < m2_floor), "illegal low m2 (%u,%u) in arch %u", lo, lo + 1u, meta->used_arch);
+                CHECK(gap != 1u, "semitone at MIDI %u in arch %u", lo, meta->used_arch);
+                if (a->hand == GA_HAND_RH_ONLY && notes[j].hand == GA_HAND_RH_ONLY)
+                    CHECK(gap <= 14u, "right-hand span %u", gap);
                 CHECK(!(gap == 2u && lo < 50u), "illegal low M2 (%u,%u)", lo, lo + 2u);
             }
         }
         CHECK(heads_in_group == 1, "group %u has %d GROUP_HEADs (expected 1)", a->group_id, heads_in_group);
     }
+    return 0;
+}
+
+static int test_bassless_group_heads(void) {
+    /* Exercise the extra LH anchor on RH-only attacks, including fills and
+     * drums-off companions. The texture matrix below always supplies Bass. */
+    ga_comp_note_out_t notes[64];
+    int mixed = 0, graces = 0;
+    for (uint8_t gk = 0u; gk < 10u; ++gk) {
+        for (size_t p = 0; p < ga_comp_pattern_count(gk); ++p) {
+            const ga_comp_pattern_t *pat = ga_comp_pattern_at(gk, p);
+            for (uint16_t bar = 0u; bar < 2u; ++bar) {
+                ga_comp_window_req_t req = {
+                    .gk_index = gk, .drum_row = GA_ROW_A, .song_bar = bar,
+                    .window_dur_units = GA_COMP_UNITS_PER_BAR, .bar_use = pat->bar_use,
+                    .pattern_id = pat->pattern_id, .planned_pattern = 1u,
+                    .allow_lh_inner = 1u, .chord = make_dm9(0u)
+                };
+                ga_comp_render_result_t meta;
+                int count = ga_comp_render_window(&req, NULL, notes, 64u, &meta);
+                CHECK(count >= 0 && (size_t)count == meta.total_generated, "incomplete group fixture");
+                CHECK(meta.used_pattern_id == pat->pattern_id, "expected %u got %u", pat->pattern_id, meta.used_pattern_id);
+                for (int i = 0; i < count; ) {
+                    int j = i, heads = 0;
+                    bool left = false, right = false, left_head = false;
+                    while (j < count && notes[j].group_id == notes[i].group_id && notes[j].start_units == notes[i].start_units) {
+                        const ga_comp_note_out_t *n = &notes[j++];
+                        left |= n->hand == GA_HAND_LH_ONLY;
+                        right |= n->hand == GA_HAND_RH_ONLY;
+                        if (n->flags & GA_NOTE_GRACE) ++graces;
+                        if (n->flags & GA_NOTE_GROUP_HEAD) {
+                            ++heads;
+                            left_head = n->hand == GA_HAND_LH_ONLY;
+                            CHECK(!(n->flags & GA_NOTE_GRACE) && !n->roll_offset_ms, "invalid raw anchor");
+                        }
+                    }
+                    CHECK(heads == 1, "bassless pattern %u group %u has %d heads",
+                          meta.used_pattern_id, notes[i].group_id, heads);
+                    if (left && right) {
+                        CHECK(left_head, "mixed gesture must keep the left-hand clock");
+                        ++mixed;
+                    }
+                    i = j;
+                }
+            }
+        }
+    }
+    CHECK(mixed && graces, "missing two-hand or grace groups");
+    puts("[PASS] Bassless patterns keep one non-grace head per gesture on both bar phases");
+    return 0;
+}
+
+/* With a playable full bar, no Bass and no change of harmony, every written
+ * gesture has a place. A lighter part can change the grip at that place. */
+static int test_authored_rhythm(void) {
+    ga_comp_note_out_t notes[64];
+    unsigned thinned = 0u;
+    for (uint8_t gk = 0; gk < 10u; ++gk) {
+        for (size_t p = 0; p < ga_comp_pattern_count(gk); ++p) {
+            const ga_comp_pattern_t *pat = ga_comp_pattern_at(gk, p);
+            for (uint16_t bar = 0; bar < 2u; ++bar) {
+                ga_comp_window_req_t req = {
+                    .gk_index = gk, .song_bar = bar, .bar_use = pat->bar_use,
+                    .pattern_id = pat->pattern_id, .planned_pattern = 1u,
+                    .window_dur_units = GA_COMP_UNITS_PER_BAR,
+                    .allow_lh_inner = 1u, .chord = make_dm9(0u)
+                };
+                unsigned base = bar * GA_COMP_UNITS_PER_BAR;
+                int full = 0;
+                for (int light = 0; light <= 1; ++light) {
+                    req.density_hint = 1u | (light ? GA_DENSITY_SIMPLE_FLAG : 0u);
+                    ga_comp_render_result_t meta;
+                    int n = ga_comp_render_window(&req, NULL, notes, 64u, &meta);
+                    CHECK(n > 0 && (size_t)n == meta.total_generated, "incomplete pattern %u", pat->pattern_id);
+                    int cursor = 0;
+                    for (uint16_t e = 0; e < pat->event_count; ++e) {
+                        const unsigned at = pat->events[e].at_units;
+                        if (at < base || at >= base + GA_COMP_UNITS_PER_BAR) continue;
+                        CHECK(cursor < n && notes[cursor].start_units == at - base,
+                              "pattern %u lost or inserted a gesture before %u", pat->pattern_id, at);
+                        const ga_comp_gesture_t *gesture = ga_comp_gesture_for_event(pat->pattern_id, e);
+                        while (cursor < n && notes[cursor].start_units == at - base) {
+                            if (notes[cursor].flags & GA_NOTE_GRACE) {
+                                CHECK(!light && gesture && gesture->gesture == GA_GEST_CRUSHED_GRACE,
+                                      "unauthorized grace in pattern %u at %u", pat->pattern_id, at);
+                            }
+                            ++cursor;
+                        }
+                    }
+                    CHECK(cursor == n, "pattern %u gained an unwritten tail", pat->pattern_id);
+                    if (!light) full = n;
+                    else {
+                        CHECK(n <= full, "light pattern %u gained fingers", pat->pattern_id);
+                        if (n < full) ++thinned;
+                    }
+                }
+            }
+        }
+    }
+    CHECK(thinned > 0u, "light backing never thinned any grips");
+    puts("[PASS] Both grip weights preserve the authored attacks of every pattern on both bar phases");
     return 0;
 }
 
@@ -731,6 +833,441 @@ static int test_53_afe_textures_and_5paths_realization(void) {
 
     printf("[PASS] 53-Texture Full Matrix (10 GKs x 53 IDs x 4 Bars = %d Windows) + All 5 Replacement Paths Verified\n",
            windows_checked);
+    return 0;
+}
+
+static int test_planned_backing(void) {
+    ga_comp_note_out_t notes[64];
+    ga_comp_render_result_t meta;
+    ga_comp_window_req_t r = {
+        .pattern_id = 1000u, .planned_pattern = 1u, .window_dur_units = 12000u,
+        .preferred_afe_tex_id = 255u, .actual_bass_midi = 38u, .chord = make_dm9(0u)
+    };
+    for (unsigned bar = 0u; bar < 2u; ++bar) {
+        r.song_bar = bar;
+        int n = ga_comp_render_window(&r, NULL, notes, 64u, &meta);
+        CHECK(n > 0 && verify_rendered_notes_safety(&r, &meta, notes, n) == 0, "backing bar %u", bar);
+        uint16_t held = 0u;
+        int count = 0;
+        for (int i = 0; i < n; ++i) {
+            if (notes[i].start_units != 4500u) continue;
+            CHECK(notes[i].dur_units == (bar ? 1800u : 2250u), "unexpected straight 2& gate");
+            CHECK(notes[i].velocity < notes[0].velocity, "2& louder than the arrival");
+            held |= pc_mask1(notes[i].midi);
+            ++count;
+        }
+        CHECK(count == 2 && held == (pc_mask1(5u) | pc_mask1(0u)), "Dm9 should retain F and C on 2&");
+    }
+    /* The same 2& is the first statement if a window starts there. */
+    r.bar_offset_units = 4500u;
+    r.window_dur_units = 3000u;
+    int n = ga_comp_render_window(&r, NULL, notes, 64u, &meta);
+    CHECK(n == 3 && notes[0].dur_units == 1260u, "new harmony must keep the written three fingers");
+
+    /* AFE-00E (1004): on 3v identical repeat, keep rolled offsets and release colour early;
+     * on 4v Dm9, Phase 2 already thins 4->3 voices so the genuine revoicing stays intact. */
+    for (uint8_t mv = 3u; mv <= 4u; ++mv) {
+        ga_comp_window_req_t e4 = {
+            .pattern_id = 1004u, .planned_pattern = 1u, .window_dur_units = 12000u,
+            .preferred_afe_tex_id = 255u, .actual_bass_midi = 38u, .max_voices = mv,
+            .chord = make_dm9(0u)
+        };
+        int en = ga_comp_render_window(&e4, NULL, notes, 64u, &meta);
+        CHECK(en > 0 && verify_rendered_notes_safety(&e4, &meta, notes, en) == 0, "AFE-00E %uv safety", mv);
+        int held_long = 0, released_early = 0;
+        for (int i = 0; i < en; ++i) {
+            if (notes[i].start_units != 4500u) continue;
+            if (notes[i].dur_units == 2250u) ++released_early;
+            else if (notes[i].dur_units > 2250u) ++held_long;
+        }
+        if (mv == 3u) {
+            CHECK(held_long == 2 && released_early == 1,
+                  "AFE-00E 3v 2& should keep 2 long guides and release 1 colour finger");
+        } else {
+            CHECK(held_long == 3 && released_early == 0,
+                  "AFE-00E 4v 2& should keep Phase-2 thinned 3-voice revoicing intact");
+        }
+    }
+
+    /* PT-01C (1012): Halftime 3& reply thins repeated grip to its two guides. */
+    ga_comp_window_req_t ht = {
+        .gk_index = 1u, .pattern_id = 1012u, .planned_pattern = 1u, .window_dur_units = 12000u,
+        .preferred_afe_tex_id = 255u, .actual_bass_midi = 38u, .chord = make_dm9(0u)
+    };
+    int hn = ga_comp_render_window(&ht, NULL, notes, 64u, &meta);
+    CHECK(hn > 0 && verify_rendered_notes_safety(&ht, &meta, notes, hn) == 0, "PT-01C backing safety");
+    int ht_3and = 0;
+    for (int i = 0; i < hn; ++i) if (notes[i].start_units == 7500u) ++ht_3and;
+    CHECK(ht_3and == 2, "PT-01C 3& repeat should thin to 2 guides, got %d", ht_3and);
+
+    /* All 5 styles' backing touch must keep top-minus-rest <= 5 and soften repeats on R&B Slow-Jam. */
+    const uint8_t style_gks[5] = { 0u, 2u, 5u, 6u, 8u };
+    for (size_t s = 0u; s < 5u; ++s) {
+        ga_comp_window_req_t sr = {
+            .gk_index = style_gks[s], .planned_pattern = 1u, .window_dur_units = 12000u,
+            .preferred_afe_tex_id = 255u, .actual_bass_midi = 38u, .chord = make_dm9(0u)
+        };
+        int sn = ga_comp_render_window(&sr, NULL, notes, 64u, &meta);
+        CHECK(sn > 0 && verify_rendered_notes_safety(&sr, &meta, notes, sn) == 0, "style gk %u backing", style_gks[s]);
+        for (int i = 0; i < sn; ) {
+            int j = i + 1;
+            while (j < sn && notes[j].group_id == notes[i].group_id && notes[j].start_units == notes[i].start_units) ++j;
+            if (j - i >= 2 && notes[i].hand == GA_HAND_RH_ONLY) {
+                int top_v = notes[j - 1].velocity, rest_peak = 0;
+                for (int k = i; k < j - 1; ++k) if (notes[k].velocity > rest_peak) rest_peak = notes[k].velocity;
+                CHECK(top_v - rest_peak <= 5, "gk %u soprano accent %d exceeds backing ceiling", style_gks[s], top_v - rest_peak);
+            }
+            i = j;
+        }
+    }
+    printf("[PASS] Planned backing preserves first statements, shapes Lo-Fi replies, and balances all 5 styles\n");
+    return 0;
+}
+
+static int test_lead_floor_routing(void) {
+    ga_comp_note_out_t notes[64];
+    ga_comp_render_result_t meta;
+    ga_comp_window_req_t r = {
+        .reg_lo = 48u, .reg_hi = 72u, .lead_floor_midi = 61u,
+        .window_dur_units = 12000u, .preferred_afe_tex_id = 255u,
+        .actual_bass_midi = 38u, .chord = make_dm9(0u)
+    };
+    for (uint8_t gk = 0u; gk < 10u; ++gk) {
+        r.gk_index = gk;
+        int n = ga_comp_render_window(&r, NULL, notes, 64u, &meta);
+        CHECK(meta.used_pattern_id == 4000u + 10u * gk && meta.voicing.eff_hi == 60u,
+              "GK %u should select its compact companion below the Lead", gk);
+        CHECK(n > 0 && verify_rendered_notes_safety(&r, &meta, notes, n) == 0,
+              "GK %u should sound inside the Lead-limited register", gk);
+    }
+
+    /* A 14-semitone span is narrow. Check both register floors at that edge. */
+    r.gk_index = 0u;
+    r.pattern_id = 1001u;
+    r.lead_floor_midi = 65u;
+    CHECK(ga_comp_select_pattern(&r, NULL) == 4000u, "Lo-fi D3..E4 should use PT-00N");
+    r.lead_floor_midi = 66u;
+    CHECK(ga_comp_select_pattern(&r, NULL) == 1001u, "Lo-fi D3..F4 should retain the requested roll");
+    r.lead_floor_midi = 0u;
+    r.reg_hi = 64u;
+    CHECK(ga_comp_select_pattern(&r, NULL) == 1001u, "absent Lead must preserve host routing");
+
+    r.gk_index = 2u;
+    r.pattern_id = 1020u;
+    r.reg_lo = 40u;
+    r.reg_hi = 72u;
+    r.lead_floor_midi = 63u;
+    CHECK(ga_comp_select_pattern(&r, NULL) == 4020u, "Jazz C3..D4 should use PT-02N");
+    r.lead_floor_midi = 48u;
+    CHECK(ga_comp_render_window(&r, NULL, notes, 64u, &meta) == 0 &&
+          meta.fallback_level == GA_FALLBACK_REST, "empty register must rest");
+
+    /* Flow's explicit compact whitelist must not displace a bar-specific companion. */
+    r.gk_index = 8u;
+    r.pattern_id = 0u;
+    r.reg_lo = 48u;
+    r.lead_floor_midi = 61u;
+    r.require_flow_whitelist = 1u;
+    const uint16_t flow_patterns[] = {
+        [GA_REGULAR] = 4080u, [GA_DRUM_FILL] = 2080u, [GA_DRUMS_OFF] = 3080u
+    };
+    for (r.bar_use = GA_REGULAR; r.bar_use <= GA_DRUMS_OFF; ++r.bar_use) {
+        int n = ga_comp_render_window(&r, NULL, notes, 64u, &meta);
+        CHECK(meta.used_pattern_id == flow_patterns[r.bar_use] && meta.voicing.eff_hi == 60u,
+              "wrong Flow companion or register for bar use %u", r.bar_use);
+        CHECK(n > 0 && verify_rendered_notes_safety(&r, &meta, notes, n) == 0,
+              "Flow companion %u escaped the Lead-limited register", meta.used_pattern_id);
+    }
+    printf("[PASS] Lead floor routes all 10 GKs to compact patterns and preserves bar companions\n");
+    return 0;
+}
+
+static int test_split_response_and_lh_waves(void) {
+    ga_comp_note_out_t notes[64];
+    ga_comp_render_result_t meta;
+    /* Seed 298066, bar 18: Badd9 | E9sus4. The previous 2& sustain spans
+     * the change, and 4& may already belong to the following chord. */
+    ga_comp_window_req_t r = {.song_bar=17, .pattern_id=1004, .bar_offset_units=6000,
+        .window_dur_units=4500, .actual_bass_midi=40, .chord={
+            .root_pc=4, .bass_pc=4, .third_pc=9, .seventh_pc=2,
+            .stable_pc_mask=0xa14, .color_pc_mask=0x040, .chord_pc_mask=0xa54 }};
+    int n = ga_comp_render_window(&r, NULL, notes, 64u, &meta);
+    CHECK(verify_rendered_notes_safety(&r, &meta, notes, n) == 0, "E9sus4 response");
+    CHECK(n == 2 && (pc_mask1(notes[0].midi) | pc_mask1(notes[1].midi)) == (pc_mask1(9) | pc_mask1(2)),
+          "missing sus4 + b7 at the split");
+    for (int i = 0; i < n; ++i) {
+        CHECK(notes[i].start_units == 0 && notes[i].dur_units == 4380 && notes[i].velocity <= 60,
+              "expected a quiet held response up to the pickup");
+    }
+    r.window_dur_units = 6000;
+    n = ga_comp_render_window(&r, NULL, notes, 64u, &meta);
+    CHECK(n >= 4 && notes[0].start_units == 0 && notes[n-1].start_units == 4500,
+          "keep the written 4& when no pickup is planned");
+
+    /* The same late 4& can be an intentional rest. Respect both the written
+     * cut on PT-00A and the Jazz space on PT-02B / PT-03C. */
+    r.song_bar = 0;
+    r.chord = make_dm9(0);
+    r.actual_bass_midi = 38;
+    const uint16_t rests[] = {1000, 1021, 1032};
+    for (size_t i = 0; i < sizeof(rests)/sizeof(rests[0]); ++i) {
+        r.pattern_id = rests[i];
+        r.gk_index = ga_comp_pattern_by_id(r.pattern_id)->gk_index;
+        n = ga_comp_render_window(&r, NULL, notes, 64u, &meta);
+        CHECK(n > 0 && notes[0].start_units == 4500, "written rest lost on %u", r.pattern_id);
+    }
+    const uint16_t halftime[] = {1013, 1053, 1090, 1093};
+    for (size_t i = 0; i < sizeof(halftime)/sizeof(halftime[0]); ++i) {
+        r.pattern_id = halftime[i];
+        r.gk_index = ga_comp_pattern_by_id(r.pattern_id)->gk_index;
+        n = ga_comp_render_window(&r, NULL, notes, 64u, &meta);
+        /* No extra sixteenth before an existing 3a answer. */
+        const int first = (r.pattern_id == 1090 || r.pattern_id == 1053) ? 2250 : 1500;
+        CHECK(n > 0 && notes[0].start_units == first, "halftime snare / response spacing on %u", r.pattern_id);
+    }
+
+    r.bar_offset_units = 0;
+    r.window_dur_units = 12000;
+    const uint16_t waves[] = {1071, 1081, 1082, 1092};
+    for (size_t i = 0; i < sizeof(waves)/sizeof(waves[0]); ++i) {
+        r.pattern_id = waves[i];
+        r.gk_index = ga_comp_pattern_by_id(r.pattern_id)->gk_index;
+        r.lh_wave_floor = 0;
+        n = ga_comp_render_window(&r, NULL, notes, 64u, &meta);
+        CHECK(n > 0 && notes[0].start_units > 0, "default RH-only mode changed on %u", r.pattern_id);
+        r.lh_wave_floor = 49; /* bassHigh 45 + 4 */
+        r.bass_avoid_keys = 1u << (58 - 48);
+        n = ga_comp_render_window(&r, NULL, notes, 64u, &meta);
+        CHECK(verify_rendered_notes_safety(&r, &meta, notes, n) == 0, "wave safety");
+        CHECK(n > 2 && notes[0].start_units == 0 && notes[0].hand == GA_HAND_LH_ONLY &&
+              notes[1].hand == GA_HAND_LH_ONLY && notes[0].midi < notes[1].midi,
+              "inner wave was lost on %u", r.pattern_id);
+        for (int j = 0; j < n; ++j) if (notes[j].hand == GA_HAND_LH_ONLY) {
+            CHECK(notes[j].midi >= 49 && notes[j].midi <= 60 && notes[j].midi != 58 &&
+                  notes[j].midi % 12 != r.chord.bass_pc, "wave intrudes on bass");
+        }
+        r.lh_wave_floor = 61;
+        n = ga_comp_render_window(&r, NULL, notes, 64u, &meta);
+        CHECK(n > 0 && notes[0].start_units > 0, "no safe LH pitch must yield");
+    }
+    printf("[PASS] Split sustain, authored rests, halftime snare and independent Bass / LH coordination\n");
+    return 0;
+}
+
+static int test_piano_fill_in_simple_mode(void) {
+    const uint16_t parents[] = {1080, 1081, 1090, 1092};
+    for (size_t i = 0; i < sizeof(parents)/sizeof(parents[0]); ++i) {
+        ga_comp_window_req_t r = {.gk_index=ga_comp_pattern_by_id(parents[i])->gk_index,
+            .pattern_id=parents[i], .planned_pattern=1, .bar_use=GA_DRUM_FILL, .window_dur_units=12000,
+            .density_hint=GA_DENSITY_SIMPLE_FLAG, .actual_bass_midi=38, .chord=make_dm9(0)};
+        for (r.song_bar = 0; r.song_bar < 2; ++r.song_bar) {
+            ga_comp_note_out_t notes[64];
+            ga_comp_render_result_t meta;
+            int n = ga_comp_render_window(&r, NULL, notes, 64u, &meta);
+            CHECK(verify_rendered_notes_safety(&r, &meta, notes, n) == 0, "simple turnaround");
+            int fingers = 0;
+            for (int j = 0; j < n; ++j) {
+                if (notes[j].start_units < 9000) {
+                    CHECK(notes[j].start_units + notes[j].dur_units <= 9000, "previous grip overran turnaround");
+                } else {
+                    CHECK(notes[j].start_units == 9000 + 750 * fingers, "turnaround order");
+                    ++fingers;
+                }
+            }
+            CHECK(fingers == 4, "piano fill %u lost its solo in simple mode", meta.used_pattern_id);
+            ga_comp_window_req_t split = r;
+            split.bar_offset_units = 6000;
+            split.window_dur_units = 6000;
+            split.actual_bass_midi = 0;
+            split.allow_lh_inner = 1;
+            split.chord = make_a7b9_over_cs(0);
+            n = ga_comp_render_window(&split, NULL, notes, 64u, &meta);
+            CHECK(n > 4 && notes[0].start_units >= 1500 && notes[0].start_units < 3000,
+                  "missing split response before the turnaround");
+            for (int j = 0; j < n-4; ++j)
+                CHECK(notes[j].start_units + notes[j].dur_units <= 3000, "sustain over solo");
+            for (int j = 0; j < 4; ++j)
+                CHECK(notes[n-4+j].start_units == 3000 + j*750 && notes[n-4+j].hand == GA_HAND_RH_ONLY,
+                      "slash/altered arrival must not thicken the turnaround");
+        }
+    }
+    printf("[PASS] Piano fill preserves all four turnaround fingers in simple mode\n");
+    return 0;
+}
+
+typedef struct {
+    uint32_t at;
+    unsigned calls;
+    uint8_t midi;
+} bass_probe_t;
+
+static uint8_t window_bass(void *ctx, uint32_t at) {
+    bass_probe_t *probe = ctx;
+    probe->at = at;
+    ++probe->calls;
+    return probe->midi;
+}
+
+static int test_bass_window_inputs(void) {
+    /* Same-slot D2 then A2. The workbench passes the first pitch (38),
+     * the wave floor (45 + 4), and b9 keys for both pitches. */
+    ga_comp_window_req_t req = {
+        .gk_index = 7u, .song_bar = 6u, .drum_row = GA_ROW_A, .pattern_id = 1071u,
+        .window_dur_units = 12000u, .chord = make_dm9(0u), .reg_lo = 48u, .reg_hi = 72u,
+        .has_next_chord = 1u, .next_chord = make_g13(0u), .actual_bass_midi = 38u,
+        .lh_wave_floor = 49u, .bass_avoid_keys = (1u << 3) | (1u << 15) | (1u << 10) | (1u << 22)
+    };
+    ga_comp_note_out_t expected[64], notes[64];
+    ga_comp_render_result_t meta;
+    int count = ga_comp_render_window(&req, NULL, expected, 64u, &meta);
+    CHECK(count > 2 && expected[0].start_units == 0 && expected[0].hand == GA_HAND_LH_ONLY,
+          "missing mid-register wave in Bass fixture");
+
+    /* A callback can reproduce the first pitch only if the summary fields
+     * are still supplied. It overrides even an unplayable scalar. */
+    bass_probe_t probe = {.midi = 38u};
+    req.bass_at = window_bass;
+    req.bass_ctx = &probe;
+    req.actual_bass_midi = 71u;
+    int n = ga_comp_render_window(&req, NULL, notes, 64u, &meta);
+    CHECK(probe.calls == 1u && probe.at == 72000u && n == count, "unexpected point query or note count");
+    for (int i = 0; i < n; ++i) {
+        const ga_comp_note_out_t *a = &notes[i], *b = &expected[i];
+        CHECK(a->midi == b->midi && a->velocity == b->velocity && a->voice_slot == b->voice_slot &&
+              a->hand == b->hand && a->start_units == b->start_units && a->dur_units == b->dur_units &&
+              a->group_id == b->group_id && a->roll_offset_ms == b->roll_offset_ms && a->flags == b->flags,
+              "first-pitch adapter changed note %d", i);
+    }
+
+    /* A literal query in an opening rest overrides the later first pitch
+     * with zero. The callback does not recalculate the host's LH policy. */
+    req.actual_bass_midi = 38u;
+    probe = (bass_probe_t){0};
+    n = ga_comp_render_window(&req, NULL, notes, 64u, &meta);
+    CHECK(probe.calls == 1u && probe.at == 72000u && n > 0 && notes[0].start_units > 0 &&
+          meta.voicing.lh_inner_midi < 0, "zero query must override the later first pitch");
+
+    req.allow_lh_inner = 1u;
+    req.lh_wave_floor = 0u;
+    req.bass_avoid_keys = 0u;
+    req.bar_offset_units = 6000u;
+    req.window_dur_units = 6000u;
+    probe = (bass_probe_t){0};
+    n = ga_comp_render_window(&req, NULL, notes, 64u, &meta);
+    CHECK(probe.calls == 1u && probe.at == 78000u && n > 0 && meta.voicing.lh_inner_midi == 38,
+          "silent split window must permit the written D2 anchor");
+    probe = (bass_probe_t){0};
+    ga_comp_voicing_result_t grip;
+    CHECK(!ga_comp_solve_voicing(&req, ga_comp_resolve_arch(req.gk_index, req.pattern_id), NULL, &grip) &&
+          probe.calls == 1u && probe.at == 78000u && grip.lh_inner_midi == 38,
+          "standalone solver must use the same absolute straight position");
+    puts("[PASS] Bass point queries override the scalar, including rests, and preserve window summaries");
+    return 0;
+}
+
+static int test_split_fill_support(void) {
+    /* Same authored 3a, with and without a beat-three backbeat. */
+    const uint16_t patterns[] = { 1073u, 1053u };
+    for (size_t k = 0; k < sizeof(patterns) / sizeof(patterns[0]); ++k) {
+        ga_comp_window_req_t req = {
+            .gk_index = ga_comp_pattern_by_id(patterns[k])->gk_index, .pattern_id = patterns[k],
+            .bar_use = GA_DRUM_FILL, .drum_row = GA_ROW_A, .song_bar = 7u,
+            .bar_offset_units = 6000u, .window_dur_units = 6000u,
+            .chord = make_dm9(0u), .actual_bass_midi = 38u, .planned_pattern = 1u
+        };
+        ga_comp_note_out_t notes[8], before[8];
+        ga_comp_render_result_t meta;
+        int n = ga_comp_render_window(&req, NULL, notes, 8u, &meta);
+        CHECK(n >= 2 && (size_t)n == meta.total_generated && notes[0].start_units == 2250u,
+              "expected a single late fill answer");
+        memcpy(before, notes, (size_t)n * sizeof(*notes));
+        req.planned_pattern = 0u;
+        ga_comp_support_fill(&req, notes, (size_t)n);
+        CHECK(!memcmp(before, notes, (size_t)n * sizeof(*notes)), "moved locked fill");
+        req.planned_pattern = 1u;
+        ga_comp_support_fill(&req, notes, (size_t)n);
+        CHECK(!verify_rendered_notes_safety(&req, &meta, notes, n), "split fill safety");
+        for (int i = 0; i < n; ++i) {
+            CHECK(notes[i].start_units == (k ? 1500u : 0u) &&
+                  notes[i].start_units + notes[i].dur_units == before[i].start_units + before[i].dur_units &&
+                  notes[i].midi == before[i].midi && notes[i].roll_offset_ms == before[i].roll_offset_ms &&
+                  notes[i].group_id == before[i].group_id, "changed grip or lost the fill release");
+        }
+    }
+    puts("[PASS] Split fills advance one short grip, respect beat-three snare and retain finger releases");
+    return 0;
+}
+
+static int test_ensemble_attack(void) {
+    /* The ordinary halftime answer avoids beat three. A planned attack must
+     * use the same grip there, including when a short window has no hits. */
+    ga_comp_window_req_t req = {
+        .gk_index = 5u, .pattern_id = 1053u, .song_bar = 7u, .drum_row = GA_ROW_A,
+        .bar_offset_units = 6000u, .window_dur_units = 2250u,
+        .chord = make_dm9(0u), .actual_bass_midi = 38u
+    };
+    ga_comp_note_out_t notes[8];
+    ga_comp_render_result_t regular, hit;
+    int n = ga_comp_render_window(&req, NULL, notes, 8u, &regular);
+    CHECK(n > 0 && notes[0].start_units > 0u, "ordinary halftime must keep beat three clear");
+    req.attack_once = 1u;
+    ga_comp_state_t st;
+    ga_comp_state_init(&st);
+    n = ga_comp_render_window(&req, &st, notes, 8u, &hit);
+    CHECK(!verify_rendered_notes_safety(&req, &hit, notes, n), "ensemble grip safety");
+    CHECK(n >= 2 && n == regular.voicing.phase1_count && st.prev_count == n &&
+          hit.used_pattern_id == regular.used_pattern_id && hit.fallback_level != GA_FALLBACK_MINIMAL_PATTERN,
+          "ensemble attack changed the selected grip");
+    for (int i = 0; i < n; ++i) {
+        const ga_comp_note_out_t *k = &notes[i];
+        CHECK(!k->start_units && k->group_id == notes[0].group_id && k->dur_units == 2100u &&
+              k->roll_offset_ms == i * 6 && (k->flags & GA_NOTE_RELEASE_BEFORE_SNARE) &&
+              k->midi == regular.voicing.phase1_midis[i] && st.prev_midis[i] == k->midi,
+              "lost ensemble attack or voice-leading memory at finger %d", i);
+    }
+    /* Simple mode, no bassist, narrow register and a shorter release. */
+    req.density_hint = GA_DENSITY_SIMPLE_FLAG;
+    req.actual_bass_midi = 0u;
+    req.allow_lh_inner = 1u;
+    req.reg_hi = 60u;
+    req.window_dur_units = 1500u;
+    n = ga_comp_render_window(&req, &st, notes, 8u, &hit);
+    CHECK(n > 1 && notes[0].hand == GA_HAND_LH_ONLY && notes[0].midi == 38u &&
+          (notes[0].flags & GA_NOTE_GROUP_HEAD), "solo attack missing D2 anchor");
+    for (int i = 0; i < n; ++i)
+        CHECK(!notes[i].start_units && !notes[i].roll_offset_ms && notes[i].midi <= 60u &&
+              notes[i].dur_units == 1500u && notes[i].group_id == notes[0].group_id &&
+              !!(notes[i].flags & GA_NOTE_GROUP_HEAD) == (i == 0), "invalid solo attack finger %d", i);
+    puts("[PASS] One planned grip at window entry, with unchanged voicing and a dry release");
+    return 0;
+}
+
+static int test_adopted_rhythms_and_bass_callback(void) {
+    const uint16_t ids[] = {1005, 1035, 1045, 1054, 1065, 1074, 1085, 1094};
+    for (size_t i = 0; i < sizeof(ids)/sizeof(ids[0]); ++i) {
+        const ga_comp_pattern_t *p = ga_comp_pattern_by_id(ids[i]);
+        CHECK(p && ga_comp_voice_spec_by_id(ids[i])->origin == GA_ORIGIN_SIGNATURE, "lost adopted rhythm %u", ids[i]);
+        ga_comp_window_req_t req = {.gk_index=p->gk_index, .density_hint=p->density, .drum_row=GA_ROW_A,
+            .preferred_afe_tex_id=255u, .chord=make_dm9(0u), .window_dur_units=12000u};
+        bool found = false;
+        for (req.seed = 0; req.seed < 4096 && !found; ++req.seed)
+            found = ga_comp_select_pattern(&req, NULL) == ids[i];
+        CHECK(found, "rhythm %u unreachable from automatic selection", ids[i]);
+    }
+
+    bass_probe_t probe = {.midi = 38u};
+    ga_comp_window_req_t req = {.gk_index=8u, .song_bar=5u, .bar_offset_units=1500u,
+        .window_dur_units=10500u, .pattern_id=1085u, .chord=make_dm9(0u),
+        .actual_bass_midi=71u, .bass_at=window_bass, .bass_ctx=&probe};
+    ga_comp_render_result_t meta;
+    ga_comp_note_out_t notes[64];
+    int n = ga_comp_render_window(&req, NULL, notes, 64u, &meta);
+    CHECK(probe.calls == 1u && probe.at == 61500u && n >= 3 && meta.voicing.phase1_count >= 3, "window-scoped bass query");
+    const uint8_t *voices = meta.voicing.phase1_midis;
+    uint8_t count = meta.voicing.phase1_count;
+    CHECK(notes[0].midi == voices[count-1] && notes[1].midi == voices[count/2] &&
+          notes[2].midi == voices[count-1], "Alberti high-middle-high contour");
+    printf("[PASS] Adopted rhythms in seeded pool, Alberti fingers and straight-time bass callback\n");
     return 0;
 }
 
@@ -887,26 +1424,26 @@ static int test_fixed_golden_vectors(bool print_golden) {
         if (print_golden) print_golden_case("G1: R&B GK-04A Even Bar (Dm9->G13)", &req, notes, n, &meta);
         CHECK(meta.used_pattern_id == 1040u && meta.used_arch == GA_ARCH_DROP_3 && meta.fallback_level == GA_FALLBACK_NONE,
               "G1 meta mismatch");
-        static const golden_note_expect_t g1_exp[17] = {
-            {     0u, 62u, -28,  450u, 57u, GA_NOTE_GRACE },
-            {     0u, 52u,   0, 1860u, 69u, GA_NOTE_GROUP_HEAD },
+        static const golden_note_expect_t g1_exp[] = {
+            {     0u, 62u, -28,  420u, 57u, GA_NOTE_GRACE },
+            {     0u, 53u,   0, 1860u, 69u, GA_NOTE_GROUP_HEAD },
             {     0u, 60u,   0, 1860u, 66u, 0u },
-            {     0u, 65u,   0, 1860u, 75u, 0u },
+            {     0u, 64u,   0, 1860u, 75u, 0u },
             {  2250u, 53u,   0,  660u, 70u, GA_NOTE_GROUP_HEAD | GA_NOTE_RELEASE_BEFORE_SNARE },
-            {  2250u, 62u,  18,  660u, 67u, GA_NOTE_ROLL_MEMBER | GA_NOTE_RELEASE_BEFORE_SNARE },
+            {  2250u, 60u,  18,  660u, 67u, GA_NOTE_ROLL_MEMBER | GA_NOTE_RELEASE_BEFORE_SNARE },
             {  2250u, 64u,  36,  660u, 76u, GA_NOTE_ROLL_MEMBER | GA_NOTE_RELEASE_BEFORE_SNARE },
             {  4500u, 53u,   0, 1950u, 70u, GA_NOTE_GROUP_HEAD },
-            {  4500u, 62u,   0, 1950u, 67u, 0u },
+            {  4500u, 60u,   0, 1950u, 67u, 0u },
             {  4500u, 64u,   0, 1950u, 76u, 0u },
             {  8250u, 53u,   0, 1020u, 67u, GA_NOTE_GROUP_HEAD },
-            {  8250u, 62u,   0, 1020u, 64u, 0u },
+            {  8250u, 60u,   0, 1020u, 64u, 0u },
             {  8250u, 64u,   0, 1020u, 73u, 0u },
-            {  9750u, 62u,   0,  750u, 55u, GA_NOTE_GROUP_HEAD },
-            { 10500u, 60u,   0,  690u, 63u, GA_NOTE_GROUP_HEAD | GA_NOTE_TRANSITION },
-            { 10500u, 65u,   0,  750u, 69u, GA_NOTE_TRANSITION },
+            {  9750u, 60u,   0,  690u, 55u, GA_NOTE_GROUP_HEAD },
+            { 10500u, 53u,   0,  750u, 63u, GA_NOTE_GROUP_HEAD | GA_NOTE_TRANSITION },
+            { 10500u, 60u,   0,  690u, 69u, GA_NOTE_TRANSITION },
             { 11250u, 60u,   0,  750u, 72u, GA_NOTE_GROUP_HEAD | GA_NOTE_TRANSITION }
         };
-        if (assert_golden_array("G1", notes, n, g1_exp, 17) != 0) return 1;
+        if (assert_golden_array("G1", notes, n, g1_exp, (int)(sizeof(g1_exp) / sizeof(g1_exp[0]))) != 0) return 1;
     }
 
     /* G2: Lo-fi GK-00A (PT-00B Roll tex 21) Fmaj9, Bass F2(41), floor 50..72 */
@@ -924,17 +1461,17 @@ static int test_fixed_golden_vectors(bool print_golden) {
         CHECK(verify_rendered_notes_safety(&req, &meta, notes, n) == 0, "G2 safety");
         if (print_golden) print_golden_case("G2: Lo-fi GK-00A PT-00B Roll (Fmaj9, 50..72)", &req, notes, n, &meta);
         CHECK(meta.used_pattern_id == 1001u && meta.voicing.eff_lo == 50u, "G2 pattern/floor mismatch");
-        static const golden_note_expect_t g2_exp[8] = {
-            { 1500u, 55u,   0, 1320u, 60u, GA_NOTE_GROUP_HEAD | GA_NOTE_RELEASE_BEFORE_SNARE },
-            { 1500u, 64u,  52, 1320u, 57u, GA_NOTE_ROLL_MEMBER | GA_NOTE_RELEASE_BEFORE_SNARE },
-            { 1500u, 69u, 104, 1320u, 66u, GA_NOTE_ROLL_MEMBER | GA_NOTE_RELEASE_BEFORE_SNARE },
-            { 4500u, 55u,   0, 2850u, 64u, GA_NOTE_GROUP_HEAD },
-            { 4500u, 60u,  52, 2850u, 61u, GA_NOTE_ROLL_MEMBER },
-            { 4500u, 69u, 104, 2850u, 70u, GA_NOTE_ROLL_MEMBER },
-            { 7500u, 60u,   0, 1350u, 55u, GA_NOTE_GROUP_HEAD },
-            { 7500u, 69u,   0, 1350u, 61u, 0u }
+        static const golden_note_expect_t g2_exp[] = {
+            {  1500u, 55u,   0, 1320u, 60u, GA_NOTE_GROUP_HEAD | GA_NOTE_RELEASE_BEFORE_SNARE },
+            {  1500u, 57u,  52, 1320u, 57u, GA_NOTE_ROLL_MEMBER | GA_NOTE_RELEASE_BEFORE_SNARE },
+            {  1500u, 64u, 104, 1320u, 66u, GA_NOTE_ROLL_MEMBER | GA_NOTE_RELEASE_BEFORE_SNARE },
+            {  4500u, 55u,   0, 2850u, 64u, GA_NOTE_GROUP_HEAD },
+            {  4500u, 57u,  52, 2850u, 61u, GA_NOTE_ROLL_MEMBER },
+            {  4500u, 64u, 104, 2850u, 70u, GA_NOTE_ROLL_MEMBER },
+            {  7500u, 57u,   0, 1350u, 55u, GA_NOTE_GROUP_HEAD },
+            {  7500u, 64u,   0, 1350u, 61u, 0u }
         };
-        if (assert_golden_array("G2", notes, n, g2_exp, 8) != 0) return 1;
+        if (assert_golden_array("G2", notes, n, g2_exp, (int)(sizeof(g2_exp) / sizeof(g2_exp[0]))) != 0) return 1;
     }
 
     /* G3: Pianosong GK-08 (PT-08N PLANNED_UNKNOWN 48..60 + PT-08F1 Bar-4 solo turnaround), Cmaj9 -> Gadd9/F */
@@ -952,18 +1489,18 @@ static int test_fixed_golden_vectors(bool print_golden) {
         CHECK(verify_rendered_notes_safety(&req, &meta, notes, n) == 0, "G3a safety");
         if (print_golden) print_golden_case("G3a: Pianosong Unknown-Lead Narrow 48..60 (Gadd9/F)", &req, notes, n, &meta);
         CHECK(meta.used_pattern_id == 4080u && meta.voicing.eff_lo == 48u && meta.voicing.eff_hi == 60u, "G3a narrow mismatch");
-        static const golden_note_expect_t g3a_exp[9] = {
-            {    0u, 55u, 0, 5940u, 62u, GA_NOTE_GROUP_HEAD },
-            {    0u, 57u, 0, 5940u, 59u, 0u },
-            {    0u, 59u, 0, 5940u, 68u, 0u },
-            { 6000u, 55u, 0, 1440u, 59u, GA_NOTE_GROUP_HEAD },
-            { 6000u, 57u, 0, 1440u, 56u, 0u },
-            { 6000u, 59u, 0, 1440u, 65u, 0u },
-            { 7500u, 55u, 0, 3900u, 62u, GA_NOTE_GROUP_HEAD },
-            { 7500u, 57u, 0, 3900u, 59u, 0u },
-            { 7500u, 59u, 0, 3900u, 68u, 0u }
+        static const golden_note_expect_t g3a_exp[] = {
+            {     0u, 50u,   0, 5940u, 61u, GA_NOTE_GROUP_HEAD },
+            {     0u, 53u,  12, 5940u, 58u, GA_NOTE_ROLL_MEMBER },
+            {     0u, 59u,  24, 5940u, 70u, GA_NOTE_ROLL_MEMBER },
+            {  6000u, 50u,   0, 1440u, 58u, GA_NOTE_GROUP_HEAD },
+            {  6000u, 53u,  12, 1440u, 55u, GA_NOTE_ROLL_MEMBER },
+            {  6000u, 59u,  24, 1440u, 67u, GA_NOTE_ROLL_MEMBER },
+            {  7500u, 50u,   0, 3900u, 61u, GA_NOTE_GROUP_HEAD },
+            {  7500u, 53u,  12, 3900u, 58u, GA_NOTE_ROLL_MEMBER },
+            {  7500u, 59u,  24, 3900u, 70u, GA_NOTE_ROLL_MEMBER }
         };
-        if (assert_golden_array("G3a", notes, n, g3a_exp, 9) != 0) return 1;
+        if (assert_golden_array("G3a", notes, n, g3a_exp, (int)(sizeof(g3a_exp) / sizeof(g3a_exp[0]))) != 0) return 1;
 
         /* G3b: Bar-3 DrumFill solo turnaround PT-08F1 (2080) with allow_lh_inner=1 */
         memset(&req, 0, sizeof(req));
@@ -977,20 +1514,20 @@ static int test_fixed_golden_vectors(bool print_golden) {
         CHECK(verify_rendered_notes_safety(&req, &meta, notes, n) == 0, "G3b safety");
         if (print_golden) print_golden_case("G3b: Pianosong GK-08 Fill Bar-4 Solo Turnaround (Cmaj9->Dm9)", &req, notes, n, &meta);
         CHECK(meta.used_pattern_id == 2080u, "G3b should resolve Fill companion 2080");
-        static const golden_note_expect_t g3b_exp[11] = {
-            {     0u, 47u, 0, 6000u, 60u, GA_NOTE_GROUP_HEAD },
-            {     0u, 50u, 0, 6000u, 63u, 0u },
-            {     0u, 52u, 0, 6000u, 60u, 0u },
-            {     0u, 59u, 0, 6000u, 69u, 0u },
-            {  7500u, 55u, 0, 1380u, 63u, GA_NOTE_GROUP_HEAD },
-            {  7500u, 62u, 0, 1380u, 60u, 0u },
-            {  7500u, 64u, 0, 1380u, 69u, 0u },
-            {  9000u, 50u, 0,  750u, 65u, GA_NOTE_GROUP_HEAD },
-            {  9750u, 52u, 0,  750u, 61u, GA_NOTE_GROUP_HEAD },
-            { 10500u, 64u, 0,  750u, 58u, GA_NOTE_GROUP_HEAD },
-            { 11250u, 59u, 0,  750u, 62u, GA_NOTE_GROUP_HEAD | GA_NOTE_TRANSITION }
+        static const golden_note_expect_t g3b_exp[] = {
+            {     0u, 47u,   0, 6000u, 60u, GA_NOTE_GROUP_HEAD },
+            {     0u, 52u,   0, 6000u, 62u, GA_NOTE_ROLL_MEMBER },
+            {     0u, 59u,  12, 6000u, 59u, GA_NOTE_ROLL_MEMBER },
+            {     0u, 62u,  24, 6000u, 71u, GA_NOTE_ROLL_MEMBER },
+            {  7500u, 52u,   0, 1380u, 62u, GA_NOTE_GROUP_HEAD },
+            {  7500u, 59u,   8, 1380u, 59u, GA_NOTE_ROLL_MEMBER },
+            {  7500u, 62u,  16, 1380u, 71u, GA_NOTE_ROLL_MEMBER },
+            {  9000u, 52u,   0,  750u, 65u, GA_NOTE_GROUP_HEAD },
+            {  9750u, 59u,   0,  750u, 61u, GA_NOTE_GROUP_HEAD },
+            { 10500u, 62u,   0,  750u, 58u, GA_NOTE_GROUP_HEAD },
+            { 11250u, 52u,   0,  750u, 62u, GA_NOTE_GROUP_HEAD | GA_NOTE_TRANSITION }
         };
-        if (assert_golden_array("G3b", notes, n, g3b_exp, 11) != 0) return 1;
+        if (assert_golden_array("G3b", notes, n, g3b_exp, (int)(sizeof(g3b_exp) / sizeof(g3b_exp[0]))) != 0) return 1;
     }
 
     /* G4: Pop GK-07B (PT-07A 3+3+2, Drop 2&4) & Jazz GK-02A (PT-02A Charleston rootless) */
@@ -1007,24 +1544,24 @@ static int test_fixed_golden_vectors(bool print_golden) {
         CHECK(verify_rendered_notes_safety(&req, &meta, notes, n) == 0, "G4a safety");
         if (print_golden) print_golden_case("G4a: Pop GK-07B PT-07A 3+3+2 Drop 2&4 (Cmaj9)", &req, notes, n, &meta);
         CHECK(meta.used_pattern_id == 1070u && meta.used_arch == GA_ARCH_DROP_2_4, "G4a arch mismatch");
-        static const golden_note_expect_t g4a_exp[15] = {
-            {     0u, 50u, 0, 2040u, 70u, GA_NOTE_GROUP_HEAD },
-            {     0u, 64u, 0, 2040u, 67u, 0u },
-            {     0u, 71u, 0, 2040u, 76u, 0u },
-            {  2250u, 52u, 0, 2040u, 69u, GA_NOTE_GROUP_HEAD },
-            {  2250u, 62u, 0, 2040u, 66u, 0u },
-            {  2250u, 67u, 0, 2040u, 75u, 0u },
-            {  4500u, 52u, 0, 2760u, 72u, GA_NOTE_GROUP_HEAD },
-            {  4500u, 62u, 0, 2760u, 69u, 0u },
-            {  4500u, 67u, 0, 2760u, 78u, 0u },
-            {  8250u, 52u, 0, 1680u, 69u, GA_NOTE_GROUP_HEAD },
-            {  8250u, 62u, 0, 1680u, 66u, 0u },
-            {  8250u, 67u, 0, 1680u, 75u, 0u },
-            { 10500u, 52u, 0, 1320u, 65u, GA_NOTE_GROUP_HEAD },
-            { 10500u, 62u, 0, 1320u, 62u, 0u },
-            { 10500u, 67u, 0, 1320u, 71u, 0u }
+        static const golden_note_expect_t g4a_exp[] = {
+            {     0u, 52u,   0, 2040u, 69u, GA_NOTE_GROUP_HEAD },
+            {     0u, 59u,  11, 2040u, 66u, GA_NOTE_ROLL_MEMBER },
+            {     0u, 62u,  22, 2040u, 78u, GA_NOTE_ROLL_MEMBER },
+            {  2250u, 52u,   0, 2040u, 68u, GA_NOTE_GROUP_HEAD },
+            {  2250u, 59u,   0, 2040u, 65u, 0u },
+            {  2250u, 62u,   0, 2040u, 77u, 0u },
+            {  4500u, 52u,   0, 2760u, 71u, GA_NOTE_GROUP_HEAD },
+            {  4500u, 59u,   0, 2760u, 68u, 0u },
+            {  4500u, 62u,   0, 2760u, 80u, 0u },
+            {  8250u, 52u,   0, 1680u, 68u, GA_NOTE_GROUP_HEAD },
+            {  8250u, 59u,   0, 1680u, 65u, 0u },
+            {  8250u, 62u,   0, 1680u, 77u, 0u },
+            { 10500u, 52u,   0, 1320u, 64u, GA_NOTE_GROUP_HEAD },
+            { 10500u, 59u,   0, 1320u, 61u, 0u },
+            { 10500u, 62u,   0, 1320u, 73u, 0u }
         };
-        if (assert_golden_array("G4a", notes, n, g4a_exp, 15) != 0) return 1;
+        if (assert_golden_array("G4a", notes, n, g4a_exp, (int)(sizeof(g4a_exp) / sizeof(g4a_exp[0]))) != 0) return 1;
 
         ga_comp_state_init(&st);
         memset(&req, 0, sizeof(req));
@@ -1036,18 +1573,18 @@ static int test_fixed_golden_vectors(bool print_golden) {
         n = ga_comp_render_window(&req, &st, notes, 64u, &meta);
         CHECK(verify_rendered_notes_safety(&req, &meta, notes, n) == 0, "G4b safety");
         if (print_golden) print_golden_case("G4b: Jazz GK-02A PT-02A Charleston (Dm9)", &req, notes, n, &meta);
-        static const golden_note_expect_t g4b_exp[9] = {
-            {  1500u, 52u, 0, 1020u, 61u, GA_NOTE_GROUP_HEAD },
-            {  1500u, 60u, 0, 1020u, 58u, 0u },
-            {  1500u, 65u, 0, 1020u, 67u, 0u },
-            {  4500u, 50u, 0, 1620u, 68u, GA_NOTE_GROUP_HEAD },
-            {  4500u, 64u, 0, 1620u, 65u, 0u },
-            {  4500u, 65u, 0, 1620u, 74u, 0u },
-            { 10500u, 50u, 0,  900u, 60u, GA_NOTE_GROUP_HEAD },
-            { 10500u, 64u, 0,  900u, 57u, 0u },
-            { 10500u, 65u, 0,  900u, 66u, 0u }
+        static const golden_note_expect_t g4b_exp[] = {
+            {  1500u, 53u,   0, 1020u, 61u, GA_NOTE_GROUP_HEAD },
+            {  1500u, 60u,   0, 1020u, 58u, 0u },
+            {  1500u, 64u,   0, 1020u, 67u, 0u },
+            {  4500u, 53u,   0, 1620u, 68u, GA_NOTE_GROUP_HEAD },
+            {  4500u, 60u,   0, 1620u, 65u, 0u },
+            {  4500u, 64u,   0, 1620u, 74u, 0u },
+            { 10500u, 53u,   0,  900u, 60u, GA_NOTE_GROUP_HEAD },
+            { 10500u, 60u,   0,  900u, 57u, 0u },
+            { 10500u, 64u,   0,  900u, 66u, 0u }
         };
-        if (assert_golden_array("G4b", notes, n, g4b_exp, 9) != 0) return 1;
+        if (assert_golden_array("G4b", notes, n, g4b_exp, (int)(sizeof(g4b_exp) / sizeof(g4b_exp[0]))) != 0) return 1;
     }
 
     /* G5: 4-Level Graceful Fallback Stress (Zero individual MIDI pitch-clamping!) */
@@ -1065,15 +1602,15 @@ static int test_fixed_golden_vectors(bool print_golden) {
         CHECK(verify_rendered_notes_safety(&req, &meta, notes, n) == 0, "G5a safety");
         if (print_golden) print_golden_case("G5a: Reduced-Voices Fallback (Dm9 in tight 53..57)", &req, notes, n, &meta);
         CHECK(meta.fallback_level == GA_FALLBACK_REDUCED_VOICES && meta.voicing.phase1_count == 2u, "G5a fallback mismatch");
-        static const golden_note_expect_t g5a_exp[6] = {
-            {    0u, 53u, 0, 2700u, 66u, GA_NOTE_GROUP_HEAD },
-            {    0u, 57u, 0, 2700u, 72u, 0u },
-            { 4500u, 53u, 0, 4140u, 69u, GA_NOTE_GROUP_HEAD },
-            { 4500u, 57u, 0, 4140u, 75u, 0u },
-            { 9000u, 53u, 0, 1500u, 54u, GA_NOTE_GROUP_HEAD },
-            { 9000u, 57u, 0, 1500u, 60u, 0u }
+        static const golden_note_expect_t g5a_exp[] = {
+            {     0u, 53u,   0, 2700u, 66u, GA_NOTE_GROUP_HEAD },
+            {     0u, 57u,   9, 2700u, 72u, GA_NOTE_ROLL_MEMBER },
+            {  4500u, 53u,   0, 4140u, 69u, GA_NOTE_GROUP_HEAD },
+            {  4500u, 57u,   0, 4140u, 75u, 0u },
+            {  9000u, 53u,   0, 1500u, 54u, GA_NOTE_GROUP_HEAD },
+            {  9000u, 57u,   0, 1500u, 60u, 0u }
         };
-        if (assert_golden_array("G5a", notes, n, g5a_exp, 6) != 0) return 1;
+        if (assert_golden_array("G5a", notes, n, g5a_exp, (int)(sizeof(g5a_exp) / sizeof(g5a_exp[0]))) != 0) return 1;
 
         /* G5b: Minimal pattern fallback on short tail window (3000..4500u -> GK-00 avoid at 3000u -> auto-shifts to 3750u!) */
         memset(&req, 0, sizeof(req));
@@ -1085,12 +1622,12 @@ static int test_fixed_golden_vectors(bool print_golden) {
         CHECK(verify_rendered_notes_safety(&req, &meta, notes, n) == 0, "G5b safety");
         if (print_golden) print_golden_case("G5b: Minimal-Pattern Avoid-Dodging Fallback (3000..4500u)", &req, notes, n, &meta);
         CHECK(meta.fallback_level == GA_FALLBACK_MINIMAL_PATTERN, "G5b fallback mismatch");
-        static const golden_note_expect_t g5b_exp[3] = {
-            { 750u, 53u, 0, 750u, 57u, GA_NOTE_GROUP_HEAD },
-            { 750u, 57u, 0, 750u, 57u, 0u },
-            { 750u, 60u, 0, 750u, 62u, 0u }
+        static const golden_note_expect_t g5b_exp[] = {
+            {   750u, 53u,   0,  750u, 57u, GA_NOTE_GROUP_HEAD },
+            {   750u, 57u,   0,  750u, 57u, 0u },
+            {   750u, 60u,   0,  750u, 62u, 0u }
         };
-        if (assert_golden_array("G5b", notes, n, g5b_exp, 3) != 0) return 1;
+        if (assert_golden_array("G5b", notes, n, g5b_exp, (int)(sizeof(g5b_exp) / sizeof(g5b_exp[0]))) != 0) return 1;
 
         /* G5c: Clean Rest on impossible 61..61 Dm9 window */
         memset(&req, 0, sizeof(req));
@@ -1102,7 +1639,7 @@ static int test_fixed_golden_vectors(bool print_golden) {
     }
 
     if (!print_golden) {
-        printf("[PASS] Fixed Golden Vectors G1..G5 (Bit-Exact Verified Across All 78 Reference Notes + Rest)\n");
+        printf("[PASS] Fixed Golden Vectors G1..G5 (Bit-Exact Verified Across All Reference Notes + Rest)\n");
     }
     return 0;
 }
@@ -1120,7 +1657,17 @@ int main(int argc, char **argv) {
     if (test_groove2_pocket_avoid_and_fills() != 0) return 1;
     if (test_transposition_narrow_and_lofi_floor() != 0) return 1;
     if (test_parity_intrabar_chord_polyphony_roll_and_drumsoff() != 0) return 1;
+    if (test_bassless_group_heads() != 0) return 1;
+    if (test_authored_rhythm() != 0) return 1;
     if (test_53_afe_textures_and_5paths_realization() != 0) return 1;
+    if (test_planned_backing() != 0) return 1;
+    if (test_lead_floor_routing() != 0) return 1;
+    if (test_adopted_rhythms_and_bass_callback() != 0) return 1;
+    if (test_bass_window_inputs() != 0) return 1;
+    if (test_split_fill_support() != 0) return 1;
+    if (test_ensemble_attack() != 0) return 1;
+    if (test_split_response_and_lh_waves() != 0) return 1;
+    if (test_piano_fill_in_simple_mode() != 0) return 1;
     if (run_e2e_song_walkthrough(false) != 0) return 1;
     if (test_fixed_golden_vectors(print_golden) != 0) return 1;
 
@@ -1129,7 +1676,7 @@ int main(int argc, char **argv) {
     }
 
     printf("\n=== Footprint Report ===\n");
-    printf("Total patterns      : %zu (30 Gemini Core + 15 AFE Adopted + 20 Fill + 10 DrumsOff + 10 Narrow)\n",
+    printf("Total patterns      : %zu (30 Gemini Core + 15 AFE Adopted + 8 Signature rhythms + 20 Fill + 10 DrumsOff + 10 Narrow)\n",
            ga_comp_total_pattern_count());
     printf("Voice spec entries  : %zu\n", ga_comp_voice_spec_count());
     printf("Event gesture rules : %zu\n", ga_comp_gesture_count());

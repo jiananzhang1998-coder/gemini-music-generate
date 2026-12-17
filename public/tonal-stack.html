@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>拿掉一层，回到哪里？ · 和声实验室</title>
+  <style>
+    :root {
+      color-scheme:light dark;
+      --paper:light-dark(#f6f6f0,#15191a); --ink:light-dark(#1c3031,#e4eeec);
+      --sub:light-dark(#526160,#b8cbca); --line:light-dark(#d9dfd9,#3d4c49);
+      --accent:light-dark(#16685b,#90d4c4); --panel:light-dark(#fff,#1e2425);
+      font:16px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+      color:var(--ink); background:var(--paper);
+    }
+    body {margin:0}
+    main {width:min(760px,92%); margin:clamp(18px,4vh,52px) auto 36px}
+    header {display:flex; align-items:center; gap:10px; font-size:14px; color:var(--accent)}
+    header svg {width:28px; height:28px}
+    header strong {letter-spacing:.09em; font-weight:600}
+    a {color:inherit; text-underline-offset:4px; margin-inline-start:auto}
+    h1 {font-weight:650; font-size:clamp(23px,5vw,35px); line-height:1.3; margin:23px 0 9px;letter-spacing:-.025em}
+    p {margin:0; color:var(--sub); text-wrap:pretty}
+    p b {font-weight:600; color:var(--ink)}
+    section {margin-top:22px; padding:clamp(12px,3.6vw,27px); border-radius:22px;
+      border:1px solid var(--line); background:var(--panel); box-shadow:0 10px 34px color-mix(in srgb,var(--ink) 4%, transparent)}
+    iframe {display:block; width:100%; border:0; height:420px; color-scheme:inherit}
+    .caption {margin-top:20px; padding-top:17px; border-top:1px solid var(--line); font-size:15px; min-height:3.2em}
+    footer {display:flex; gap:10px; flex-wrap:wrap; margin:16px 3px; color:var(--sub); font-size:13px}
+    @media(max-width:480px){
+      :root {font-size:15px}
+      main {width:calc(100% - 26px)}
+      section {border-radius:16px; margin-top:16px}
+      .caption {font-size:14px; min-height:4.8em}
+      h1 {margin-top:18px}
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <ellipse cx="16" cy="8" rx="13" ry="5"/>
+        <path d="M3 15c0 7 26 7 26 0M3 22c0 7 26 7 26 0" stroke-linecap="round"/>
+      </svg>
+      <strong>和声实验室</strong>
+      <a id="listen" href="/?seed=8">试听 #8 ↗</a>
+    </header>
+    <h1>拿掉最上面一层，回到哪里？</h1>
+    <p>想象一摞盘子，每次只能拿最上面的。最后放的最先拿，叫<b>后进先出</b>。按这个顺序存取东西的结构叫<b>栈（Stack）</b>。</p>
+    <section aria-label="两个真实和弦片段">
+      <iframe title="播放和声层次变化" id="demo"></iframe>
+      <p class="caption" id="caption">底下的盘子先留着。等临时目标完成，你就知道该回哪一层了。</p>
+    </section>
+    <footer>按关键拍位演示，省略中间小节<a id="audit" href="/architecture.html?seed=8">查看这首的架构图 ↗</a></footer>
+  </main>
+  <template id="theme">
+    <style>
+      :root {
+        color-scheme:light dark;
+        --background:light-dark(#fff,#1e2425); --foreground:light-dark(#1c3031,#e4eeec);
+        --edge:light-dark(#d9dfd9,#455452); --active:light-dark(#16685b,#90d4c4);
+        --viz-series-1:light-dark(#3388cf,#79bdf8); --viz-series-2:light-dark(#e49125,#ffc777);
+        --viz-series-5:light-dark(#8760cb,#c5a5ff);
+        font:15px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+        color:var(--foreground); background:var(--background);
+      }
+      body {margin:0; padding:3px}
+      .text-small {font-size:13px}
+      .tabular-nums {font-variant-numeric:tabular-nums}
+      .viz-controls,.viz-row {display:flex; align-items:center; flex-wrap:wrap; gap:8px}
+      button {
+        cursor:pointer; background:var(--background); color:inherit; font:inherit; font-size:14px;
+        padding:7px 15px; border:1px solid var(--edge); border-radius:10px; min-height:40px;
+      }
+      button:hover:not(:disabled) {border-color:var(--active)}
+      button[aria-pressed="true"] {font-weight:600; color:var(--active); border-color:var(--active);
+        background:color-mix(in srgb,var(--active) 8%,var(--background))}
+      button:disabled {opacity:.42; cursor:default}
+      .btn-primary {min-width:84px; background:var(--active); color:var(--background); border-color:var(--active); font-weight:600}
+      @media(max-width:400px){button{padding:7px 9px;font-size:13px}.viz-controls,.viz-row{gap:6px}.btn-primary{min-width:68px}}
+      @media(pointer:coarse){button{min-height:44px}}
+    </style>
+  </template>
+  <script>
+    const explanations = [
+      [
+        '最底下的盘子是全曲的 B♭ 大调。后面即使换了调，也要记着它。',
+        '这一段已经到了 A♭ 大调。把它放在上面，全曲的 B♭ 大调就不会被忘掉。',
+        'C7 想去 Fm9。只记住这个目标，等它完成了，怎么知道接下来还在什么调里？',
+        '到了 Fm9，拿走最上面的目标。下面留着 A♭ 大调，所以接下来仍按这一段的调来理解。',
+        '直到第 32 小节，这段才结束。现在回到 B♭ 大调，第一下弹的是 A♭maj9/B♭。回到主调也可以先弹别的和弦。'
+      ],
+      [
+        '这首歌从 B 小调出发。再看一次，这回注意哪一层先结束。',
+        '这一段临时到了 C♯ 小调。B 小调还在最底下。',
+        '从 C♯m9 开始，接下来的几个和弦要走向 Bm9。这个目标暂时放在最上面。',
+        '到 F♯7(♭9) 时，已经回到 B 小调，但还没弹到 Bm9。音乐要先结束中层，严格的栈却只能先拿顶盘。',
+        '现在才弹到 Bm9。曲子要分别记住「此刻在哪个调」和「接下来要去哪个和弦」，两件事可以先后结束。'
+      ]
+    ];
+    const frame=document.getElementById('demo');
+    frame.addEventListener('load',()=>{
+      const doc=frame.contentDocument;
+      if(!doc.getElementById('tonal-stack-motion')) return;
+      doc.head.append(document.getElementById('theme').content.cloneNode(true));
+      const size=()=>{frame.style.height=Math.ceil(doc.body.getBoundingClientRect().height)+'px'};
+      new ResizeObserver(size).observe(doc.body);
+      size();
+      const update=()=>{
+        const scene=Number(doc.querySelector('[data-scene][aria-pressed="true"]').dataset.scene);
+        const step=parseInt(doc.querySelector('[data-counter]').textContent,10)-1;
+        const seed=scene ? 1091 : 8;
+        document.getElementById('caption').textContent=explanations[scene][step];
+        const link=document.getElementById('listen');
+        link.textContent='试听 #'+seed+' ↗';
+        link.href='/?seed='+seed;
+        document.getElementById('audit').href='/architecture.html?seed='+seed;
+      };
+      new MutationObserver(update).observe(doc.querySelector('[data-counter]'),{childList:true});
+      update();
+    });
+    frame.src='./tonal-stack-motion.html';
+  </script>
+</body>
+</html>

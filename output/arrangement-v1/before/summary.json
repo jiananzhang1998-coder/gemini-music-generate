@@ -1,0 +1,1959 @@
+[
+  {
+    "seed": 6,
+    "simple": false,
+    "groove": "boombap",
+    "config": "69b4573678c8af0ed65d1c691599b88832ffc332d085be0eab36571c8851ca90",
+    "form": "48ec8f1f5f6630073857b07ea830767841bbf4bb9a875cca7753d32819a47223",
+    "harmony": "7e07dda5a6ea607af4d135d18d629ee3873dd57977a2a8860d0aa6489c4ecdbc",
+    "grooveData": "c4ce947194ded98fe39cdbb63edf66ca4ace92062774322e48e27dc9edb06114",
+    "midi": "d1198b6e54581f42dd7e025e601b90dda452c19defd5faf41829cc31ac1c2059",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 361,
+    "bass": 76,
+    "drum": 329,
+    "passing": 5
+  },
+  {
+    "seed": 15,
+    "simple": false,
+    "groove": "boombap",
+    "config": "0dc95c2f0adaf587b0e66e6b8bf3afef880e87d4e167fe8d6f0e89e0fcce15ef",
+    "form": "0690f6dd1dffb5855cefb05ab288892ad4308f8ad78c3fc457c3fa29b9a8b51d",
+    "harmony": "7ac47213b12c7289e9232145f5f981c693fa1307d63ecefa885b1ebbc2828de1",
+    "grooveData": "c4ce947194ded98fe39cdbb63edf66ca4ace92062774322e48e27dc9edb06114",
+    "midi": "92e5f2d3314b333e5e3eb671af7f3993e6d11e31def2082d4fc6ce3bd0511530",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 316,
+    "bass": 78,
+    "drum": 362,
+    "passing": 0
+  },
+  {
+    "seed": 21,
+    "simple": false,
+    "groove": "boombap",
+    "config": "bea56b1fedb8329a6d3707078547047738ba7bf50e7c2c697b4563019aab9afd",
+    "form": "a051e51a2ca8307649c2429f4c8062458bb6ecf197309363648d2953030b9319",
+    "harmony": "b59fc06664c603c8fea9f6276d16f5237cbcc73626b8705a63a0ea02624a2b0c",
+    "grooveData": "c4ce947194ded98fe39cdbb63edf66ca4ace92062774322e48e27dc9edb06114",
+    "midi": "ba4f8f3676eba40d56db5860abbbb7003977af57c7e25cc8a975674f40f0c7ae",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 16,
+    "comp": 347,
+    "bass": 72,
+    "drum": 324,
+    "passing": 5
+  },
+  {
+    "seed": 24,
+    "simple": true,
+    "groove": "boombap",
+    "config": "a71329aeddabee06308a980774c9fc8c1e8b01e8bf927ff35addf02cb5a4890c",
+    "form": "0685df8bd3344ce4db0bb932f86dde679d23d8b4cdcb91e0c0989adbc450f143",
+    "harmony": "31f1e8260776884c89c4ec46a9ddacf2d4d73b7f729aa296d63db9069c6b807b",
+    "grooveData": "ca70891792806f205316008314dfc507110bc5a885a47b2a4f8d001a91b2524e",
+    "midi": "fe1fe43816406c0dfaa9be2a994029a940a6d638046288d39fb203f2ce645d5e",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 221,
+    "bass": 34,
+    "drum": 239,
+    "passing": 0
+  },
+  {
+    "seed": 33,
+    "simple": false,
+    "groove": "boombap",
+    "config": "af45e416b36934e71169a9265368f7266f2dd51d8124772d7c2a6ca1cb491d61",
+    "form": "d65eee90a5157934d8494a1efe01306b29477411a5b674c82c9cf76bf089f41e",
+    "harmony": "2e1e51c10283657ab5ec2ed61d256e41c5aafecc5153ad3a53c63f72b2fd4e63",
+    "grooveData": "c4ce947194ded98fe39cdbb63edf66ca4ace92062774322e48e27dc9edb06114",
+    "midi": "738b53a18a6fc1a5bd968b598123dbe2e2247e0cccb4389c447e71c65f84361c",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 331,
+    "bass": 72,
+    "drum": 326,
+    "passing": 0
+  },
+  {
+    "seed": 50,
+    "simple": false,
+    "groove": "boombap",
+    "config": "efdbbe8abc2da347e66959c0d0afd485186912ac51f58020c46217e410ecbc8b",
+    "form": "1188ced53a1ae2709da43ba795d0577d2cf7a9a31f60eff0b0e086388f7bb86a",
+    "harmony": "d3f4db8a38dcd951fb01b028245c545202b4aa2fd076ca1f5598a3bf365aa486",
+    "grooveData": "c4ce947194ded98fe39cdbb63edf66ca4ace92062774322e48e27dc9edb06114",
+    "midi": "1747fb21395540049166aa68a4c4de7649a84765fd78cd67f469f7f8d4b04557",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 296,
+    "bass": 78,
+    "drum": 361,
+    "passing": 0
+  },
+  {
+    "seed": 54,
+    "simple": false,
+    "groove": "boombap",
+    "config": "4225f1c121bbb3dffd02722b6093bbf3f49a38ac708cea6ff262410f9e47d72a",
+    "form": "1e00ea9f8d4e094ca39f2691ba6236dd93ab915b31deecb37e402acd58ded878",
+    "harmony": "a1358228fc8228a9cc47e54620fbbab8dad69e054ae97de845056f51380fc4a3",
+    "grooveData": "ca70891792806f205316008314dfc507110bc5a885a47b2a4f8d001a91b2524e",
+    "midi": "8ec1fd7ba63322aa9f5eb0db4e6777420676b0d733df7b05a5906022b506916b",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 329,
+    "bass": 73,
+    "drum": 359,
+    "passing": 0
+  },
+  {
+    "seed": 63,
+    "simple": true,
+    "groove": "boombap",
+    "config": "cfcfe922315061e7cf0a6268091233abbb67b5d838a3492c192d4c1483679ce8",
+    "form": "ad249adc5c85231868feb9ceddd224e40a4b0d150b330d6fcd69d318d1c961a6",
+    "harmony": "0ab59f531edad447036803ed3477fdf7f84cfc329a0c40e6453c0a5e8f59fbbf",
+    "grooveData": "ca70891792806f205316008314dfc507110bc5a885a47b2a4f8d001a91b2524e",
+    "midi": "4f7ec9b38b6af7babd6b7b4cc369a497726ec3490ab2d78d2c54e007236a39b3",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 183,
+    "bass": 24,
+    "drum": 166,
+    "passing": 0
+  },
+  {
+    "seed": 80,
+    "simple": false,
+    "groove": "boombap",
+    "config": "340443f941d2d736dd2d6aef076560270d871dd1506eba97cbda4f479bfe3b9c",
+    "form": "377e16eeb873466b614651c185c5a626b20ee25dffa03a7df15d350e91702c4c",
+    "harmony": "5facfeeb5cf023248162804a13566a68d3a8d041dd6639aa19641e1bfa5464b3",
+    "grooveData": "ca70891792806f205316008314dfc507110bc5a885a47b2a4f8d001a91b2524e",
+    "midi": "5909686064cc90d8877eb14fc00ad4b2f0a8fe7cd2dc90acb56f30074f7a3a20",
+    "roles": [
+      "primary",
+      "bed",
+      "answer",
+      "lift"
+    ],
+    "pad": 18,
+    "comp": 299,
+    "bass": 60,
+    "drum": 296,
+    "passing": 0
+  },
+  {
+    "seed": 89,
+    "simple": true,
+    "groove": "boombap",
+    "config": "b3ea3383deba13bff9abe4e3845034c1304ba367a52e7fb03eff6c732e1b91f6",
+    "form": "993ee808684b1b968897b8581bad23565e807bd827bcb6f7c1d4f183659a1301",
+    "harmony": "8e7acbae2e3734cfba7b6c33529f6e35b06b60b02fbc8af76b9ec1377af8004d",
+    "grooveData": "c4ce947194ded98fe39cdbb63edf66ca4ace92062774322e48e27dc9edb06114",
+    "midi": "50949065681a8a34b1e3d0e10a7b4bad2af4643aaec985a2d96c40aac1932e6a",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 181,
+    "bass": 23,
+    "drum": 219,
+    "passing": 0
+  },
+  {
+    "seed": 11,
+    "simple": true,
+    "groove": "lofi_halftime",
+    "config": "28431abb38fe6cf5d5793d14f318760be2360398baa5e5c51cd78be7b512b1f6",
+    "form": "8f7520f3e465f1f69320aae01e12dfc56adb75081f835b9402e35fe68ce0c38e",
+    "harmony": "b191a10c19ac6f4165941480a6394d202626faa040773178f07e3d09010264eb",
+    "grooveData": "a0eb72f74cf2dd1983cbefe596147ca9ee9c6e497dde6bb58638204718055e75",
+    "midi": "4cd993a647b104dc20da1588bbc512ad013bd879347407520bc875f3515496f2",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 139,
+    "bass": 33,
+    "drum": 261,
+    "passing": 0
+  },
+  {
+    "seed": 18,
+    "simple": true,
+    "groove": "lofi_halftime",
+    "config": "39568071dc32f2eb0cd5e738fff38a0156d0c07c1654f945ad848bfe2a5de58f",
+    "form": "4c6a8c4515a524205d55bc67098b03593b1d97aa4116447cc03b03c5f12fd78c",
+    "harmony": "6c74e305ba8b2347fe610ca2bbc99f47477582eb666dad862bb7cefdc8357aaa",
+    "grooveData": "09cc61f99bf9d3f652191815b3a8c50ca1c7f638f93961291f86b6549e599c6c",
+    "midi": "c5f3edb63757834af70fece8dc54979b992651343ed605771e818231431d06a3",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 193,
+    "bass": 32,
+    "drum": 204,
+    "passing": 0
+  },
+  {
+    "seed": 22,
+    "simple": false,
+    "groove": "lofi_halftime",
+    "config": "b365466b8573c57f5c83a583e45783f18391f1e26d8a8e86ca2b6b1a6883a715",
+    "form": "68138847135cbb89d1b35080eeda3bccb8c35ea272fd3b3d5552fb90986e106e",
+    "harmony": "a365ccd595cc2aae5533d5352f2a8e8a46f823db9220413e3253b28fef59b647",
+    "grooveData": "a0eb72f74cf2dd1983cbefe596147ca9ee9c6e497dde6bb58638204718055e75",
+    "midi": "899872d7cb7375a57bd6ce80247889b9afbff40f498c584b89106192e19d8173",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 16,
+    "comp": 344,
+    "bass": 70,
+    "drum": 277,
+    "passing": 0
+  },
+  {
+    "seed": 27,
+    "simple": false,
+    "groove": "lofi_halftime",
+    "config": "9bb615363a5a2bbfc6b923eb0c72c8138722975278721a9f9e73621c243c3a76",
+    "form": "13d16f0f757d1a06b2eb645de6eb7d79d5670ee2642b35678ef4dabb8a178178",
+    "harmony": "d574d465a59c0252267e2b80b60efdf503ec3b44993356c700793ea5763ae6d1",
+    "grooveData": "09cc61f99bf9d3f652191815b3a8c50ca1c7f638f93961291f86b6549e599c6c",
+    "midi": "3817ff7424e2bc572c620a55a9d4b8ef164980d60f9d3b5ebb5a9db76edae95f",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 16,
+    "comp": 348,
+    "bass": 74,
+    "drum": 345,
+    "passing": 0
+  },
+  {
+    "seed": 35,
+    "simple": false,
+    "groove": "lofi_halftime",
+    "config": "f82a1bc0b1eb71f58a85967f7cf34d797e3d4a8eaa1af96aa1fc48a5437a60c6",
+    "form": "015335bc7a288c1efa88ce08d7593ae4f9b0782c24fd3b6a8621c1be719495d3",
+    "harmony": "e447e73efdea8e22ce9cb4381babf22807274846feb89313a72917999c7e198d",
+    "grooveData": "09cc61f99bf9d3f652191815b3a8c50ca1c7f638f93961291f86b6549e599c6c",
+    "midi": "2f2ddd332a2961aaaa573a936beabbfa55addc62ba2359b1a4c5290f70b32d47",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 19,
+    "comp": 312,
+    "bass": 78,
+    "drum": 384,
+    "passing": 0
+  },
+  {
+    "seed": 38,
+    "simple": false,
+    "groove": "lofi_halftime",
+    "config": "46448dd4724dea695983bca5f59e1b1ad0371e2adbe7895f3f81ae5957cefa71",
+    "form": "c588a3cd7d2f4f166df0d26b3cb09dd338c51fc0f8a466e9e9fbe0ac1a83cc44",
+    "harmony": "f936e5bcc02178bf27f3eabde0ce8bd8de37150b8463a2094fc0938e700f2c60",
+    "grooveData": "a0eb72f74cf2dd1983cbefe596147ca9ee9c6e497dde6bb58638204718055e75",
+    "midi": "3f3da3bf7025e555a943c596ab9ecbb01f00e82f025d2d3821e82839c6abc184",
+    "roles": [
+      "primary",
+      "bed",
+      "answer",
+      "lift"
+    ],
+    "pad": 15,
+    "comp": 203,
+    "bass": 54,
+    "drum": 229,
+    "passing": 0
+  },
+  {
+    "seed": 43,
+    "simple": true,
+    "groove": "lofi_halftime",
+    "config": "091ea212a80397085a4e30cb2b845b516409d118445b2866e77978498994fdc2",
+    "form": "298549b15bb36b679f56934993e91a0a8f0f53deb4848b7896ee2e66a9a42bd7",
+    "harmony": "010de6ce8e8888de0f63e5beceb7e245085c9394329b880e1990697e8328559e",
+    "grooveData": "09cc61f99bf9d3f652191815b3a8c50ca1c7f638f93961291f86b6549e599c6c",
+    "midi": "e7d681b797c5b8ddab417de5f3710d4166e0ac96d298d11863cb34477051928f",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 145,
+    "bass": 35,
+    "drum": 214,
+    "passing": 0
+  },
+  {
+    "seed": 52,
+    "simple": false,
+    "groove": "lofi_halftime",
+    "config": "4602ae89f78893a1fbb3df258ae7453fa9f3d327bcb947d74e5c26480f0d2c5c",
+    "form": "b4a5ce2e000ed02409a938cbefdecd2893309d8b9c7ed1b426701d0967124ac4",
+    "harmony": "f05e74767c68409e7118c26120d1bf420257a63abb3be6f5b2170ccc9a4421c1",
+    "grooveData": "a0eb72f74cf2dd1983cbefe596147ca9ee9c6e497dde6bb58638204718055e75",
+    "midi": "a8242f93985ac6f0bee193969e45b31ffcba38775ae9530bf945edb398a0e34b",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 17,
+    "comp": 256,
+    "bass": 80,
+    "drum": 302,
+    "passing": 0
+  },
+  {
+    "seed": 59,
+    "simple": false,
+    "groove": "lofi_halftime",
+    "config": "e8a39a174d5cfddd8f438c8c8018a184dd3c92689b0ccd871ab7a3132efdc98f",
+    "form": "4a86badb3ed6830a80c07be00d5788c61407a318a37817f3d4a05941cad207da",
+    "harmony": "6933784e3ce88f93522a8d299b11e8f5e665d69002e214baf63d3ff92dacd950",
+    "grooveData": "09cc61f99bf9d3f652191815b3a8c50ca1c7f638f93961291f86b6549e599c6c",
+    "midi": "d20f3dc591715e6a759ce0015b1a427facd7f10980c980a1944253345af2dc22",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 344,
+    "bass": 73,
+    "drum": 351,
+    "passing": 0
+  },
+  {
+    "seed": 61,
+    "simple": true,
+    "groove": "lofi_halftime",
+    "config": "69ca7b6a14a640c192ff6159129c374e505eb78b78d567f38cae769ed17ce485",
+    "form": "85449ec4ec34ff1559cd88d76a3e65735c953e18951de69f796ced461db3d360",
+    "harmony": "a78bed667fbd20d820d6274cdafba6c6dab7589a1cf9df1952b8b526aa2ea564",
+    "grooveData": "a0eb72f74cf2dd1983cbefe596147ca9ee9c6e497dde6bb58638204718055e75",
+    "midi": "0f7eec692d80cc6d245eb1c1c4096daf02c1cd5fd7825befc2ef2283e5a224f3",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 169,
+    "bass": 25,
+    "drum": 179,
+    "passing": 0
+  },
+  {
+    "seed": 51,
+    "simple": false,
+    "groove": "jazz",
+    "config": "165a3f086460b66573dadd1d9e94eb9bec1df8cde5f1a40c380f4fca21292804",
+    "form": "74cecd2e0107793d009bda8ebc969d69bb5a70d2e57d6db762f5c13ba3cad4bf",
+    "harmony": "e07599e62ac4017c1f528330a08e867a88aa1dff74dcb87cd0fd5887a33fc8d1",
+    "grooveData": "ccd5aaa0898a0ab15f70b2c2ee1eaa251b2636deaacf0b4507600d68e49d13b8",
+    "midi": "37918adf6760de086dcbd8401f4fd6df2b47e8eee9391c5a3c0113f6326cec47",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 336,
+    "bass": 143,
+    "drum": 505,
+    "passing": 0
+  },
+  {
+    "seed": 70,
+    "simple": false,
+    "groove": "jazz",
+    "config": "91b5484e1f659e43e7756b57fd75eab22c8e71f4c64dfb8ecd8ac24644f8fffa",
+    "form": "16425310e824a12cf253eabbfb7c403b8dab1224abc033566ac69637e54b8afc",
+    "harmony": "c062b1881eef91ab2e262e4769dfec2b1d930f9a7872a3c2b8d8ceeb2ccdabca",
+    "grooveData": "245db323765a6ea64f05a4f32f70cc66f69cb495f59d54677e643e4dc878d551",
+    "midi": "7793f767b2c0f680ddff362557bf986321e10fecccc85f047d495b0bcb7a12d5",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 349,
+    "bass": 120,
+    "drum": 444,
+    "passing": 0
+  },
+  {
+    "seed": 75,
+    "simple": false,
+    "groove": "jazz",
+    "config": "18761e0486fae93a7a48c862c4aac4d08fba1f28490969be3d00f2151d8858df",
+    "form": "19a71bac9df6bb760d561b792681075094626be19320c67daef92f9c5aebb5cb",
+    "harmony": "fef40bcf2055cb3d7ceff3aeac35fbc6deab39ef99390137f8e5ce2fcde32aa0",
+    "grooveData": "ccd5aaa0898a0ab15f70b2c2ee1eaa251b2636deaacf0b4507600d68e49d13b8",
+    "midi": "728b0a984b0575613af7ce3d18b43cec34723e014fa5d5028129f205f6fc61f1",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 337,
+    "bass": 138,
+    "drum": 507,
+    "passing": 0
+  },
+  {
+    "seed": 79,
+    "simple": true,
+    "groove": "jazz",
+    "config": "0cb18df85bfdf23eff0819637b9102b35927f984066be738a11a13ed9302291c",
+    "form": "e492cfe6f1d815bb85191ace791892e557d54573ca9bafedb3860471fe11bad4",
+    "harmony": "7f74c832ae8361dc448bb90a9721910fae7e1393574a6b33d43cb7fe8d7dc4bc",
+    "grooveData": "ccd5aaa0898a0ab15f70b2c2ee1eaa251b2636deaacf0b4507600d68e49d13b8",
+    "midi": "9b80b597719e614ee54f3a29c3bb65f08ac1b93b43e3df404f108a0c849378d7",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 244,
+    "bass": 78,
+    "drum": 377,
+    "passing": 0
+  },
+  {
+    "seed": 106,
+    "simple": false,
+    "groove": "jazz",
+    "config": "00735b10696a889d5e5ccea9d9da772fe2ab99b6164a029cac8225df5ede44b6",
+    "form": "0433cb71cab3248c1bd6dd49fb60141336f79fb7a2ac68d822f32cb698bc227b",
+    "harmony": "abe03d4a3ccc260cced2165ec0a3a5a1d4f455c2c819e040960f813adc65a216",
+    "grooveData": "ccd5aaa0898a0ab15f70b2c2ee1eaa251b2636deaacf0b4507600d68e49d13b8",
+    "midi": "e3615847876256f061a4de72ee362ece4f107cae8e3c1911b1d4ed327624a46d",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 382,
+    "bass": 144,
+    "drum": 541,
+    "passing": 0
+  },
+  {
+    "seed": 114,
+    "simple": true,
+    "groove": "jazz",
+    "config": "4d8bcceb0a3df872dfe38e4fa1b802ee71f1f435766fdfff70df0cab4af55a0d",
+    "form": "53b84317773f1f2a5aee9623ff21d610b2c0962f067ae05302cdf31c4df9af00",
+    "harmony": "47f6ebbdd9db8e47406a11e7ad74b3cb0ff961e43441522336a8c5b6afe2aff2",
+    "grooveData": "ccd5aaa0898a0ab15f70b2c2ee1eaa251b2636deaacf0b4507600d68e49d13b8",
+    "midi": "004e50276cc82522ea73af1bb8d22ae0d60ffc7f70ca273cfd7382aea7ac44b4",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 247,
+    "bass": 80,
+    "drum": 397,
+    "passing": 0
+  },
+  {
+    "seed": 135,
+    "simple": true,
+    "groove": "jazz",
+    "config": "bd0c88f8bef68667ac430ab3b67f51c5ae27d92b869438398b85ce59fb39be4e",
+    "form": "e26420aa1ae2fc2496201562e9a620997faf98cf0a5019a64836c49d0315cebe",
+    "harmony": "f35bd262dbd0734b15aaf12d92aca006204144ae2a947b07678d23111cac30d0",
+    "grooveData": "ccd5aaa0898a0ab15f70b2c2ee1eaa251b2636deaacf0b4507600d68e49d13b8",
+    "midi": "f7eb2d8b6aece05d673ad2666bddff70aa0664bbda67a439c814e168d99093f4",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 276,
+    "bass": 86,
+    "drum": 417,
+    "passing": 0
+  },
+  {
+    "seed": 139,
+    "simple": true,
+    "groove": "jazz",
+    "config": "8203c3e35f951fea0b19c2f94805832fda493930c8eda5596848dadea2359bef",
+    "form": "22a72885a0da9637f564862aef3ffbdecf42f93402ad9010cf1f9f564efeeaa2",
+    "harmony": "51a32f6f4e0e7cc4c00fffa588e16409f858910957b896f4a6986be194568dd7",
+    "grooveData": "245db323765a6ea64f05a4f32f70cc66f69cb495f59d54677e643e4dc878d551",
+    "midi": "1ad766641477ba283ef2e18c519c43f78e8fb8bcd04ec59240dadcf316943134",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 242,
+    "bass": 78,
+    "drum": 455,
+    "passing": 0
+  },
+  {
+    "seed": 151,
+    "simple": false,
+    "groove": "jazz",
+    "config": "0a320381e236eb5181ba7d216affb38437e2f048c7b7159dc370119aa4ea49fd",
+    "form": "e8d640cbe299f17edb82af8e9fefee946904f641d967684744f8aaa2930047be",
+    "harmony": "f979d05243b8f15ee8fcf0b6f4cefef48ce52a0ce6d1c8775b9eaae261c51ba3",
+    "grooveData": "ccd5aaa0898a0ab15f70b2c2ee1eaa251b2636deaacf0b4507600d68e49d13b8",
+    "midi": "a57f759278fab1243cf5ff7e3c72c49f2c15dc3aec03de46318fd992169eaef0",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 232,
+    "bass": 121,
+    "drum": 453,
+    "passing": 0
+  },
+  {
+    "seed": 156,
+    "simple": false,
+    "groove": "jazz",
+    "config": "f139f9fb7137d74904a9e4a710499485bd528641d50054f684b0c1c86a020117",
+    "form": "386d6081085b55385bb5fafaad6d85f4a590c0cd7b4f60b6851e3adb3932a2a4",
+    "harmony": "9895305b05cfccaf8771ee6603bf93480064ca821f88542ddff3c44349727009",
+    "grooveData": "ccd5aaa0898a0ab15f70b2c2ee1eaa251b2636deaacf0b4507600d68e49d13b8",
+    "midi": "f558443c85f9c3f20254911f29c714a4030f247dafac2de55da1f11200f2d0c9",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 366,
+    "bass": 127,
+    "drum": 484,
+    "passing": 0
+  },
+  {
+    "seed": 13,
+    "simple": false,
+    "groove": "jazz_bossa",
+    "config": "d2a1abfc9c7cf4273d131c2126d9896a8eaabeeeaf83f633e6d0a633cee9c43d",
+    "form": "b5133516fd4587b97e60a0d44f4129310a34b21aa6c13709718700a6062c0c4d",
+    "harmony": "169c33131bcfc8df3f9a917e11661128a3d966836abd1f205ff080e7dcb8a976",
+    "grooveData": "024b2bebae91e5e82925b97bfab96609d3811535cacb775fc7591caae01ad855",
+    "midi": "7301fc61cc7d719f23a3c5416176a2725770451253c6ec268f5cbccf0cccfcd5",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 296,
+    "bass": 95,
+    "drum": 492,
+    "passing": 3
+  },
+  {
+    "seed": 20,
+    "simple": false,
+    "groove": "jazz_bossa",
+    "config": "947cb20abcb595f775382a251772df8107a84bb38287adbfa5aa333fdeb78ff8",
+    "form": "7f78aea609170d323955422e7c3dc44c45f2fcfd166e1b8bf183edf356208831",
+    "harmony": "d5133446bb67f70dec334ec04891494bc3ac0a6170db4f924982288d4007214f",
+    "grooveData": "024b2bebae91e5e82925b97bfab96609d3811535cacb775fc7591caae01ad855",
+    "midi": "727627a73a7f4b9fd885983df755119415c28046db8036054791a3c9ccb0cbfd",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 375,
+    "bass": 80,
+    "drum": 466,
+    "passing": 0
+  },
+  {
+    "seed": 26,
+    "simple": false,
+    "groove": "jazz_bossa",
+    "config": "5f94b1b455d53aa690b01476f4e34504f7e8f50c5b921048570d0553aaa93325",
+    "form": "83a42f1ef4a710b0570aa9faa480284060a2d12a0716fb931293c874446a87a2",
+    "harmony": "6edba8b1075bddca9bffbb5c3f34ddbbe40547edb41f84891836dce3cc6d0d8c",
+    "grooveData": "024b2bebae91e5e82925b97bfab96609d3811535cacb775fc7591caae01ad855",
+    "midi": "a1ef394770c41d298ac1f685fdbc67a78bda9c977ef70ea2534c2894bae1026d",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 266,
+    "bass": 78,
+    "drum": 400,
+    "passing": 2
+  },
+  {
+    "seed": 28,
+    "simple": true,
+    "groove": "jazz_bossa",
+    "config": "2ae1eebc875b1cc57226f9e61d5ad628b3576e1b615806c854ca0b3dfe39685f",
+    "form": "742373e7e90610bd27a4e101f12bef080241aca97e2a865888dba04cc5e818f0",
+    "harmony": "a56637ee6850c90de50e57e2ff459d2a2c6e2cf9e6f05ee91ce49dab3b491eff",
+    "grooveData": "8c21dc0b7d453223dec2ed80c22b229caa9b44d850f6d0654333b6d34868904e",
+    "midi": "3b3613b8b899782ac0d3f56dad657a623f31f0d037993b1499b9bf6108efc867",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 283,
+    "bass": 80,
+    "drum": 399,
+    "passing": 0
+  },
+  {
+    "seed": 46,
+    "simple": true,
+    "groove": "jazz_bossa",
+    "config": "24a55fa0edc9bac89891497ceb3a8cd91fc519819ecb9334b52ce2bd17a3a5b5",
+    "form": "b51ce7ff175ec73550bd83129bdac0e0a938e5da5997d01f1061b564d09c3f8a",
+    "harmony": "78c7956b6f95e3b4ceef19c674b0fc6c36999ecf86e323207f417e73bde2df63",
+    "grooveData": "8c21dc0b7d453223dec2ed80c22b229caa9b44d850f6d0654333b6d34868904e",
+    "midi": "dcfa371b4414d84057709dbf33d1f137b24efa5e295f681029c6ecd5131741a7",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 270,
+    "bass": 76,
+    "drum": 372,
+    "passing": 0
+  },
+  {
+    "seed": 55,
+    "simple": true,
+    "groove": "jazz_bossa",
+    "config": "473650f815a8115631df9d7dafb15d281937a31c95d63532e92b42df398468f9",
+    "form": "350df7d686849f81dc8218283d7876ef5c200a0e147ec38669892d54018dcff3",
+    "harmony": "26fb4ebd9ab7f300d14327f8a6cbcd8090a23f51d25690a0f23e3df97db7a477",
+    "grooveData": "024b2bebae91e5e82925b97bfab96609d3811535cacb775fc7591caae01ad855",
+    "midi": "047398197ecae3a04c74e599ff81c3b3e437f77f6c382d0f0002e35f0537410d",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 281,
+    "bass": 76,
+    "drum": 377,
+    "passing": 0
+  },
+  {
+    "seed": 56,
+    "simple": true,
+    "groove": "jazz_bossa",
+    "config": "eb8076cd1a16a5e11d65bf5dfdb833d0824af66e93cfe2e3bbc585a4df0a65b8",
+    "form": "2e4c7ac52856539058092acc63fdedd7ce044691056297c92890b0d1fedb2ded",
+    "harmony": "4b08c8bf4f645559b783557bf334ccc3396f312f37add078307a1d15ac3a59fe",
+    "grooveData": "8c21dc0b7d453223dec2ed80c22b229caa9b44d850f6d0654333b6d34868904e",
+    "midi": "fe43e73277e679190a28e0e6f7a09b828b964c27445be4ab45117bd9fd2823d1",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 270,
+    "bass": 78,
+    "drum": 386,
+    "passing": 0
+  },
+  {
+    "seed": 62,
+    "simple": false,
+    "groove": "jazz_bossa",
+    "config": "d2130607b13f3c8fe0cbeb14bd6c75033b3d539f477df35b79fb33c8a000f74b",
+    "form": "3f57cba76daa9c76da14fe9c8745795acfa408e41124f2ead3dc5b63351602f7",
+    "harmony": "e1df40d98f30a4d5d3edbe04d0f21f0087ba87587a0d41afc72e3e7353c0d258",
+    "grooveData": "8c21dc0b7d453223dec2ed80c22b229caa9b44d850f6d0654333b6d34868904e",
+    "midi": "525b0534231b995c9c2a836fe15facc48da572929711aaa32e20d9af3a675d95",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 324,
+    "bass": 82,
+    "drum": 394,
+    "passing": 0
+  },
+  {
+    "seed": 72,
+    "simple": false,
+    "groove": "jazz_bossa",
+    "config": "bc7f6dad5371349997634a1ca94dd15b476b29ee12981b0801323fa89d24520b",
+    "form": "cc0015db154dee5ccc6d37f4a65a485b6f54a17d59b16851d7273f0daab99d41",
+    "harmony": "5f1fd5a84acdcf49e2d8ae1c618b1fca916f75c3b3dd9f19b6a2d10688e35459",
+    "grooveData": "024b2bebae91e5e82925b97bfab96609d3811535cacb775fc7591caae01ad855",
+    "midi": "22f16d81ecb9f5b90fcebd49e2ccaa03cb56f6d4427c1c0134b44f6de1113680",
+    "roles": [
+      "primary",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 296,
+    "bass": 85,
+    "drum": 483,
+    "passing": 0
+  },
+  {
+    "seed": 74,
+    "simple": true,
+    "groove": "jazz_bossa",
+    "config": "8d974b5f146d33a7913eb5b7b056a97b84ec932c72eec1576b58730d2cddc06f",
+    "form": "1dfae893cbf4c142bd065e77735fd74b47aef69c8c282ffa04b8c8c7768e8f44",
+    "harmony": "60234ec98808e7d010b1ff1d7af0936c1a856ab28f1097a9dc88efcb5f9453e8",
+    "grooveData": "024b2bebae91e5e82925b97bfab96609d3811535cacb775fc7591caae01ad855",
+    "midi": "6041b0f948a964af7656c8df00caad4dc35d2588d2645c064291c866f783af8c",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 304,
+    "bass": 86,
+    "drum": 426,
+    "passing": 0
+  },
+  {
+    "seed": 25,
+    "simple": false,
+    "groove": "rnb",
+    "config": "f406495bafb2895dc07bceca584bd5637b27b71c06da5c02f50ed130f64444c7",
+    "form": "25b0fca3715ec21dbeb44acf45367b9f0c72776827a8eaf415b012a0f0e23059",
+    "harmony": "028d00ad2641ea4447e6d47b8d5316fe38d1e65bbebf4c1833087c263519a78c",
+    "grooveData": "2220809712fa3fab519fb62b8b97e6f201e310ef96dd807891375748bba964f0",
+    "midi": "99b5fb841b68bceb80e76e06e219f26521c52b71d39d2048b52e652a6b945979",
+    "roles": [
+      "primary",
+      "bed",
+      "answer",
+      "lift"
+    ],
+    "pad": 36,
+    "comp": 351,
+    "bass": 41,
+    "drum": 288,
+    "passing": 6
+  },
+  {
+    "seed": 30,
+    "simple": false,
+    "groove": "rnb",
+    "config": "e3a6425d1f07ca308a27bf94f05d7e57b0fc7b6921c4af1c89a288821109ea91",
+    "form": "3180c45030793b0b553cc8f31ac3df3c660af200fac00a486c61627bbe44bfef",
+    "harmony": "bb2ca9c1fad878545c843c5329295934d9a6f999ad573e5e13287885392afe63",
+    "grooveData": "18b536f629b55e44c507c2d753bebbd0109583aeb22dcdcb76501440f7a16497",
+    "midi": "b470f10a5c1a14268a7ba248b7b46a6c7a552b2e7e3875dd5468b5d201aafe85",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 499,
+    "bass": 108,
+    "drum": 582,
+    "passing": 17
+  },
+  {
+    "seed": 31,
+    "simple": false,
+    "groove": "rnb",
+    "config": "5f1ad6e89b020e49eb294c451de8cbe70dfed84f8d8367825f644ab6efcf742e",
+    "form": "50e3f0188a56e0f43511ff1bbda26f8aad512285a698e8ddd0261f2d749926df",
+    "harmony": "4bb32205b38bf3d86186323655ee1ad07ba49d61a4de9f7022ca13e081870cf6",
+    "grooveData": "2220809712fa3fab519fb62b8b97e6f201e310ef96dd807891375748bba964f0",
+    "midi": "ecc6b0e07287fc4c44f4263b4d1d6e25656c60514cb5424409f4423d33566527",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 400,
+    "bass": 74,
+    "drum": 422,
+    "passing": 10
+  },
+  {
+    "seed": 41,
+    "simple": true,
+    "groove": "rnb",
+    "config": "23df7aad47ac7ddec85919c0c31591706c4c8883de24fc0e99d47270cd827bae",
+    "form": "f8de79fa241c09f0be6df83d22228e1500abd64d33bcdacba442c2eef0680a4a",
+    "harmony": "f5aac0df00f6de50e81c98eac458a1a8305d6bb58da51d041fecf5991feb79bb",
+    "grooveData": "18b536f629b55e44c507c2d753bebbd0109583aeb22dcdcb76501440f7a16497",
+    "midi": "95a7b3c136eeca18ed2fcd1727fe323699b5eaf2b3b6b828916cc405a376b0c4",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 259,
+    "bass": 47,
+    "drum": 265,
+    "passing": 0
+  },
+  {
+    "seed": 73,
+    "simple": false,
+    "groove": "rnb",
+    "config": "ccaec637922560a766c70149b93c5013ca0bd88e3fae93fea5ee3f6091cd12ff",
+    "form": "35917665910f6468a5f6c45bde9cdc1678d4c28423617ef01bfe2c79240a423e",
+    "harmony": "2b5d5656dafa7ae4ca3145cf7238c78fe55d666d080d3414edfcbb7f0bb6d530",
+    "grooveData": "2220809712fa3fab519fb62b8b97e6f201e310ef96dd807891375748bba964f0",
+    "midi": "e5cb34408c9637f5516582ad1134654a3c8fbe1b9aaf5e830b540868b6d8dce4",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 513,
+    "bass": 78,
+    "drum": 491,
+    "passing": 21
+  },
+  {
+    "seed": 85,
+    "simple": true,
+    "groove": "rnb",
+    "config": "b2404f4a09b90f1ebc77095a22912aac93547b334be32cd2b1274315d90990d5",
+    "form": "cf6f9efac945bab02cd00e5a80d943c3dc41920fe6a15cbfe4861c6e6cc3c9c4",
+    "harmony": "4e0c0755f08c089665b8000974d74c10653b68e3ecf0a4f0f70871c626a80c29",
+    "grooveData": "2220809712fa3fab519fb62b8b97e6f201e310ef96dd807891375748bba964f0",
+    "midi": "c50a792612e41427e2ab067c41e84ebed79d78c04eacff26d510a52d3deecb40",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 325,
+    "bass": 58,
+    "drum": 426,
+    "passing": 0
+  },
+  {
+    "seed": 96,
+    "simple": false,
+    "groove": "rnb",
+    "config": "22660762806114b30024685d24e7fc8e00a4550d69f161fc160b6244a47e6736",
+    "form": "0977926d6f367f9d88f869ac81000e586088b051eb0dd3a78b7968f6776e16f1",
+    "harmony": "21ce17ecc2c85ae631d5f92352a9630c2e5a2329eb9711d7bfc33353f6b3459e",
+    "grooveData": "18b536f629b55e44c507c2d753bebbd0109583aeb22dcdcb76501440f7a16497",
+    "midi": "18496fffdd4a1c20189a8646081aa4ba5a7f2a1d9443abba52a7ce7c74d7858e",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 50,
+    "comp": 451,
+    "bass": 70,
+    "drum": 413,
+    "passing": 3
+  },
+  {
+    "seed": 101,
+    "simple": false,
+    "groove": "rnb",
+    "config": "df563ba6b27359545ad6911ca5e49b84c871ef072a9b8d31b44fa96d01aa026c",
+    "form": "156537d1cb95c38b77590e37b5002a432599cdf560c85f8dfbed6cac05576bfe",
+    "harmony": "b8456d7854685528b692517f1d492ad9c76923842f8aa2c3e52e83d1ab71d380",
+    "grooveData": "2220809712fa3fab519fb62b8b97e6f201e310ef96dd807891375748bba964f0",
+    "midi": "4989da3b38c6b8c05c352e186a913a85063c7f857e572eede7a691728ad3d816",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 39,
+    "comp": 517,
+    "bass": 76,
+    "drum": 493,
+    "passing": 20
+  },
+  {
+    "seed": 107,
+    "simple": true,
+    "groove": "rnb",
+    "config": "d48a4b3fd1704a6e626496e5099b79561cbb7c179469c020c573ad14c8f92f3c",
+    "form": "d663139b7e08cd129ca9f2f438cf64c2d7c6df5baa0e0c93f1122a0e84b9fa40",
+    "harmony": "888937d6c05a2dd8ada6cbddbf8f785e5ab09470805ecf6ecbface005a861761",
+    "grooveData": "18b536f629b55e44c507c2d753bebbd0109583aeb22dcdcb76501440f7a16497",
+    "midi": "55ba8017a1cf1cc091e7c2bcdc9fadccbf010fdcced2d5720df66b48e0c84e5a",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 138,
+    "bass": 48,
+    "drum": 282,
+    "passing": 0
+  },
+  {
+    "seed": 119,
+    "simple": false,
+    "groove": "rnb",
+    "config": "3fed49c3ac6f5da5c4a8dcea4f3ebf301c1f2b79c149a9ac71be3e181909baf0",
+    "form": "2da1c3074409256d07dc7a91c95e50a7f0cc9fe3d53588abea842b9176707847",
+    "harmony": "11c3d3d0f6008129fce8421af9c32861e9453eb47ffba85b7c5091d0ac4148b8",
+    "grooveData": "2220809712fa3fab519fb62b8b97e6f201e310ef96dd807891375748bba964f0",
+    "midi": "3c649145794e586d9406282e744192d4ec8995385b78d8c8b654459ba1d7b593",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 42,
+    "comp": 328,
+    "bass": 74,
+    "drum": 440,
+    "passing": 13
+  },
+  {
+    "seed": 12,
+    "simple": false,
+    "groove": "rnb_halftime",
+    "config": "cfd862f9e48b05ff2be619efc578e91e730d8f3b11cbb414fdfe577ae16279d6",
+    "form": "f5b573179c8cdd45f2abd07a3274aeb3749fc391f55beb09680bbe30c6a08d44",
+    "harmony": "d4550164d823ad963d8e1e5455f7b4141e94529aa81a99667650ec0ffc4ada4c",
+    "grooveData": "c202f9632c72081bb7c85afd8e201f4735b25e272b24835785750cc1ff596107",
+    "midi": "1ea7804f024bbfab5fd981de9a3274a0fe176cf1e80270787b8b247f02cf833e",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 50,
+    "comp": 436,
+    "bass": 81,
+    "drum": 405,
+    "passing": 4
+  },
+  {
+    "seed": 16,
+    "simple": true,
+    "groove": "rnb_halftime",
+    "config": "b0e9baeaf0b16047a9d89b175be05758a9e495c842c5a1b8cd6b1d9a158efbce",
+    "form": "f22cacc328ece9b964ffb5bc876df2f69fb5d96935f1e74e4015226a33a41ce0",
+    "harmony": "9cf24701b590b0a734a9a4a3330352d407f38450ca0703bcb21c43686c4f98ad",
+    "grooveData": "c202f9632c72081bb7c85afd8e201f4735b25e272b24835785750cc1ff596107",
+    "midi": "bd48a6cf7418672d4d4f9c9be8b79ea5edae8a8f4652d16ec03f80a34b01e712",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 174,
+    "bass": 45,
+    "drum": 344,
+    "passing": 0
+  },
+  {
+    "seed": 36,
+    "simple": false,
+    "groove": "rnb_halftime",
+    "config": "2c1f5f9adc36ca48d02915ce93840e847b16414e1079b99f29473b060dfaab9a",
+    "form": "883724030725fe106cad8a27ea7c9bd0e124103a5beac7d417bd92826d92e1b4",
+    "harmony": "db4ae16982c94d2c151154c909adc52c61d4a6071bacec4e436de32bda9b7d5e",
+    "grooveData": "c202f9632c72081bb7c85afd8e201f4735b25e272b24835785750cc1ff596107",
+    "midi": "12fb8170f7c05a2bbfd44f560f47656afe563a3d37c6805e9017c0c692eb413e",
+    "roles": [
+      "primary",
+      "bed",
+      "answer",
+      "lift"
+    ],
+    "pad": 32,
+    "comp": 277,
+    "bass": 59,
+    "drum": 310,
+    "passing": 0
+  },
+  {
+    "seed": 40,
+    "simple": false,
+    "groove": "rnb_halftime",
+    "config": "5ef42aa5464a2b57d8ddf6eacd85eb4957dbfa6199056f979c14325e93f6076f",
+    "form": "1a71965cee65debf2f2bef04c8d8d8c3fcae4c8fa8bacac97f455e61f45b5cf3",
+    "harmony": "6ad7898858146fd132e0e3391a2d821a74fa2945d014b5b60e21003f5a144dac",
+    "grooveData": "fd8a83fd6d8b66e580349b4a4b818e63513bae6b9e4ceabc35b46bd5e5638c21",
+    "midi": "56ec068142cad39326f843a131e88fc8bc640b1fc8f5b9b24084871b3b513361",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 50,
+    "comp": 419,
+    "bass": 77,
+    "drum": 420,
+    "passing": 6
+  },
+  {
+    "seed": 66,
+    "simple": true,
+    "groove": "rnb_halftime",
+    "config": "83b8e3b9a838166b574c3d8f06607dba46e924040b8325d0518177e83eecce90",
+    "form": "a9699a3173ab3891d4b2d68b14d4bf8b4a1ec7a3ae189493a4b5981c84145f49",
+    "harmony": "c49d22c506a832db4ec67c2da11063929c36131443042d6b63212489506886d0",
+    "grooveData": "c202f9632c72081bb7c85afd8e201f4735b25e272b24835785750cc1ff596107",
+    "midi": "ce3195c51c4bd0207e6c7ee5b3fa84940b7fcea41714b4cbc09fa874200b9274",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 173,
+    "bass": 45,
+    "drum": 346,
+    "passing": 0
+  },
+  {
+    "seed": 86,
+    "simple": false,
+    "groove": "rnb_halftime",
+    "config": "ed6ea39b3dcc5c6a69dc91fac4436cacfb727c98421ce650c97f04cd18dbd91e",
+    "form": "82cad59e388a638b29e6cb0475648c2dede59a388bf26d40f0388b75c77cae38",
+    "harmony": "94db6ba1939a078eaa620698c8856f33d9611f35440c5202dbb87696f7e9d363",
+    "grooveData": "fd8a83fd6d8b66e580349b4a4b818e63513bae6b9e4ceabc35b46bd5e5638c21",
+    "midi": "37926d93e0a6d8b0addfbf10ee81ddbaf2ba39c75102b328170d1d46854fb7ec",
+    "roles": [
+      "primary",
+      "bed",
+      "answer",
+      "lift"
+    ],
+    "pad": 0,
+    "comp": 280,
+    "bass": 38,
+    "drum": 248,
+    "passing": 3
+  },
+  {
+    "seed": 99,
+    "simple": true,
+    "groove": "rnb_halftime",
+    "config": "fe3ccd9f97ed3bb9d8ce977c5f05c99c3551ffa6ce8fb0ddb0828901e7dc652f",
+    "form": "28c5e4daef1f6e1cd22eacbe563be8dd2446512d6a87aa60ee9f07f4a385d75d",
+    "harmony": "04e39a293a60d139416c09fa3385914a3581a706076e4fb786c5c7b918bccca4",
+    "grooveData": "c202f9632c72081bb7c85afd8e201f4735b25e272b24835785750cc1ff596107",
+    "midi": "1c2c3be3c80a97fcb43f37685c923fba7936b738f2ebf36db127889516237b7c",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 305,
+    "bass": 45,
+    "drum": 315,
+    "passing": 0
+  },
+  {
+    "seed": 117,
+    "simple": false,
+    "groove": "rnb_halftime",
+    "config": "b5c785ab4f6d64efeedd9998e0f214a76693d0f64687daa484ebb0e56137875f",
+    "form": "211e7143afcb5b448f1d2aa7179c5c8fcefe5463f2d04b5766928d46a877bad7",
+    "harmony": "d531e8bf250befbe9a405b95eb59d0eaf3f0f030b572bfb31a3e1dba9f7e5091",
+    "grooveData": "c202f9632c72081bb7c85afd8e201f4735b25e272b24835785750cc1ff596107",
+    "midi": "a880c1bf774299e9776213f34afa23c110a3f79388b8dbfca1834bf79203f95a",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 0,
+    "comp": 492,
+    "bass": 88,
+    "drum": 442,
+    "passing": 13
+  },
+  {
+    "seed": 129,
+    "simple": true,
+    "groove": "rnb_halftime",
+    "config": "ef6462842b70e27ddb50fc285d69b1026b4b77dab7e091b1fcc44c4b1091d1e2",
+    "form": "fc384786c151eed2826ce519cfecb1711b5c3249b3625ac5aadd478f85bb190c",
+    "harmony": "8746974ddc61937d6574d8a76769e74fa55c4ddcf19b71d5d4a3b3e587ccefd7",
+    "grooveData": "c202f9632c72081bb7c85afd8e201f4735b25e272b24835785750cc1ff596107",
+    "midi": "4ee21687807e7ee777509860302de94883aee62736696540f28d1e9334280df2",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 138,
+    "bass": 37,
+    "drum": 272,
+    "passing": 0
+  },
+  {
+    "seed": 130,
+    "simple": false,
+    "groove": "rnb_halftime",
+    "config": "b836b833c21807f9695d153f7a83d4d953f1b1e5c6c0b5b1fdcbba3293633a99",
+    "form": "2c1dc061d7ea49793ba6b3ff14f1fdc6c80c95b71a49eee452161a3cb41bb4fd",
+    "harmony": "cca3bd8dcc9756909d80ea77c62fae8e5c99320f31b061708eb73e9454564fd1",
+    "grooveData": "c202f9632c72081bb7c85afd8e201f4735b25e272b24835785750cc1ff596107",
+    "midi": "761686e36abe13c9cb71e1f076b37cd12922e96e60265b319c00bdcdb6c5d10b",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 47,
+    "comp": 495,
+    "bass": 88,
+    "drum": 465,
+    "passing": 7
+  },
+  {
+    "seed": 2,
+    "simple": true,
+    "groove": "pop",
+    "config": "c06f7bf9ea0c375af0020dfb981377cd00ef5985048682253a0410f1cde2e714",
+    "form": "d818ef258e74331e98ac204721db613b4b9d8a93d4d91be0418845433ecfbc0e",
+    "harmony": "c47b69a72b784ca9137699744f153fd4ccba1ba2b802c0ff7babfc75d6b80872",
+    "grooveData": "265ffc213bbf081806e40719e04c83ba0a8ee5f0eb2673daa63f3fcbe72ac0f1",
+    "midi": "99218b68b525015ab5348122420a40e1b87ae57d7a921a275293a292ef336154",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 170,
+    "bass": 61,
+    "drum": 310,
+    "passing": 0
+  },
+  {
+    "seed": 8,
+    "simple": true,
+    "groove": "pop",
+    "config": "fef0dfd077abb265a2ecdb9b3f77be2b23a8d15bde9494b76b6d70f591aaa8fe",
+    "form": "815201dad033ea281d5eedb23554c4c9f8b9dee573e05345e4a72bd10997f3a2",
+    "harmony": "2fc9f77da84116b0aea32e9236a267480a1a4a4bffab7f36236a37699b603e86",
+    "grooveData": "265ffc213bbf081806e40719e04c83ba0a8ee5f0eb2673daa63f3fcbe72ac0f1",
+    "midi": "19dd1c46b80c994fbf701881f4821b28422942b3b36b4ba03643a6dcf0863a51",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 142,
+    "bass": 70,
+    "drum": 338,
+    "passing": 0
+  },
+  {
+    "seed": 17,
+    "simple": false,
+    "groove": "pop",
+    "config": "0d5c3b0aeff733aba2f43fc27983a1fe70f92c09be2dd3a21097e6c49f7586a4",
+    "form": "0bb02c2a577e53d63076b577d5ba38117f2524465464d6b6f16ebe777bf1c060",
+    "harmony": "0b54583f11af5997d502b240d1e1573f81ff11b0d78b926a4f5cb5c1e0f24463",
+    "grooveData": "265ffc213bbf081806e40719e04c83ba0a8ee5f0eb2673daa63f3fcbe72ac0f1",
+    "midi": "72f72104be08002de86381aa77bcf4d6eec6df5626f8b7e2d408cfab0777daa8",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 53,
+    "comp": 521,
+    "bass": 213,
+    "drum": 523,
+    "passing": 17
+  },
+  {
+    "seed": 19,
+    "simple": false,
+    "groove": "pop",
+    "config": "70d644efe8d62e8cfedb34ad6067c72bbc154266ddc853aa7137059c0ae03756",
+    "form": "7a4dd2119ef211be02e65784ac63cf10480d6e4647ad67ea13cb008f41977583",
+    "harmony": "dbc21c88141ff54319d2fc5d36ca4a8e9b2f8d325e194a95136287da0b306731",
+    "grooveData": "321224ee7e48b61c6e320cf5306cf7b6060866a218cf2c7fdccef43e2a9bc7c1",
+    "midi": "d0e462bdd7f2b6d90f72372ba25c0a43791d19401c5bb74e295dae27f888aa2a",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 53,
+    "comp": 447,
+    "bass": 138,
+    "drum": 255,
+    "passing": 12
+  },
+  {
+    "seed": 34,
+    "simple": true,
+    "groove": "pop",
+    "config": "9fcca8fc962825951f61ecd3b738ecf4c3561f7178098f5a25b6ee90b0a28b22",
+    "form": "37142512b01af081fea3ab61aba00ed65b0ee039574c83e485dc84e0d99a1a9d",
+    "harmony": "06aabb76eec5741b225d91e42596cf349a7185da6079e903d80e4629fe75257f",
+    "grooveData": "321224ee7e48b61c6e320cf5306cf7b6060866a218cf2c7fdccef43e2a9bc7c1",
+    "midi": "0808660c7f53e93f01c09604ac88c17594eddaa044b86d870d28479e3ae01885",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 293,
+    "bass": 72,
+    "drum": 329,
+    "passing": 0
+  },
+  {
+    "seed": 44,
+    "simple": true,
+    "groove": "pop",
+    "config": "f402e2d32b580d1f8220748231f842455ba8a31864200d40e98b55ea978ef48f",
+    "form": "59c451f0960061f8b3a4718b50d6facb70db732de9edd762324759f0a82f349e",
+    "harmony": "fa417e5572840c02786bf14f8e9c387f13032bd7d253220013fac4ed2796c552",
+    "grooveData": "265ffc213bbf081806e40719e04c83ba0a8ee5f0eb2673daa63f3fcbe72ac0f1",
+    "midi": "62f12d3a2846809237ccdda6ca8efe2fe8c615a0e492395905df738771766a98",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 148,
+    "bass": 70,
+    "drum": 354,
+    "passing": 0
+  },
+  {
+    "seed": 47,
+    "simple": true,
+    "groove": "pop",
+    "config": "88524bc9f92d96edbaaf46816cb1516db9596287f54087478a28432b97c1bd2c",
+    "form": "d1a5a5d390eb2c1ead663a9ead7bcdfe0169c9cc9db2926b139d30765e58f9f5",
+    "harmony": "caaee14ee7cf9138ffc7962f23c0ff30ed3ab83480be026e1791a672af17bf0f",
+    "grooveData": "321224ee7e48b61c6e320cf5306cf7b6060866a218cf2c7fdccef43e2a9bc7c1",
+    "midi": "41e30d7155e433c7a4a3cf4607300099b742445f53be4f53a63a14696532b88b",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 100,
+    "bass": 39,
+    "drum": 196,
+    "passing": 0
+  },
+  {
+    "seed": 64,
+    "simple": true,
+    "groove": "pop",
+    "config": "260008180a0512cf83bcaa987444525753d2f455df68e97b98489b61ccba6901",
+    "form": "b1cea2b1aaf65d26d4c964c4dbc08c0a5f1417ff793e6dd85391302de3ec8f0f",
+    "harmony": "c8dba7569fbea2217f0554ec3b63e61370b17c3a31871eb87cbdd74ac597f955",
+    "grooveData": "321224ee7e48b61c6e320cf5306cf7b6060866a218cf2c7fdccef43e2a9bc7c1",
+    "midi": "e5c7558bccfe1db4947f0ea5a67c5d9fc2a70eece22b00724feea692f7685cb0",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 190,
+    "bass": 64,
+    "drum": 286,
+    "passing": 0
+  },
+  {
+    "seed": 68,
+    "simple": true,
+    "groove": "pop",
+    "config": "52aac15f32c294ff2fcf8de5aca611e3bef2a6743b1df10f3f4b6a977548f686",
+    "form": "1a597394ffb8b52523188858f935db8e29796bc410b4865f3d90a5e6744a7011",
+    "harmony": "9b10c423efe01677661750eee354d0b2b56b757534f6658a1f180aac225b4b1f",
+    "grooveData": "321224ee7e48b61c6e320cf5306cf7b6060866a218cf2c7fdccef43e2a9bc7c1",
+    "midi": "77e9d37aa3d19a23f5b983f6bc124c63ea8a28efb556c3ce434a141a91c97830",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 143,
+    "bass": 45,
+    "drum": 220,
+    "passing": 0
+  },
+  {
+    "seed": 71,
+    "simple": false,
+    "groove": "pop",
+    "config": "528b34c1a3375df1a405cf45cd1bb7851ff38a69b95631d9ee366cb066090663",
+    "form": "2258c4054c2c8e3e5f65e68647407f34876af8edbfebbe3ed1183ad5031a2f3b",
+    "harmony": "777d76426192c3ed09030d18de2a6bcd6161bccb64d4241e574d107f43517248",
+    "grooveData": "321224ee7e48b61c6e320cf5306cf7b6060866a218cf2c7fdccef43e2a9bc7c1",
+    "midi": "35d4239a88e37dc20e1272b235b82e49dee317c3f31c375915854a9ad821ee5f",
+    "roles": [
+      "primary",
+      "bed",
+      "answer",
+      "lift"
+    ],
+    "pad": 40,
+    "comp": 344,
+    "bass": 109,
+    "drum": 214,
+    "passing": 10
+  },
+  {
+    "seed": 1,
+    "simple": false,
+    "groove": "pop_16th_ballad",
+    "config": "46f91befbd5b5573e36b38c9c68818d8eea4e11095d97fe163084d5f6bbbe876",
+    "form": "92a3a071551948caa16a8dd669282ec8e82d4b5b3c47a469883c363e2a7caffe",
+    "harmony": "302eedbffb26582c243ceb58b8c46665953d579e46b2537466357c66ac43e2b1",
+    "grooveData": "bfcbdc74cb6db8297cc520be20ee9d6b13bd980b8b4f868afb91b7ea6307c281",
+    "midi": "7b1c45eb18ad0243e58041a61960f5298ddf6466da43e085b8b316f28582194a",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 51,
+    "comp": 402,
+    "bass": 72,
+    "drum": 414,
+    "passing": 4
+  },
+  {
+    "seed": 3,
+    "simple": false,
+    "groove": "pop_16th_ballad",
+    "config": "6b81f3b4fe3174d16b5e667c73a8f728dba921280c15fe748b567034493030fc",
+    "form": "8fec6df6a1d27553196c1e51f04dec351114891237251abaae9fa5289dbf0ea5",
+    "harmony": "43e5bbe84a71bba0fcd7e240300960571b2d85bb21e747898779fed06f1a0465",
+    "grooveData": "bfcbdc74cb6db8297cc520be20ee9d6b13bd980b8b4f868afb91b7ea6307c281",
+    "midi": "d54749bea0482d5a99b605c05a460c1b9a6de5b4edbcb8764102290a8f2fefbd",
+    "roles": [
+      "primary",
+      "bed",
+      "answer",
+      "lift"
+    ],
+    "pad": 28,
+    "comp": 357,
+    "bass": 59,
+    "drum": 377,
+    "passing": 2
+  },
+  {
+    "seed": 9,
+    "simple": false,
+    "groove": "pop_16th_ballad",
+    "config": "33bd2a6a48415bb6e95edac4340d123ed264f5474e53cb3f4c7e7d9c74c408fb",
+    "form": "6d98d59524e8562230fa5acc114981f7e863613f244ccfb7391b635fc5b8ed11",
+    "harmony": "802aa032bce5cd8f5ac8dfdc6ab7e8c43300e5adb466aef8094e5e6a48282f22",
+    "grooveData": "e79f3762f52ae5f030ff81ce796e3146f97c8f94bb0708f349108f674fdf038e",
+    "midi": "201597bdeb42cb659420893e0839002b1959d71cd6f5620ccabe7a6755586a39",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 53,
+    "comp": 466,
+    "bass": 119,
+    "drum": 814,
+    "passing": 4
+  },
+  {
+    "seed": 48,
+    "simple": false,
+    "groove": "pop_16th_ballad",
+    "config": "75870f8cd68b311f805986ca12e64cdeb6feafde5cfa48c636b8a65981c7bda5",
+    "form": "87fa4d94b46b307722cb2263e3e00ce55a358fd712fdf3a42cb00d4eaa9d9cc6",
+    "harmony": "030f2275cadf35a6e8ff6cfe06dffe6b067ab3f59feff0d701dc7894859efb66",
+    "grooveData": "bfcbdc74cb6db8297cc520be20ee9d6b13bd980b8b4f868afb91b7ea6307c281",
+    "midi": "87e8a994281aab6229a50e98a239abf65da2e7af00ebf64a17cec6ce1c1ecfcb",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 46,
+    "comp": 535,
+    "bass": 74,
+    "drum": 424,
+    "passing": 3
+  },
+  {
+    "seed": 49,
+    "simple": true,
+    "groove": "pop_16th_ballad",
+    "config": "af94feeb7d8be72e189113c6cfe60e565c1a0ab5bc7a3812204cd5ab1baa6958",
+    "form": "1f700a2f33a6eb5dcf38cbbb176dc6c802dc043636aad0906f892bd20060a6aa",
+    "harmony": "113e5d0414434eaaa75a0fd54f7bede11c2e9a82953c244ba3663b087a0f4ad0",
+    "grooveData": "bfcbdc74cb6db8297cc520be20ee9d6b13bd980b8b4f868afb91b7ea6307c281",
+    "midi": "58d154a799633825994bdd5a7833f639a56b1e6d4bb380dca8f16fdde1aa252c",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 137,
+    "bass": 40,
+    "drum": 398,
+    "passing": 0
+  },
+  {
+    "seed": 53,
+    "simple": false,
+    "groove": "pop_16th_ballad",
+    "config": "03b09a7eec8d6bdf50c231ef8ec50f7a00fd7724031b7d1f6406a86dae2e071f",
+    "form": "118af80e50580af140abbdb34d7071c1d71e79af68e3e4a1baa036afcdfe6cc7",
+    "harmony": "2dad50a3799c184c618c26e9fb302474230c7cc8cc7a76199029db8d4f0aa73b",
+    "grooveData": "bfcbdc74cb6db8297cc520be20ee9d6b13bd980b8b4f868afb91b7ea6307c281",
+    "midi": "c89bd674a4b57e2766b9dbf991c6e1c28543924e76ed2a3a3c1c4a82cd183f96",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 51,
+    "comp": 392,
+    "bass": 119,
+    "drum": 611,
+    "passing": 9
+  },
+  {
+    "seed": 58,
+    "simple": true,
+    "groove": "pop_16th_ballad",
+    "config": "7307f0c5cb265358f981b0bdce6a5b59a51caf607e653dedf7405a18cf026f79",
+    "form": "71c7b6adcbb03f8aa23bb4baa336ac5a30a29b5a4a572333802797c45dc6d3bb",
+    "harmony": "d82ae9755ffef1cba67f5054353e6c9b9eb3ab1627b7cd35b01713c45ed6cff3",
+    "grooveData": "e79f3762f52ae5f030ff81ce796e3146f97c8f94bb0708f349108f674fdf038e",
+    "midi": "4adb068630cd70c828c7e14514962af024d4ec68dfab09ad024c15b168b06aef",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 269,
+    "bass": 40,
+    "drum": 324,
+    "passing": 0
+  },
+  {
+    "seed": 77,
+    "simple": true,
+    "groove": "pop_16th_ballad",
+    "config": "4ca52a8569de89f7dd964291fdc21bf795340e161f3aa577e68a0c90b3985f68",
+    "form": "7be82b7b29765a843e4cd1e62ff029c8f1eac82d7487c608fedd76e49963ada3",
+    "harmony": "e8d51c3524ba11ff4ab5eeb40bc444a0261a0d270594a6294bec802cafe52ce3",
+    "grooveData": "e79f3762f52ae5f030ff81ce796e3146f97c8f94bb0708f349108f674fdf038e",
+    "midi": "4df05f494539af3cca6be3c25455ba5cce47f4ef71b793a4401732b4549b82c0",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 99,
+    "bass": 29,
+    "drum": 232,
+    "passing": 0
+  },
+  {
+    "seed": 78,
+    "simple": false,
+    "groove": "pop_16th_ballad",
+    "config": "626373f2fb864dee9224943fe86c5f3373334a546eaa17eab5b69817567db0cc",
+    "form": "c75edc7fcbc7dc96361afaee0f4035e6acf84c0e44d7b4ee8d41732a99a08c2c",
+    "harmony": "c7828e2a096a2467d7db2c8f5269bfa89c2cce4675173870134e45a0aabab956",
+    "grooveData": "bfcbdc74cb6db8297cc520be20ee9d6b13bd980b8b4f868afb91b7ea6307c281",
+    "midi": "fa62c6f1f437bbc5b263697b823f371370d7a9e15b28d3637a9aef63b23cfc73",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 44,
+    "comp": 392,
+    "bass": 88,
+    "drum": 481,
+    "passing": 4
+  },
+  {
+    "seed": 108,
+    "simple": true,
+    "groove": "pop_16th_ballad",
+    "config": "b3def340800ab11a5a9662972e86a462f065beadb3135c159d8159fef221ace5",
+    "form": "9ff5b16b91898651103ab104a4be390cb3aed98d05a2b0f89be747a5a26aa542",
+    "harmony": "626680ffa534838454f90a3709b030a4072c72f5996dc3b41b264ffc13ffe005",
+    "grooveData": "e79f3762f52ae5f030ff81ce796e3146f97c8f94bb0708f349108f674fdf038e",
+    "midi": "e6b0e86dd99bcc16f8d9e516fdf56723ef69b579ea90e6f33ce044a639f01062",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 228,
+    "bass": 38,
+    "drum": 286,
+    "passing": 0
+  },
+  {
+    "seed": 5,
+    "simple": false,
+    "groove": "pianosong",
+    "config": "802454aa6f68e934c09c1ecd21010ba64e4b7d7e1573d488bb64ea2f994367f4",
+    "form": "57f135341306406cb4a4a11aa92d51101068052fbc68c129951a4841921fe402",
+    "harmony": "ea15325fc641dd58085cbf96b1ae46dfc7caa285be85cf5611d30d4a647b526d",
+    "grooveData": "1c1ee8a4ba73fdf02518f469dd2caa4bd9f4ef306f71b5a6ae263eab5945f8f0",
+    "midi": "cf6db450b7001eb2b02104debce97f7da772a0c24a64436c61ee04f658ae6492",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 29,
+    "comp": 596,
+    "bass": 0,
+    "drum": 304,
+    "passing": 11
+  },
+  {
+    "seed": 7,
+    "simple": false,
+    "groove": "pianosong",
+    "config": "4e512b4e3e49af235b893c825f418526fb0c87284ce79246c29bd1a0a2347775",
+    "form": "dd4f1240e8ac0c927d1a809e11b82ebae2e7f6b1590671f4182237357455ba99",
+    "harmony": "7f838fca37ce226012d0d3d2189447698154df5bb0654d1465616a67a01e008b",
+    "grooveData": "1c1ee8a4ba73fdf02518f469dd2caa4bd9f4ef306f71b5a6ae263eab5945f8f0",
+    "midi": "9b00266605b216bf11dfeed8cb6aeedabeaee3d499c8f8f5ea2304910ec1b5cb",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 21,
+    "comp": 565,
+    "bass": 0,
+    "drum": 138,
+    "passing": 10
+  },
+  {
+    "seed": 14,
+    "simple": true,
+    "groove": "pianosong",
+    "config": "1f542a92423f989137a0029108cd3793e557d9b902f149970b0319e06cb55e00",
+    "form": "cbc68688e81ed5209223b090ac32f6898cbbeb4a66a60fc88780cffaeb9e2100",
+    "harmony": "00bebe826117bb838577a2b38f9d73e0e2db5d368d61b0685e226d7530277bbe",
+    "grooveData": "91b32fc5c30099a775b6ce52c5ba4c2aa11f6838fe702383ad1382fef68dd8d2",
+    "midi": "84c0471dd67df7cb9b297138f4c4382bc45e86b9257e16a53185fbc20508396a",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 345,
+    "bass": 0,
+    "drum": 257,
+    "passing": 0
+  },
+  {
+    "seed": 37,
+    "simple": true,
+    "groove": "pianosong",
+    "config": "1fd2f71979a08ab435103acb0020f266ec325386e6cacd869548b49e027a6edb",
+    "form": "6e3a63101b11afbdd96e330a66c59e1276cf8c851739ca70ad5b830a3c441b8e",
+    "harmony": "d4f9da76ded13bac49a3c48a01cad367218f8613d4bc3faf4735139e13171ed1",
+    "grooveData": "91b32fc5c30099a775b6ce52c5ba4c2aa11f6838fe702383ad1382fef68dd8d2",
+    "midi": "656e3752eec55d7c920d267c8c02af824bdf759e08f0665a7de5eb39eb41f4a2",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 320,
+    "bass": 0,
+    "drum": 257,
+    "passing": 0
+  },
+  {
+    "seed": 39,
+    "simple": true,
+    "groove": "pianosong",
+    "config": "d3f6a70d4c3a0dbbc4bf2485386e22222c240a892048ce8332472558f9e1d347",
+    "form": "4aeada3aced3e3e2bd07b4ec76ffd2aaf5b20b9eb6778f7ea837e676839fc915",
+    "harmony": "bd573403558af5278e16702085f84a6e30255994afc6e3525f350c7bac95d8c2",
+    "grooveData": "91b32fc5c30099a775b6ce52c5ba4c2aa11f6838fe702383ad1382fef68dd8d2",
+    "midi": "9fae0a0d50e240409696a815eb617ca0104c2205806e1e48ee672a3504255b14",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 278,
+    "bass": 0,
+    "drum": 183,
+    "passing": 0
+  },
+  {
+    "seed": 42,
+    "simple": true,
+    "groove": "pianosong",
+    "config": "14fa5c7102b0d98fc9ee6620ff436b076f62564ed06f12f50fe561bbd0401e2a",
+    "form": "db279082863e34730b0445506372bef6b245403ceec8a5cd0c3767bc02d3d647",
+    "harmony": "3d4692bd951ee6e59d34195b3da8865449e08d9ba83d3c3da8bf8a2fe8242ab5",
+    "grooveData": "91b32fc5c30099a775b6ce52c5ba4c2aa11f6838fe702383ad1382fef68dd8d2",
+    "midi": "ed1b780c06dcdef335024018f6996de6359884cc73ac3bf11b9e41365f6eea77",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 315,
+    "bass": 0,
+    "drum": 257,
+    "passing": 0
+  },
+  {
+    "seed": 57,
+    "simple": false,
+    "groove": "pianosong",
+    "config": "f3b793b9c01b003f1f59b2df19bfa73b7de1cd2f9fad7896a7528b8b3a504168",
+    "form": "1e594f54d0d63ca2dd937aa20b48061016926ebc3af0077a80681f29b5f57e24",
+    "harmony": "bfdfcb9f48e18044328b394236625f68a243ab7fe5777c7f1518df14cf0437b4",
+    "grooveData": "1c1ee8a4ba73fdf02518f469dd2caa4bd9f4ef306f71b5a6ae263eab5945f8f0",
+    "midi": "b4cd1ac82751a5865c7057894b58acaef3e0e8d2be5c64bdeab3be52f490f975",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 28,
+    "comp": 545,
+    "bass": 0,
+    "drum": 304,
+    "passing": 14
+  },
+  {
+    "seed": 84,
+    "simple": true,
+    "groove": "pianosong",
+    "config": "65f4c43fd227ab5272ae1529d42911f07e900990c627da6a06c6dbddd9960c5b",
+    "form": "a98e3e55919505a5d9c5863f35036a75971000b503b8ad8bdd3558b4fc34f36b",
+    "harmony": "c54f950a87f3b44d28af5db9c42d9648840b147275b9eab441d0962bddc57e6c",
+    "grooveData": "91b32fc5c30099a775b6ce52c5ba4c2aa11f6838fe702383ad1382fef68dd8d2",
+    "midi": "d3f6a1d7c0d760952d5603517effd7444c44d3579350ab0ed1c61b083338d6f4",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 273,
+    "bass": 0,
+    "drum": 183,
+    "passing": 0
+  },
+  {
+    "seed": 88,
+    "simple": true,
+    "groove": "pianosong",
+    "config": "88e7970d559937c42673f3351b8beed85edecbbda91a6444e12c82b040f4b681",
+    "form": "e9ad9f759fba28d738d30f81b33a0badc9a5a5ef6b88452425db72921c126bce",
+    "harmony": "927d8613c3ec929e68eefc7716669ed5bdf04e9352b06b742be366d2470dfb17",
+    "grooveData": "1c1ee8a4ba73fdf02518f469dd2caa4bd9f4ef306f71b5a6ae263eab5945f8f0",
+    "midi": "22c5324d6e748a1a38f93ad5e640ec870268de60ff3dc5986b9c64ec38279b25",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 302,
+    "bass": 0,
+    "drum": 205,
+    "passing": 0
+  },
+  {
+    "seed": 91,
+    "simple": false,
+    "groove": "pianosong",
+    "config": "56b74995de422780305393db56ade31b0004dfa9752415d331a3735d83cf5f23",
+    "form": "f9250f1187c7818902f4931362207844896af042dd0d29c48ae69daa263382f7",
+    "harmony": "95450c964efd992c89e23d575040d9f2b673bd4ebcbc9d6473b64381ea10dda4",
+    "grooveData": "91b32fc5c30099a775b6ce52c5ba4c2aa11f6838fe702383ad1382fef68dd8d2",
+    "midi": "cafa867a84fdf81a5afd006e5c4ab29776c383053f97eeb6a14fa2e4d46c08c0",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 30,
+    "comp": 582,
+    "bass": 0,
+    "drum": 387,
+    "passing": 14
+  },
+  {
+    "seed": 4,
+    "simple": false,
+    "groove": "pianosong_cinematic",
+    "config": "2eff61d11e1c4c6a976450264c50aa60a0949104dabb179a00f636f4024d0214",
+    "form": "c2810bcc206150972a1fc3bd08698feedf2bdee3abb5f6d9959ef9cc99756612",
+    "harmony": "7365c96a7f28258afe000cabec93ca0a9f768e18d57c433ea2989c556d56dd42",
+    "grooveData": "1018697d0d6f2751b7b867678ebc236c63fab07dcf8445ba8df67405f3f8a829",
+    "midi": "91f53f1ebba34d461ad7a82751c4bd5f8a3140b5c64c8ca8781f8fa10e609bbb",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 44,
+    "comp": 633,
+    "bass": 54,
+    "drum": 204,
+    "passing": 3
+  },
+  {
+    "seed": 10,
+    "simple": false,
+    "groove": "pianosong_cinematic",
+    "config": "7fd66189969fc5ab46399fd298993cce011ad144e9f4ee766ea58a6905991fac",
+    "form": "684460e37080041ad8d53c37b4202a57ceb2ad76e9d6f8aab06b721734848064",
+    "harmony": "eeb518f4c2b61f4189c4bd309afd4d99a7a04afc09f52e6e5e85ace245585592",
+    "grooveData": "1018697d0d6f2751b7b867678ebc236c63fab07dcf8445ba8df67405f3f8a829",
+    "midi": "9da1f30a96adacf79a3633827d589cb78267a0132313773b3b3be30489abf6cb",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 31,
+    "comp": 472,
+    "bass": 38,
+    "drum": 154,
+    "passing": 3
+  },
+  {
+    "seed": 23,
+    "simple": true,
+    "groove": "pianosong_cinematic",
+    "config": "eca86d76e8e6375e328a27af1a38ed3aecd39542a99542b13e5417fed80c3a55",
+    "form": "3c5ba15ecf29164ecda50ec800cc895574f1c685f729d7bf845438b0f37860d3",
+    "harmony": "b5840070c49f546571740471ef49360e953125dc3ca0bccc40bab029764cd2c2",
+    "grooveData": "1018697d0d6f2751b7b867678ebc236c63fab07dcf8445ba8df67405f3f8a829",
+    "midi": "549889b274e7f7d808719f627da6c6411c0dd364bfe0874669841d0005549d4c",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 309,
+    "bass": 39,
+    "drum": 198,
+    "passing": 0
+  },
+  {
+    "seed": 29,
+    "simple": false,
+    "groove": "pianosong_cinematic",
+    "config": "040c6122ea2c68c49f0740bd902ebe8ffa55d4445f5da6ba1d554a05a326cfc2",
+    "form": "849b6cee737beced598ce08b35f3dbc2772f47f038e032da355133542a2087bf",
+    "harmony": "ef3d296e1798dd8c33b6afc8790201ad169ccfa9dc4a4bb098b3c31fdc7f9b9c",
+    "grooveData": "d3416fa28588b08c409e2feff417c5bf24f474ac5a9f7a408fe25b608c6ba208",
+    "midi": "98cddb725d42e1fbfe053f3d63cce3f3a94d41887aa7a268001401b2a38fac9a",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 47,
+    "comp": 573,
+    "bass": 32,
+    "drum": 158,
+    "passing": 3
+  },
+  {
+    "seed": 32,
+    "simple": true,
+    "groove": "pianosong_cinematic",
+    "config": "ff13b1794d574cd7d0037eb52f44aefc7440d0f9017c1db690ac8d19e5f28b04",
+    "form": "11767549adc3eed71e8ba73c95e835bb9057d174152718a01476e5190a9f0cdd",
+    "harmony": "45eb09001493e4cf09019bbb4a36d2cd32176a4e1fef5c527faf79552f0d3239",
+    "grooveData": "d3416fa28588b08c409e2feff417c5bf24f474ac5a9f7a408fe25b608c6ba208",
+    "midi": "a632dbf2d8a64abcb2ec083ef198ca86d070794d35b62e87f51cbf4624ba845e",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 263,
+    "bass": 26,
+    "drum": 104,
+    "passing": 0
+  },
+  {
+    "seed": 45,
+    "simple": false,
+    "groove": "pianosong_cinematic",
+    "config": "60ccb0b0690c59d03986209d2fdd0d1cdde69da1bed14d6618b007f2bd4c7cac",
+    "form": "d2882228e307fee6fa838404c2b1f5c263e08097c1cb14ff3d4faf64fca073d6",
+    "harmony": "75424d93734c5af2e6be86bb9cdff6297edf2a5cd500d7ebc04c4698b22bd3ef",
+    "grooveData": "1018697d0d6f2751b7b867678ebc236c63fab07dcf8445ba8df67405f3f8a829",
+    "midi": "2db2cdc812414094f6a21f07ea67381e2573a2308c758db9e2df86f9b81fd874",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 57,
+    "comp": 531,
+    "bass": 38,
+    "drum": 141,
+    "passing": 3
+  },
+  {
+    "seed": 60,
+    "simple": false,
+    "groove": "pianosong_cinematic",
+    "config": "7fc82f2fc95bdb75c6ad0eeded4da3fec726a47203045852d6d5083b8d479e0f",
+    "form": "5ab207d1f359dd8216e5c3c788998a82837c92f8a4d548ffa3c0e2cfef82face",
+    "harmony": "64e6ee0091c03efc9bfeddf0efc228464e8ea310951e0ff37a92f6d4661ac075",
+    "grooveData": "1018697d0d6f2751b7b867678ebc236c63fab07dcf8445ba8df67405f3f8a829",
+    "midi": "d6cef2cd73cf7cdfb31dc674c3f71fd341b32411d453b75bdaed4cd86e318451",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 34,
+    "comp": 455,
+    "bass": 23,
+    "drum": 91,
+    "passing": 0
+  },
+  {
+    "seed": 65,
+    "simple": true,
+    "groove": "pianosong_cinematic",
+    "config": "9f5d9414dbe94148237ab544db6d31440d1d1df5d99d20d72f70969d29de15fc",
+    "form": "0ff502cb21c538c8436255e68a4c8c664287d5f1e75b3b536922773b0a732c36",
+    "harmony": "cc108024f61ff2565fc5f9b7bb87687183da6ca00d2f9bb24ad46337e0b210ca",
+    "grooveData": "1018697d0d6f2751b7b867678ebc236c63fab07dcf8445ba8df67405f3f8a829",
+    "midi": "e2b4087a6d6b9b860a5952495899420f61544ea1edbff884023056e472fe185e",
+    "roles": [
+      "bed"
+    ],
+    "pad": 0,
+    "comp": 162,
+    "bass": 18,
+    "drum": 88,
+    "passing": 0
+  },
+  {
+    "seed": 69,
+    "simple": false,
+    "groove": "pianosong_cinematic",
+    "config": "4fe89be5f566db18a57a85dec177e2856ac09c5b4d950d64fcbc23b0df56af3b",
+    "form": "6b3eba08e3f83190c1bda1e24fcef23b3014c52b8101ec2bee79dd674810042e",
+    "harmony": "99dfd30fad9a406bb85e14dbe4a913f4f869a0d96fbfd49faa38b001c05dc096",
+    "grooveData": "d3416fa28588b08c409e2feff417c5bf24f474ac5a9f7a408fe25b608c6ba208",
+    "midi": "91fd5f3b367565ceee2bbc20cc25067eb69e7b94f3fce02753257b848624dae0",
+    "roles": [
+      "primary",
+      "bed",
+      "answer",
+      "lift"
+    ],
+    "pad": 36,
+    "comp": 424,
+    "bass": 28,
+    "drum": 127,
+    "passing": 5
+  },
+  {
+    "seed": 83,
+    "simple": false,
+    "groove": "pianosong_cinematic",
+    "config": "e2af819a3a48e62e1454377451962c7666f14c5e56673d1da057bb11f417cdc1",
+    "form": "a5ec6d241954b1e7b6a93b9352c217aaa8456f08d80a8da598fdc6bbab33f84b",
+    "harmony": "9fb61a0a8f1521a7e4c3cbf239db80e7124bc67ecede52d2b7984d35148c043f",
+    "grooveData": "1018697d0d6f2751b7b867678ebc236c63fab07dcf8445ba8df67405f3f8a829",
+    "midi": "baf6a2413872646f0dabdd78b603289d07b41cdcb6c8027105a7527e53ee8b89",
+    "roles": [
+      "primary",
+      "lift",
+      "bed",
+      "answer"
+    ],
+    "pad": 34,
+    "comp": 468,
+    "bass": 38,
+    "drum": 154,
+    "passing": 7
+  }
+]

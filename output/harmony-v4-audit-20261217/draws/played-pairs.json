@@ -1,0 +1,504 @@
+{
+  "all": {
+    "n": 50000,
+    "A": {
+      "pairs": 50000,
+      "sameTemplate": 6807,
+      "sameFour": 5867,
+      "sameFull": 2921,
+      "differentTemplateSameFour": 22
+    },
+    "B": {
+      "pairs": 35821,
+      "sameTemplate": 4903,
+      "sameFour": 4457,
+      "sameFull": 2494,
+      "differentTemplateSameFour": 16
+    },
+    "C": {
+      "pairs": 50000,
+      "sameTemplate": 10769,
+      "sameFour": 6199,
+      "sameFull": 4004,
+      "differentTemplateSameFour": 1
+    },
+    "combo": 415,
+    "anyFull": 8517,
+    "allFull": 132
+  },
+  "byMode": {
+    "pop/major": {
+      "n": 6569,
+      "A": {
+        "pairs": 6569,
+        "sameTemplate": 622,
+        "sameFour": 516,
+        "sameFull": 194,
+        "differentTemplateSameFour": 22
+      },
+      "B": {
+        "pairs": 6569,
+        "sameTemplate": 504,
+        "sameFour": 344,
+        "sameFull": 133,
+        "differentTemplateSameFour": 0
+      },
+      "C": {
+        "pairs": 6569,
+        "sameTemplate": 1179,
+        "sameFour": 458,
+        "sameFull": 257,
+        "differentTemplateSameFour": 0
+      },
+      "combo": 8,
+      "anyFull": 561,
+      "allFull": 0
+    },
+    "pop/minor": {
+      "n": 3451,
+      "A": {
+        "pairs": 3451,
+        "sameTemplate": 618,
+        "sameFour": 618,
+        "sameFull": 252,
+        "differentTemplateSameFour": 0
+      },
+      "B": {
+        "pairs": 3451,
+        "sameTemplate": 588,
+        "sameFour": 572,
+        "sameFull": 304,
+        "differentTemplateSameFour": 0
+      },
+      "C": {
+        "pairs": 3451,
+        "sameTemplate": 1123,
+        "sameFour": 775,
+        "sameFull": 321,
+        "differentTemplateSameFour": 0
+      },
+      "combo": 56,
+      "anyFull": 756,
+      "allFull": 11
+    },
+    "pianosong/minor": {
+      "n": 4015,
+      "A": {
+        "pairs": 4015,
+        "sameTemplate": 821,
+        "sameFour": 821,
+        "sameFull": 338,
+        "differentTemplateSameFour": 0
+      },
+      "B": {
+        "pairs": 4015,
+        "sameTemplate": 667,
+        "sameFour": 632,
+        "sameFull": 299,
+        "differentTemplateSameFour": 0
+      },
+      "C": {
+        "pairs": 4015,
+        "sameTemplate": 994,
+        "sameFour": 706,
+        "sameFull": 192,
+        "differentTemplateSameFour": 0
+      },
+      "combo": 51,
+      "anyFull": 770,
+      "allFull": 2
+    },
+    "boombap/major": {
+      "n": 4361,
+      "A": {
+        "pairs": 4361,
+        "sameTemplate": 456,
+        "sameFour": 272,
+        "sameFull": 193,
+        "differentTemplateSameFour": 0
+      },
+      "B": {
+        "pairs": 375,
+        "sameTemplate": 44,
+        "sameFour": 41,
+        "sameFull": 29,
+        "differentTemplateSameFour": 1
+      },
+      "C": {
+        "pairs": 4361,
+        "sameTemplate": 471,
+        "sameFour": 419,
+        "sameFull": 224,
+        "differentTemplateSameFour": 0
+      },
+      "combo": 33,
+      "anyFull": 419,
+      "allFull": 19
+    },
+    "pianosong/major": {
+      "n": 6074,
+      "A": {
+        "pairs": 6074,
+        "sameTemplate": 743,
+        "sameFour": 607,
+        "sameFull": 220,
+        "differentTemplateSameFour": 0
+      },
+      "B": {
+        "pairs": 6074,
+        "sameTemplate": 547,
+        "sameFour": 352,
+        "sameFull": 133,
+        "differentTemplateSameFour": 0
+      },
+      "C": {
+        "pairs": 6074,
+        "sameTemplate": 1281,
+        "sameFour": 450,
+        "sameFull": 266,
+        "differentTemplateSameFour": 0
+      },
+      "combo": 17,
+      "anyFull": 585,
+      "allFull": 0
+    },
+    "rnb/minor": {
+      "n": 5124,
+      "A": {
+        "pairs": 5124,
+        "sameTemplate": 647,
+        "sameFour": 579,
+        "sameFull": 159,
+        "differentTemplateSameFour": 0
+      },
+      "B": {
+        "pairs": 5124,
+        "sameTemplate": 803,
+        "sameFour": 796,
+        "sameFull": 401,
+        "differentTemplateSameFour": 0
+      },
+      "C": {
+        "pairs": 5124,
+        "sameTemplate": 1200,
+        "sameFour": 603,
+        "sameFull": 444,
+        "differentTemplateSameFour": 0
+      },
+      "combo": 45,
+      "anyFull": 915,
+      "allFull": 3
+    },
+    "jazz/major": {
+      "n": 5978,
+      "A": {
+        "pairs": 5978,
+        "sameTemplate": 832,
+        "sameFour": 764,
+        "sameFull": 679,
+        "differentTemplateSameFour": 0
+      },
+      "B": {
+        "pairs": 2817,
+        "sameTemplate": 734,
+        "sameFour": 731,
+        "sameFull": 618,
+        "differentTemplateSameFour": 0
+      },
+      "C": {
+        "pairs": 5978,
+        "sameTemplate": 1763,
+        "sameFour": 849,
+        "sameFull": 769,
+        "differentTemplateSameFour": 0
+      },
+      "combo": 52,
+      "anyFull": 1782,
+      "allFull": 26
+    },
+    "rnb/major": {
+      "n": 5067,
+      "A": {
+        "pairs": 5067,
+        "sameTemplate": 687,
+        "sameFour": 434,
+        "sameFull": 179,
+        "differentTemplateSameFour": 0
+      },
+      "B": {
+        "pairs": 5067,
+        "sameTemplate": 366,
+        "sameFour": 338,
+        "sameFull": 150,
+        "differentTemplateSameFour": 14
+      },
+      "C": {
+        "pairs": 5067,
+        "sameTemplate": 596,
+        "sameFour": 327,
+        "sameFull": 180,
+        "differentTemplateSameFour": 1
+      },
+      "combo": 14,
+      "anyFull": 486,
+      "allFull": 0
+    },
+    "boombap/minor": {
+      "n": 5442,
+      "A": {
+        "pairs": 5442,
+        "sameTemplate": 681,
+        "sameFour": 626,
+        "sameFull": 382,
+        "differentTemplateSameFour": 0
+      },
+      "B": {
+        "pairs": 515,
+        "sameTemplate": 78,
+        "sameFour": 79,
+        "sameFull": 70,
+        "differentTemplateSameFour": 1
+      },
+      "C": {
+        "pairs": 5442,
+        "sameTemplate": 1166,
+        "sameFour": 1166,
+        "sameFull": 919,
+        "differentTemplateSameFour": 0
+      },
+      "combo": 90,
+      "anyFull": 1275,
+      "allFull": 62
+    },
+    "jazz/minor": {
+      "n": 3919,
+      "A": {
+        "pairs": 3919,
+        "sameTemplate": 700,
+        "sameFour": 630,
+        "sameFull": 325,
+        "differentTemplateSameFour": 0
+      },
+      "B": {
+        "pairs": 1814,
+        "sameTemplate": 572,
+        "sameFour": 572,
+        "sameFull": 357,
+        "differentTemplateSameFour": 0
+      },
+      "C": {
+        "pairs": 3919,
+        "sameTemplate": 996,
+        "sameFour": 446,
+        "sameFull": 432,
+        "differentTemplateSameFour": 0
+      },
+      "combo": 49,
+      "anyFull": 968,
+      "allFull": 9
+    }
+  },
+  "byStyle": {
+    "pop": {
+      "n": 10020,
+      "A": {
+        "pairs": 10020,
+        "sameTemplate": 1240,
+        "sameFour": 1134,
+        "sameFull": 446,
+        "differentTemplateSameFour": 22
+      },
+      "B": {
+        "pairs": 10020,
+        "sameTemplate": 1092,
+        "sameFour": 916,
+        "sameFull": 437,
+        "differentTemplateSameFour": 0
+      },
+      "C": {
+        "pairs": 10020,
+        "sameTemplate": 2302,
+        "sameFour": 1233,
+        "sameFull": 578,
+        "differentTemplateSameFour": 0
+      },
+      "combo": 64,
+      "anyFull": 1317,
+      "allFull": 11
+    },
+    "pianosong": {
+      "n": 10089,
+      "A": {
+        "pairs": 10089,
+        "sameTemplate": 1564,
+        "sameFour": 1428,
+        "sameFull": 558,
+        "differentTemplateSameFour": 0
+      },
+      "B": {
+        "pairs": 10089,
+        "sameTemplate": 1214,
+        "sameFour": 984,
+        "sameFull": 432,
+        "differentTemplateSameFour": 0
+      },
+      "C": {
+        "pairs": 10089,
+        "sameTemplate": 2275,
+        "sameFour": 1156,
+        "sameFull": 458,
+        "differentTemplateSameFour": 0
+      },
+      "combo": 68,
+      "anyFull": 1355,
+      "allFull": 2
+    },
+    "boombap": {
+      "n": 9803,
+      "A": {
+        "pairs": 9803,
+        "sameTemplate": 1137,
+        "sameFour": 898,
+        "sameFull": 575,
+        "differentTemplateSameFour": 0
+      },
+      "B": {
+        "pairs": 890,
+        "sameTemplate": 122,
+        "sameFour": 120,
+        "sameFull": 99,
+        "differentTemplateSameFour": 2
+      },
+      "C": {
+        "pairs": 9803,
+        "sameTemplate": 1637,
+        "sameFour": 1585,
+        "sameFull": 1143,
+        "differentTemplateSameFour": 0
+      },
+      "combo": 123,
+      "anyFull": 1694,
+      "allFull": 81
+    },
+    "rnb": {
+      "n": 10191,
+      "A": {
+        "pairs": 10191,
+        "sameTemplate": 1334,
+        "sameFour": 1013,
+        "sameFull": 338,
+        "differentTemplateSameFour": 0
+      },
+      "B": {
+        "pairs": 10191,
+        "sameTemplate": 1169,
+        "sameFour": 1134,
+        "sameFull": 551,
+        "differentTemplateSameFour": 14
+      },
+      "C": {
+        "pairs": 10191,
+        "sameTemplate": 1796,
+        "sameFour": 930,
+        "sameFull": 624,
+        "differentTemplateSameFour": 1
+      },
+      "combo": 59,
+      "anyFull": 1401,
+      "allFull": 3
+    },
+    "jazz": {
+      "n": 9897,
+      "A": {
+        "pairs": 9897,
+        "sameTemplate": 1532,
+        "sameFour": 1394,
+        "sameFull": 1004,
+        "differentTemplateSameFour": 0
+      },
+      "B": {
+        "pairs": 4631,
+        "sameTemplate": 1306,
+        "sameFour": 1303,
+        "sameFull": 975,
+        "differentTemplateSameFour": 0
+      },
+      "C": {
+        "pairs": 9897,
+        "sameTemplate": 2759,
+        "sameFour": 1295,
+        "sameFull": 1201,
+        "differentTemplateSameFour": 0
+      },
+      "combo": 101,
+      "anyFull": 2750,
+      "allFull": 35
+    }
+  },
+  "examples": [
+    [
+      411,
+      982116,
+      "jazz",
+      true,
+      "cycle_arc",
+      "cycle_arc"
+    ],
+    [
+      570,
+      374707,
+      "boombap",
+      true,
+      "cycle_arc",
+      "cycle_arc"
+    ],
+    [
+      705,
+      193541,
+      "boombap",
+      true,
+      "cycle_arc",
+      "cycle_arc"
+    ],
+    [
+      898,
+      809210,
+      "boombap",
+      true,
+      "cycle_arc",
+      "cycle_arc"
+    ],
+    [
+      1132,
+      580062,
+      "boombap",
+      true,
+      "cycle_arc",
+      "cycle_arc"
+    ],
+    [
+      1183,
+      487247,
+      "boombap",
+      true,
+      "cycle_arc",
+      "cycle_arc"
+    ],
+    [
+      1475,
+      935799,
+      "boombap",
+      true,
+      "cycle_arc",
+      "cycle_arc"
+    ],
+    [
+      1622,
+      804874,
+      "boombap",
+      true,
+      "cycle_arc",
+      "cycle_arc"
+    ]
+  ]
+}

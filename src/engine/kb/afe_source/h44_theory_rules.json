@@ -1,0 +1,1080 @@
+{
+  "schemaVersion": "h44_theory_rules_v1",
+  "sources": [
+    "src/harmony/afe_h44_kb_tension.c",
+    "src/harmony/afe_h44_kb_modes.c",
+    "src/harmony/afe_h44_kb_tonicization.c",
+    "src/harmony/afe_h44_kb_tsd.c",
+    "src/harmony/afe_h44_harmony.c"
+  ],
+  "narrowQualities": [
+    "maj",
+    "min",
+    "maj7",
+    "m7",
+    "7",
+    "m7b5",
+    "dim7"
+  ],
+  "tension": {
+    "acceptable": {
+      "maj": [
+        2,
+        9,
+        11
+      ],
+      "min": [
+        2,
+        5,
+        9,
+        10
+      ],
+      "maj7": [
+        2,
+        6,
+        9
+      ],
+      "m7": [
+        2,
+        5,
+        9
+      ],
+      "7": [
+        1,
+        2,
+        3,
+        6,
+        8,
+        9
+      ],
+      "m7b5": [
+        2,
+        5,
+        8
+      ],
+      "dim7": [
+        2,
+        5,
+        8,
+        11
+      ]
+    },
+    "avoid": {
+      "maj": [
+        5
+      ],
+      "min": [],
+      "maj7": [
+        5
+      ],
+      "m7": [],
+      "7": [
+        5
+      ],
+      "m7b5": [
+        1
+      ],
+      "dim7": []
+    },
+    "sus4AvoidsMajorThird": true
+  },
+  "churchModes": {
+    "ionian": {
+      "intervals": [
+        0,
+        2,
+        4,
+        5,
+        7,
+        9,
+        11
+      ],
+      "tonicQuality": "maj7",
+      "characteristic": {
+        "scaleIndex": 4,
+        "quality": "7",
+        "label": "V",
+        "degree": 5,
+        "flat": false
+      }
+    },
+    "dorian": {
+      "intervals": [
+        0,
+        2,
+        3,
+        5,
+        7,
+        9,
+        10
+      ],
+      "tonicQuality": "m7",
+      "characteristic": {
+        "scaleIndex": 3,
+        "quality": "maj",
+        "label": "IV",
+        "degree": 4,
+        "flat": false
+      }
+    },
+    "phrygian": {
+      "intervals": [
+        0,
+        1,
+        3,
+        5,
+        7,
+        8,
+        10
+      ],
+      "tonicQuality": "m7",
+      "characteristic": {
+        "scaleIndex": 1,
+        "quality": "maj",
+        "label": "bII",
+        "degree": 2,
+        "flat": true
+      }
+    },
+    "lydian": {
+      "intervals": [
+        0,
+        2,
+        4,
+        6,
+        7,
+        9,
+        11
+      ],
+      "tonicQuality": "maj7",
+      "characteristic": {
+        "scaleIndex": 1,
+        "quality": "maj",
+        "label": "II",
+        "degree": 2,
+        "flat": false
+      }
+    },
+    "mixolydian": {
+      "intervals": [
+        0,
+        2,
+        4,
+        5,
+        7,
+        9,
+        10
+      ],
+      "tonicQuality": "7",
+      "characteristic": {
+        "scaleIndex": 6,
+        "quality": "maj",
+        "label": "bVII",
+        "degree": 7,
+        "flat": true
+      }
+    },
+    "aeolian": {
+      "intervals": [
+        0,
+        2,
+        3,
+        5,
+        7,
+        8,
+        10
+      ],
+      "tonicQuality": "m7",
+      "characteristic": {
+        "scaleIndex": 5,
+        "quality": "maj",
+        "label": "bVI",
+        "degree": 6,
+        "flat": true
+      }
+    },
+    "locrian": {
+      "intervals": [
+        0,
+        1,
+        3,
+        5,
+        6,
+        8,
+        10
+      ],
+      "tonicQuality": "m7b5",
+      "characteristic": {
+        "scaleIndex": 4,
+        "quality": "maj",
+        "label": "bV",
+        "degree": 5,
+        "flat": true
+      }
+    }
+  },
+  "tonicization": {
+    "byStyle": {
+      "POP": {
+        "prob": 0.3,
+        "maxPerSong": 2,
+        "placementWeights": {
+          "light": 0.45,
+          "approach": 0.35,
+          "iiv_split": 0.2,
+          "full_2bar": 0.0
+        },
+        "borrowSource": "mixolydian"
+      },
+      "JAZZ": {
+        "prob": 0.65,
+        "maxPerSong": 4,
+        "placementWeights": {
+          "light": 0.1,
+          "approach": 0.15,
+          "iiv_split": 0.45,
+          "full_2bar": 0.3
+        },
+        "borrowSource": "aeolian"
+      },
+      "RNB": {
+        "prob": 0.4,
+        "maxPerSong": 3,
+        "placementWeights": {
+          "light": 0.3,
+          "approach": 0.3,
+          "iiv_split": 0.3,
+          "full_2bar": 0.1
+        },
+        "borrowSource": "dorian"
+      },
+      "BLUES": {
+        "prob": 0.0,
+        "maxPerSong": 0,
+        "placementWeights": {
+          "light": 0.0,
+          "approach": 0.0,
+          "iiv_split": 0.0,
+          "full_2bar": 0.0
+        },
+        "borrowSource": "aeolian"
+      },
+      "LOFI": {
+        "prob": 0.0,
+        "maxPerSong": 0,
+        "placementWeights": {
+          "light": 0.0,
+          "approach": 0.0,
+          "iiv_split": 0.0,
+          "full_2bar": 0.0
+        },
+        "borrowSource": "aeolian"
+      },
+      "ACG": {
+        "prob": 0.0,
+        "maxPerSong": 0,
+        "placementWeights": {
+          "light": 0.0,
+          "approach": 0.0,
+          "iiv_split": 0.0,
+          "full_2bar": 0.0
+        },
+        "borrowSource": "aeolian"
+      }
+    },
+    "vTypeFor": {
+      "aeolian": {
+        "majorTarget": "7b13",
+        "minorTarget": "7b9"
+      },
+      "dorian": {
+        "majorTarget": "9",
+        "minorTarget": "7b9"
+      },
+      "mixolydian": {
+        "majorTarget": "7sus4",
+        "minorTarget": "7b9"
+      },
+      "phrygian": {
+        "majorTarget": "7b9",
+        "minorTarget": "7b9"
+      }
+    },
+    "iiTypeFor": {
+      "aeolian": {
+        "majorTarget": "m7",
+        "minorTarget": "m7b5"
+      },
+      "dorian": {
+        "majorTarget": "m7",
+        "minorTarget": "m7b5"
+      },
+      "mixolydian": {
+        "majorTarget": "m7",
+        "minorTarget": "m7b5"
+      },
+      "phrygian": {
+        "majorTarget": "m7b5",
+        "minorTarget": "m7b5"
+      }
+    }
+  },
+  "dynamicTsd": {
+    "POP": {
+      "T": [
+        {
+          "target": "default",
+          "levels": [
+            [
+              "maj"
+            ],
+            [
+              "add9"
+            ],
+            [
+              "6",
+              "add9"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ],
+      "S": [
+        {
+          "target": "major_target",
+          "levels": [
+            [
+              "maj"
+            ],
+            [
+              "add9"
+            ],
+            [
+              "add9",
+              "sus2"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "minor_target",
+          "levels": [
+            [
+              "min"
+            ],
+            [
+              "madd9"
+            ],
+            [
+              "madd9"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "deceptive",
+          "levels": [
+            [
+              "maj"
+            ],
+            [
+              "add9"
+            ],
+            [
+              "6"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "default",
+          "levels": [
+            [
+              "maj"
+            ],
+            [
+              "add9"
+            ],
+            [
+              "add9",
+              "sus2"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ],
+      "D": [
+        {
+          "target": "major_target",
+          "levels": [
+            [
+              "7",
+              "sus4"
+            ],
+            [
+              "7sus4",
+              "7"
+            ],
+            [
+              "7sus4"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "minor_target",
+          "levels": [
+            [
+              "7",
+              "sus4"
+            ],
+            [
+              "7sus4",
+              "7"
+            ],
+            [
+              "7sus4"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "deceptive",
+          "levels": [
+            [
+              "sus4"
+            ],
+            [
+              "7sus4",
+              "sus4"
+            ],
+            [
+              "7sus4"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "default",
+          "levels": [
+            [
+              "maj",
+              "sus4"
+            ],
+            [
+              "7sus4",
+              "7"
+            ],
+            [
+              "7sus4"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ]
+    },
+    "LOFI": {
+      "T": [
+        {
+          "target": "default",
+          "levels": [
+            [
+              "maj7"
+            ],
+            [
+              "maj9",
+              "6/9"
+            ],
+            [
+              "maj9",
+              "m9"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ],
+      "S": [
+        {
+          "target": "major_target",
+          "levels": [
+            [
+              "maj7"
+            ],
+            [
+              "maj9"
+            ],
+            [
+              "maj9",
+              "6/9"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "minor_target",
+          "levels": [
+            [
+              "m7"
+            ],
+            [
+              "m9"
+            ],
+            [
+              "m11"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "deceptive",
+          "levels": [
+            [
+              "m7"
+            ],
+            [
+              "m9",
+              "m11"
+            ],
+            [
+              "m11"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "default",
+          "levels": [
+            [
+              "maj7"
+            ],
+            [
+              "maj9",
+              "m9"
+            ],
+            [
+              "m11",
+              "6/9"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ],
+      "D": [
+        {
+          "target": "major_target",
+          "levels": [
+            [
+              "9sus4",
+              "7sus4"
+            ],
+            [
+              "9sus4",
+              "13sus4"
+            ],
+            [
+              "13sus4"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "minor_target",
+          "levels": [
+            [
+              "9sus4"
+            ],
+            [
+              "13sus4"
+            ],
+            [
+              "13sus4",
+              "7sus4"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "deceptive",
+          "levels": [
+            [
+              "m9"
+            ],
+            [
+              "m11",
+              "9sus4"
+            ],
+            [
+              "m11"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "default",
+          "levels": [
+            [
+              "9sus4"
+            ],
+            [
+              "13sus4",
+              "m9"
+            ],
+            [
+              "m11",
+              "13sus4"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ]
+    },
+    "RNB": {
+      "T": [
+        {
+          "target": "default",
+          "levels": [
+            [
+              "maj7"
+            ],
+            [
+              "maj9"
+            ],
+            [
+              "maj13",
+              "6/9"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ],
+      "S": [
+        {
+          "target": "major_target",
+          "levels": [
+            [
+              "maj9"
+            ],
+            [
+              "maj13"
+            ],
+            [
+              "maj9#11"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "minor_target",
+          "levels": [
+            [
+              "m9"
+            ],
+            [
+              "m11"
+            ],
+            [
+              "m9b5"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "deceptive",
+          "levels": [
+            [
+              "maj9"
+            ],
+            [
+              "maj13"
+            ],
+            [
+              "m11"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "default",
+          "levels": [
+            [
+              "maj9"
+            ],
+            [
+              "m9"
+            ],
+            [
+              "maj13"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ],
+      "D": [
+        {
+          "target": "major_target",
+          "levels": [
+            [
+              "9sus4"
+            ],
+            [
+              "13",
+              "9sus4"
+            ],
+            [
+              "13",
+              "11"
+            ]
+          ],
+          "tritoneProb": 0.15
+        },
+        {
+          "target": "minor_target",
+          "levels": [
+            [
+              "7#9"
+            ],
+            [
+              "7b13"
+            ],
+            [
+              "7alt"
+            ]
+          ],
+          "tritoneProb": 0.2
+        },
+        {
+          "target": "deceptive",
+          "levels": [
+            [
+              "7#9"
+            ],
+            [
+              "13b9"
+            ],
+            [
+              "7alt"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "default",
+          "levels": [
+            [
+              "9"
+            ],
+            [
+              "13"
+            ],
+            [
+              "7b13"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ]
+    },
+    "JAZZ": {
+      "T": [
+        {
+          "target": "default",
+          "levels": [
+            [
+              "maj7"
+            ],
+            [
+              "maj9"
+            ],
+            [
+              "6/9"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ],
+      "S": [
+        {
+          "target": "major_target",
+          "levels": [
+            [
+              "maj7"
+            ],
+            [
+              "maj9",
+              "6/9"
+            ],
+            [
+              "maj13"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "minor_target",
+          "levels": [
+            [
+              "m7b5"
+            ],
+            [
+              "m9b5"
+            ],
+            [
+              "m11"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "deceptive",
+          "levels": [
+            [
+              "m7",
+              "m9"
+            ],
+            [
+              "m11"
+            ],
+            [
+              "maj9#11"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "default",
+          "levels": [
+            [
+              "maj7"
+            ],
+            [
+              "m9"
+            ],
+            [
+              "m7b5"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ],
+      "D": [
+        {
+          "target": "major_target",
+          "levels": [
+            [
+              "7",
+              "9"
+            ],
+            [
+              "9",
+              "13"
+            ],
+            [
+              "13",
+              "7#11"
+            ]
+          ],
+          "tritoneProb": 0.35
+        },
+        {
+          "target": "minor_target",
+          "levels": [
+            [
+              "7b9"
+            ],
+            [
+              "7b13",
+              "7#9"
+            ],
+            [
+              "7alt",
+              "13b9"
+            ]
+          ],
+          "tritoneProb": 0.3
+        },
+        {
+          "target": "deceptive",
+          "levels": [
+            [
+              "7b9"
+            ],
+            [
+              "7#9"
+            ],
+            [
+              "7alt"
+            ]
+          ],
+          "tritoneProb": 0.15
+        },
+        {
+          "target": "default",
+          "levels": [
+            [
+              "7"
+            ],
+            [
+              "9",
+              "13"
+            ],
+            [
+              "7alt",
+              "13"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ]
+    },
+    "BLUES": {
+      "T": [
+        {
+          "target": "default",
+          "levels": [
+            [
+              "7"
+            ],
+            [
+              "9"
+            ],
+            [
+              "13"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ],
+      "S": [
+        {
+          "target": "default",
+          "levels": [
+            [
+              "7"
+            ],
+            [
+              "9"
+            ],
+            [
+              "9"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ],
+      "D": [
+        {
+          "target": "major_target",
+          "levels": [
+            [
+              "7"
+            ],
+            [
+              "9"
+            ],
+            [
+              "13"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "minor_target",
+          "levels": [
+            [
+              "7#9"
+            ],
+            [
+              "7b13"
+            ],
+            [
+              "7#9"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "deceptive",
+          "levels": [
+            [
+              "7#9"
+            ],
+            [
+              "7#9"
+            ],
+            [
+              "7alt"
+            ]
+          ],
+          "tritoneProb": null
+        },
+        {
+          "target": "default",
+          "levels": [
+            [
+              "7"
+            ],
+            [
+              "9"
+            ],
+            [
+              "13"
+            ]
+          ],
+          "tritoneProb": null
+        }
+      ]
+    }
+  },
+  "melodyPolicyFortieths": {
+    "POP": {
+      "avoidPassingMax": 0,
+      "avoidRepeatMax": 1,
+      "approachOffbeatMax": 20,
+      "approachStrongMax": 20,
+      "clashStrongMax": 10,
+      "clashWeakMax": 14,
+      "suspensionResolveMax": 20,
+      "unlicensedCarryMax": 5
+    },
+    "LOFI": {
+      "avoidPassingMax": 10,
+      "avoidRepeatMax": 1,
+      "approachOffbeatMax": 20,
+      "approachStrongMax": 20,
+      "clashStrongMax": 20,
+      "clashWeakMax": 20,
+      "suspensionResolveMax": 20,
+      "unlicensedCarryMax": 5
+    },
+    "RNB": {
+      "avoidPassingMax": 10,
+      "avoidRepeatMax": 1,
+      "approachOffbeatMax": 20,
+      "approachStrongMax": 20,
+      "clashStrongMax": 20,
+      "clashWeakMax": 20,
+      "suspensionResolveMax": 20,
+      "unlicensedCarryMax": 5
+    },
+    "JAZZ": {
+      "avoidPassingMax": 20,
+      "avoidRepeatMax": 1,
+      "approachOffbeatMax": 30,
+      "approachStrongMax": 30,
+      "clashStrongMax": 24,
+      "clashWeakMax": 24,
+      "suspensionResolveMax": 30,
+      "unlicensedCarryMax": 5
+    },
+    "ACG": {
+      "avoidPassingMax": 0,
+      "avoidRepeatMax": 1,
+      "approachOffbeatMax": 20,
+      "approachStrongMax": 30,
+      "clashStrongMax": 10,
+      "clashWeakMax": 20,
+      "suspensionResolveMax": 30,
+      "unlicensedCarryMax": 5
+    }
+  }
+}

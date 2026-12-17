@@ -1,0 +1,299 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "seed",
+      "x": 153,
+      "y": -9,
+      "title": "唯一 Seed",
+      "description": "输入 32 位 Seed。点选锁定条件后搜索满足条件的新编号。风格、和声和分轨使用各自派生的随机数。",
+      "source": "seedFunnel.ts · inspectSeedFunnel",
+      "kind": "seed",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "style",
+      "x": 400,
+      "y": -13,
+      "title": "风格选择",
+      "description": "从五大风格选择其一，再按风格派生子律动、曲式权重、大小调倾向和 PAD 启用概率。",
+      "source": "seedFunnel.ts · resolveCoreFields",
+      "kind": "pool",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "key",
+      "x": 0,
+      "y": 132,
+      "title": "主音与调式",
+      "description": "在十二个主音中选取音级，另按风格概率决定大小调。大小调参与原谱与 PAD 音色筛选。",
+      "source": "seedFunnel.ts · resolveCoreFields",
+      "kind": "pool",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "form",
+      "x": 334,
+      "y": 115,
+      "title": "曲式骨架",
+      "description": "按风格权重抽取曲式。曲式决定正文的段落顺序，每段展开为 8 小节。不同 Groove 共享同一风格的曲式池。",
+      "source": "sectionArrangement.ts · SONG_FORM_SKELETONS",
+      "kind": "pool",
+      "status": "review",
+      "note": "同风格只换 Groove，2,000 首的骨架均未变化。切换曲式时，是否应该保留当前 Groove？"
+    },
+    {
+      "id": "edges",
+      "x": 551,
+      "y": 114,
+      "title": "前尾奏与起伏",
+      "description": "与 A/B/C 共用抽样序列。按风格抽取前奏和尾奏，递进与反差各占一半，再根据段落来源生成具体小节。",
+      "source": "songAssembler.ts · buildSongPalette",
+      "kind": "pool",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "groove",
+      "x": 792,
+      "y": 132,
+      "title": "Groove 律动",
+      "description": "每个风格下选择一种子律动，按 2 BPM 步长取速度。律动约束节拍、鼓组、低音写法和各轨音色。",
+      "source": "seedFunnel.ts · getGrooveBpmRange",
+      "kind": "pool",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "abc",
+      "x": 78,
+      "y": 266,
+      "title": "A/B/C 和声池",
+      "description": "根据风格、大小调、角色与 4 或 8 小节长度建立候选池。先取 A，再按对比度取 B 和 C。循环曲式跳过 B。",
+      "source": "songAssembler.ts · selectSongTemplatesABC",
+      "kind": "pool",
+      "status": "review",
+      "note": "81 套原谱中有 79 套可达。两套 12 小节 Jazz 原谱被段长条件排除，需核对曲式扩展边界。"
+    },
+    {
+      "id": "harmony",
+      "x": 323,
+      "y": 267,
+      "title": "段落和声",
+      "description": "原谱按段展开，在允许的位置做借用、离调和经过处理。换段连接器根据目标和弦及原有解决义务选择。",
+      "source": "harmonyEngine.ts · createArrangementPlan",
+      "kind": "rule",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "drums",
+      "x": 597,
+      "y": 282,
+      "title": "鼓组与过门",
+      "description": "对应该律动的 A/B 鼓谱，结合段落能量和进场位置选择过门变体。钢琴曲把独奏过门留给键盘。",
+      "source": "corpus100.ts · planDrumFill",
+      "kind": "rule",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "pad",
+      "x": 836,
+      "y": 278,
+      "title": "PAD 音色",
+      "description": "风格决定是否抽入 PAD，子律动与大小调决定音色候选。最终发声还受复杂度、分轨开关及音区避让约束。",
+      "source": "padEngine.ts · planPadBars",
+      "kind": "pool",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "audition",
+      "x": 0,
+      "y": 396,
+      "title": "试听覆盖",
+      "description": "工作台会保留部分试听选择。复杂度、分轨开关、固定钢琴谱和手选音色都会影响实际输出。",
+      "source": "App.tsx · mergeSeedWithAudition",
+      "kind": "manual",
+      "status": "review",
+      "note": "同一 Seed 可因试听配置不同产生不同的 MIDI。核对页面保留的设置和纯 Seed 结果。"
+    },
+    {
+      "id": "plan",
+      "x": 407,
+      "y": 420,
+      "title": "统一编曲计划",
+      "description": "汇合段落指令、和声、鼓组和试听设置，逐小节与和声槽冻结起音位置、可跟底鼓、让位、织体和释放意图。",
+      "source": "arrangementPlan.ts · L1",
+      "kind": "rule",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "score",
+      "x": 264,
+      "y": 528,
+      "title": "直拍写谱",
+      "description": "鼓、Bass、Comp 和 PAD 分轨写谱。后续声部读取已经写好的直拍音符。Comp 在 Bass 休止时可以接替低音。",
+      "source": "arrangementBlocks.ts · L2",
+      "kind": "rule",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "perform",
+      "x": 528,
+      "y": 528,
+      "title": "演奏投影",
+      "description": "宿主按统一时钟投影摇摆、微时间和表情，复核同键门控与释放间隔。保留 5 ms 走带粒度。",
+      "source": "harmonyEngine.ts · performArrangement",
+      "kind": "rule",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "output",
+      "x": 792,
+      "y": 528,
+      "title": "试听与 MIDI",
+      "description": "将实奏事件交给 MIDI 导出与 Web 试听。通道 0 留给键盘，伴奏使用 2、3、4、9 通道。",
+      "source": "midiExport.ts · exportProgressionToMidiBytes",
+      "kind": "output",
+      "status": "open",
+      "note": ""
+    }
+  ],
+  "edges": [
+    {
+      "id": "seed-style",
+      "from": "seed",
+      "to": "style",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "style-key",
+      "from": "style",
+      "to": "key",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "style-form",
+      "from": "style",
+      "to": "form",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "style-edges",
+      "from": "style",
+      "to": "edges",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "style-groove",
+      "from": "style",
+      "to": "groove",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "key-abc",
+      "from": "key",
+      "to": "abc",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "form-abc",
+      "from": "form",
+      "to": "abc",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "abc-harmony",
+      "from": "abc",
+      "to": "harmony",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "edges-harmony",
+      "from": "edges",
+      "to": "harmony",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "groove-drums",
+      "from": "groove",
+      "to": "drums",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "groove-pad",
+      "from": "groove",
+      "to": "pad",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "harmony-plan",
+      "from": "harmony",
+      "to": "plan",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "drums-plan",
+      "from": "drums",
+      "to": "plan",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "pad-plan",
+      "from": "pad",
+      "to": "plan",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "audition-plan",
+      "from": "audition",
+      "to": "plan",
+      "label": "",
+      "dashed": true
+    },
+    {
+      "id": "plan-score",
+      "from": "plan",
+      "to": "score",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "score-perform",
+      "from": "score",
+      "to": "perform",
+      "label": "",
+      "dashed": false
+    },
+    {
+      "id": "perform-output",
+      "from": "perform",
+      "to": "output",
+      "label": "",
+      "dashed": false
+    }
+  ],
+  "sample": "seed=202604"
+}

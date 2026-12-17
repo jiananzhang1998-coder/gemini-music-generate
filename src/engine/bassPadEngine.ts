@@ -1,5 +1,32 @@
-import { GROOVE_MODE_META } from './corpus100';
+import { afeAbsoluteChordScale, afeRotateMask12 } from './kb/afeKb';
+import { closeNoteGates } from './midiNotes';
+import { activeTonicization } from './tonalContext';
+import { phraseBlocks, type BlockBars } from './phraseBlocks';
+import type { ArrangementPlan } from './arrangementPlan';
+import { isSplitSeam } from './arrangementSeam';
 import {
+  bassFillStrokes,
+  bassPattern,
+  bassPatternMeta,
+  bassPatternSimple,
+  GROOVE_BASS_FILLS,
+  kickBassPattern,
+  kickBassPatternSimple,
+  resolveBassPatternIndex,
+  type BassFillId,
+  type BassStroke,
+} from './bassPattern';
+import { arrangementContract, beatBit, getGrooveDrumKit, GROOVE_MODE_META, regularKickGrid } from './corpus100';
+import {
+  BASS_STYLE_PROFILES,
+  bassBrightness,
+  resolveBassInstrument,
+  type BassStyleProfileSpec,
+  type ResolvedBassInstrument,
+} from './instrumentWhitelist';
+export { BASS_STYLE_PROFILES, bassBrightness, type BassStyleProfileSpec };
+import {
+  BassAction,
   BassNoteEvent,
   BassStyleTimbre,
   BassTrackMode,
@@ -7,7 +34,6 @@ import {
   DrumKitVariantIndex,
   GrooveContract,
   GrooveModeId,
-  PianoNoteEvent,
   RhythmAlignmentRole,
 } from './types';
 
@@ -19,86 +45,90 @@ export type WarpBeatFn = (
   tempoBpm?: number
 ) => number;
 
-export interface BassStyleProfileSpec {
-  timbre: BassStyleTimbre;
-  gmProgram: number; // 0-indexed GM Program Change
-  baseVelocity: number;
-  pianosongPolicy: 'always' | 'off_auto' | 'climax_only' | 'pre_chorus_up';
-  label: string;
+export function bassApproachAvoidMask(
+  rootPc: number,
+  bassPc: number,
+  intervals: readonly number[]
+): number {
+  let relMask = 1;
+  for (const iv of intervals) relMask |= 1 << normPc(iv);
+  const hasMin3 = (relMask & (1 << 3)) !== 0;
+  const hasMaj3 = (relMask & (1 << 4)) !== 0;
+  const hasP4 = (relMask & (1 << 5)) !== 0;
+  const hasDim5 = (relMask & (1 << 6)) !== 0;
+  const hasP5 = (relMask & (1 << 7)) !== 0;
+  const hasAug5 = (relMask & (1 << 8)) !== 0;
+  let relAvoid = 0;
+  if (hasP4 && !hasMaj3 && !hasMin3) relAvoid |= (1 << 4) | (1 << 1); // sus4 avoids M3 & b2 (b9 over root)
+  if (!hasMaj3 && !hasMin3 && !hasP4) relAvoid |= 1 << 5;         // sus2 avoids P4 (matches H44 avoid table)
+  if (hasMaj3 && !hasP4) relAvoid |= 1 << 5;                     // maj/dom avoids P4
+  if (hasMin3 && !hasMaj3 && hasP5) relAvoid |= 1 << 8;          // minor avoids b6 (m2/M7 rub against P5)
+  if (hasMin3 && hasDim5 && !hasP5) relAvoid |= 1 << 1;          // m7b5 avoids b2
+  let absAvoid = afeRotateMask12(relAvoid & ~relMask, rootPc);
+  if (hasAug5) absAvoid |= 1 << normPc(rootPc + 7);              // b13/#5 avoids P5
+  // Never land a Bass approach 1 semitone (b9 = +13/+25) below any sounding chord tone
+  const absChord = afeRotateMask12(relMask, rootPc);
+  absAvoid |= afeRotateMask12(absChord, 11);
+  // Never block the chord's own written bassPc
+  absAvoid &= ~(1 << normPc(bassPc));
+  return absAvoid & 0xfff;
 }
 
-export const BASS_STYLE_PROFILES: Record<GrooveModeId, BassStyleProfileSpec> = {
-  boombap: {
-    timbre: 'finger_electric',
-    gmProgram: 33, // Electric Bass (Finger)
-    baseVelocity: 94,
-    pianosongPolicy: 'always',
-    label: 'Boom Bap 0/7/10 锁底鼓低音',
-  },
-  lofi_halftime: {
-    timbre: 'sub_sine',
-    gmProgram: 38, // Synth Sub Bass
-    baseVelocity: 90,
-    pianosongPolicy: 'always',
-    label: 'Halftime 亚低音延留 + 14 导音',
-  },
-  jazz: {
-    timbre: 'upright_acoustic',
-    gmProgram: 32, // Acoustic Upright Bass
-    baseVelocity: 88,
-    pianosongPolicy: 'always',
-    label: '4-Feel Walking Bass (-3t 推进)',
-  },
-  jazz_bossa: {
-    timbre: 'upright_acoustic',
-    gmProgram: 32, // Acoustic Upright Bass
-    baseVelocity: 86,
-    pianosongPolicy: 'always',
-    label: 'Bossa 0/6/8/14 根五心跳',
-  },
-  rnb: {
-    timbre: 'finger_electric',
-    gmProgram: 33, // Electric Bass (Finger)
-    baseVelocity: 94,
-    pianosongPolicy: 'always',
-    label: 'Neo-Soul 16分口袋 + 高八度跳音',
-  },
-  rnb_halftime: {
-    timbre: 'sub_sine',
-    gmProgram: 35, // Fretless Bass
-    baseVelocity: 92,
-    pianosongPolicy: 'always',
-    label: 'Slow-Jam 无品贝斯 (Fretless)',
-  },
-  pop: {
-    timbre: 'finger_electric',
-    gmProgram: 33, // Finger Electric Bass
-    baseVelocity: 94,
-    pianosongPolicy: 'always',
-    label: 'Pop 8分驱动 (副歌自动八度抬升)',
-  },
-  pop_16th_ballad: {
-    timbre: 'finger_electric',
-    gmProgram: 33, // Finger Electric Bass
-    baseVelocity: 90,
-    pianosongPolicy: 'always',
-    label: 'Ballad 绵长根音 + 五音过渡',
-  },
-  pianosong: {
-    timbre: 'upright_acoustic',
-    gmProgram: 42, // Cello (auto OFF to preserve pure solo piano)
-    baseVelocity: 76,
-    pianosongPolicy: 'off_auto',
-    label: '独奏钢琴自动静默 (手动开启大提琴托底)',
-  },
-  pianosong_cinematic: {
-    timbre: 'upright_acoustic',
-    gmProgram: 43, // Contrabass (silent intro bars in long forms, smooth entry after)
-    baseVelocity: 84,
-    pianosongPolicy: 'pre_chorus_up',
-    label: '影视低音提琴 (长曲式开场留白后切入)',
-  },
-};
+export function resolveSafeBassApproach(
+  root: number,
+  target: number,
+  scale: number,
+  answer: number,
+  allowChromatic = true,
+  avoidMask = 0,
+  prevPitch = root
+): number {
+  const safeScale = scale & ~avoidMask;
+  const step = target >= root ? 1 : -1;
+  const distance = Math.abs(target - root);
+  const isAvoid = (m: number) => (avoidMask & (1 << normPc(m))) !== 0;
+  const okNeighbor = (m: number, chrom: boolean) =>
+    m >= 33 && m <= 47 && m !== target && m !== prevPitch &&
+    !isAvoid(m) && (chrom || (safeScale & (1 << normPc(m))) !== 0);
+  // A semitone change already supplies its own leading tone. Answer on a stable chord tone
+  // or a smooth neighbor without colliding with target or repeating prevPitch.
+  if (distance <= 1) {
+    const neighbor = root - 2 * step;
+    if (distance && Math.abs(target - answer) > 3 && okNeighbor(neighbor, false)) return neighbor;
+    if (answer !== target && answer !== prevPitch) return answer;
+    for (const cand of [target - 2 * step, target + step, target + 2 * step, target - step]) {
+      if (okNeighbor(cand, false)) return cand;
+    }
+    if (allowChromatic) {
+      for (const cand of [target + step, target - step]) {
+        if (okNeighbor(cand, true)) return cand;
+      }
+    }
+    return answer !== target ? answer : root;
+  }
+  if (distance === 2) {
+    const mid = root + step;
+    if (!isAvoid(mid) && (allowChromatic || (safeScale & (1 << normPc(mid))))) return mid;
+    if (answer !== target && answer !== prevPitch) return answer;
+    for (const cand of [target + step, target + 2 * step, target - 2 * step]) {
+      if (okNeighbor(cand, false)) return cand;
+    }
+    return answer !== target ? answer : root;
+  }
+  for (let midi = target - step; midi !== root; midi -= step) {
+    if (midi !== prevPitch && (safeScale & (1 << normPc(midi)))) return midi;
+  }
+  if (allowChromatic && okNeighbor(target - step, true)) return target - step;
+  for (const cand of [target + step, target + 2 * step, target - 2 * step]) {
+    if (okNeighbor(cand, false)) return cand;
+  }
+  if (answer !== target && answer !== prevPitch) return answer;
+  for (let midi = target - step; midi !== root; midi -= step) {
+    if (safeScale & (1 << normPc(midi))) return midi;
+  }
+  if (root !== target && root !== prevPitch) return root;
+  return answer !== target ? answer : root;
+}
 
 function createBassSubRng(seed: number): () => number {
   let s = (seed >>> 0) || 0x42415353;
@@ -112,6 +142,23 @@ function createBassSubRng(seed: number): () => number {
 
 function normPc(pc: number): number {
   return ((pc % 12) + 12) % 12;
+}
+
+// Fit the entire M3 line before choosing the first octave. The same answer
+// is used for the previous chord's approach, even when a window is tacet.
+export function lineBassMidi(chords: readonly ChordEvent[], idx: number, lo: number, hi: number): number | undefined {
+  for (let middle = Math.max(1, idx - 1); middle <= idx + 1 && middle + 1 < chords.length; ++middle) {
+    const dir = chords[middle].bassDirection;
+    if (!dir) continue;
+    const a = chords[middle - 1].bassPc, b = chords[middle].bassPc, c = chords[middle + 1].bassPc;
+    const first = normPc((b - a) * dir), second = normPc((c - b) * dir);
+    if (first < 1 || first > 2 || second < 1 || second > 2) continue;
+    const span = first + second;
+    const low = dir > 0 ? lo : lo + span;
+    const start = low + normPc(a - low);
+    if (start > hi || start + dir * span > hi) continue;
+    return start + dir * (idx < middle ? 0 : idx === middle ? first : span);
+  }
 }
 
 function clampBassMidi(pc: number, minMidi: number, maxMidi: number, refMidi?: number): number {
@@ -135,6 +182,8 @@ function clampBassMidi(pc: number, minMidi: number, maxMidi: number, refMidi?: n
   return m;
 }
 
+// Compatibility for template auditions and callers with no arrangement plan.
+// Assembled songs already have a single L1b decision in directive.parts.bass.
 export function shouldEnableBassForChord(
   groove: GrooveModeId,
   bassMode: BassTrackMode,
@@ -143,7 +192,8 @@ export function shouldEnableBassForChord(
   drumsEnabled: boolean,
   barNumber = 1,
   barEnergy = 0.78,
-  totalBars = 8
+  totalBars = 8,
+  authoredForm = false
 ): boolean {
   if (bassMode === 'off') return false;
   if (bassMode === 'on') return true;
@@ -151,6 +201,7 @@ export function shouldEnableBassForChord(
   const policy = BASS_STYLE_PROFILES[groove]?.pianosongPolicy ?? 'always';
   if (policy === 'always') return true;
   if (policy === 'off_auto') return false; // piano_cantabile keeps pure solo piano in auto mode
+  if (authoredForm && policy === 'pre_chorus_up') return totalBars < 12 || barNumber > 4 || barEnergy >= 0.6;
   if (!drumsEnabled) return false;
   if (policy === 'climax_only') {
     return totalCycles >= 3 ? cycleIndex === totalCycles - 2 || cycleIndex === 2 : cycleIndex >= 1;
@@ -162,86 +213,151 @@ export function shouldEnableBassForChord(
   return cycleIndex >= 1 || totalCycles === 1;
 }
 
-function resolveBassFifthMidi(
-  chord: ChordEvent,
-  rootBassMidi: number,
-  minMidi: number,
-  maxMidi: number
-): number {
-  const fifthInterval = chord.intervals.includes(6)
-    ? 6
-    : chord.intervals.includes(8)
-      ? 8
-      : 7;
-  const fifthPc = normPc(chord.rootPc + fifthInterval);
-  const up = rootBassMidi + fifthInterval;
-  if (up <= Math.max(maxMidi, 50)) return up;
-  const down = rootBassMidi - (12 - fifthInterval);
-  if (down >= minMidi) return down;
-  return clampBassMidi(fifthPc, minMidi, maxMidi, rootBassMidi);
+// Place a fifth above the written bass, folding it down if it exceeds the register.
+function chordToneAbove(rootPc: number, interval: number, above: number, ceiling: number): number {
+  const pitch = above + normPc(rootPc + interval - above);
+  return pitch <= ceiling ? pitch : pitch - 12;
 }
 
-function resolveBassThirdMidi(
-  chord: ChordEvent,
-  rootBassMidi: number,
-  minMidi: number,
-  maxMidi: number
+// Place a scale- and avoid-safe chord color (3rd, 6th, b7, etc.) cleanly inside [lo, hi].
+function pickChordColorMidi(
+  rootPc: number,
+  iv: number,
+  refMidi: number,
+  lo: number,
+  hi: number,
+  mask: number,
+  fallback: number
 ): number {
-  const thirdIv = chord.intervals.includes(3)
-    ? 3
-    : chord.intervals.includes(4)
-      ? 4
-      : chord.intervals.includes(5)
-        ? 5
-        : 2;
-  return clampBassMidi(normPc(chord.rootPc + thirdIv), minMidi, maxMidi, rootBassMidi + 3);
+  const pc = normPc(rootPc + iv);
+  if (!(mask & (1 << pc))) return fallback;
+  let up = refMidi + normPc(pc - refMidi);
+  if (up === refMidi) up += 12;
+  if (up >= lo && up <= hi) return up;
+  const down = up - 12;
+  if (down >= lo && down <= hi) return down;
+  return fallback;
 }
 
-export function generateBassTrack(params: {
+// Balance incoming leap against distance to the next bass, penalizing leaps > 7st and exact repeats.
+function walkingTone(pc: number, previous: number, target: number, low: number): number {
+  let pitch = low + normPc(pc - low);
+  let bestCost = Infinity;
+  for (let candidate = pitch; candidate <= 55; candidate += 12) {
+    const inLeap = Math.abs(candidate - previous);
+    const outLeap = Math.abs(candidate - target);
+    const cost = inLeap * 2 + outLeap + (inLeap > 7 ? (inLeap - 7) * 4 : 0) +
+      (candidate === previous ? 14 : 0) + (candidate > 52 ? 4 : 0);
+    if (cost < bestCost) {
+      pitch = candidate;
+      bestCost = cost;
+    }
+  }
+  return pitch;
+}
+
+// Check both sides of the landing before widening the interval. Piano prefers
+// a scale step in its lower register. Jazz can also use a chromatic neighbour.
+function nearestApproach(fallback: number, previous: number, target: number, scale: number,
+  avoid: number, jazzWalk: boolean): number {
+  const near = target >= previous ? -1 : 1;
+  for (let distance = 1; distance <= (jazzWalk ? 7 : 2); ++distance) {
+    const allowed = (jazzWalk && distance === 1 ? 0xfff : scale) & ~avoid;
+    for (let side = 0; side < 2; ++side) {
+      const m = target + (side ? -near : near) * distance;
+      if (m < 33 || m > (jazzWalk ? 55 : 47) || m === previous || Math.abs(m - previous) >= 12) continue;
+      if (allowed & (1 << normPc(m))) return m;
+    }
+  }
+  return fallback;
+}
+
+const ROOT = { role: 'root', intent: 'anchor' } as const;
+const PEDAL = { role: 'pedal', intent: 'anchor' } as const;
+const FIFTH = { role: 'fifth', intent: 'answer' } as const;
+const ANSWER = { role: 'walking_step', intent: 'answer' } as const;
+const WALK = { role: 'walking_step', intent: 'walk' } as const;
+
+export type BassStrokeIntent = BassNoteEvent & {
+  /** L3 diagnostics only. These do not travel on MIDI or in the performance ABI. */
+  ghost?: true;
+  fillId?: BassFillId;
+  lockKick: boolean;
+  independentPulse: boolean;
+  jitter: number;
+  gate: number;
+  earliest: number;
+  change: number;
+  cut: number;
+  snare: number;
+};
+
+interface BassOptions {
+  plan?: ArrangementPlan;
+  bassInstrument?: ResolvedBassInstrument;
   chords: ChordEvent[];
   groove: GrooveModeId;
   drumVariant: DrumKitVariantIndex;
+  authoredForm?: boolean;
+  assembledSong?: boolean;
   drumsEnabled: boolean;
   bassMode: BassTrackMode;
-  tempoBpm: number;
   keyRootPc: number;
+  isMinor?: boolean;
   fillBarsSet: Set<number>;
-  warpBeat: WarpBeatFn;
+  stopTimeBarsSet?: Set<number>;
   seed?: number;
   barEnergies?: number[];
-}): {
-  bassNotes: BassNoteEvent[];
-  bassActiveBars: Set<number>;
-  activeBassEnabled: boolean;
-  bassTimbre: BassStyleTimbre;
-  bassProgram: number;
-} {
+  simpleTexture?: boolean;
+}
+
+/** Keep the RNG, id cursor and previous bass register across every phrase.
+ * Each stroke still sees the original harmonic neighbours, including M3 lines
+ * straddling a phrase and the final pickup resolving back to slot zero. */
+export function createBassWriter(params: BassOptions) {
   const {
     chords,
     groove,
+    drumVariant,
     drumsEnabled,
     bassMode,
-    tempoBpm,
     fillBarsSet,
-    warpBeat,
+    stopTimeBarsSet,
     seed = 0x42415353,
     barEnergies,
   } = params;
 
-  const profile = BASS_STYLE_PROFILES[groove] ?? BASS_STYLE_PROFILES.boombap;
-  const contract = GROOVE_MODE_META[groove].contract;
-  const [regLo, regHi] = contract.bassRegisterMidi; // A1..B2 (33..47)
-  const totalCycles = Math.max(1, ...chords.map((c) => c.cycleIndex + 1));
-  const totalBars = Math.max(4, ...chords.map((c) => c.bar));
+  const contract = params.plan?.contract ?? arrangementContract(groove, drumVariant);
+  const kit = params.plan?.kit ?? getGrooveDrumKit(groove, drumVariant);
+  const bassInst = params.plan?.instruments.bass ?? params.bassInstrument ??
+    resolveBassInstrument(groove, undefined, contract.bassRegisterMidi);
+  const [regLo, regHi] = bassInst.registerMidi; // A1..B2 (33..47)
+  // Standalone calls without an arrangement retain the legacy Bass policy.
+  const totalCycles = params.plan ? 0 : chords.reduce((n,c) => Math.max(n, c.cycleIndex + 1), 1);
+  const totalBars = params.plan?.totalBars ??
+    chords.reduce((n,c) => Math.max(n, Math.ceil((c.beatStart + c.durationBeats) / 4)), 1);
   const rng = createBassSubRng(seed);
+  const bassPatternIndex = resolveBassPatternIndex(groove, seed);
+  const bassMeta = bassPatternMeta(groove, bassPatternIndex);
+  const kickGridAt = (beat: number) => {
+    const b = Math.floor(beat / 4);
+    return params.plan?.bars[b]?.kickGrid ?? regularKickGrid(kit, b, !!params.simpleTexture, drumsEnabled ? 'groove' : 'tacet');
+  };
+  const reserved = (beat: number) => Boolean(kickGridAt(beat).solo & beatBit(beat));
 
-  const bassNotes: BassNoteEvent[] = [];
-  let prevBassMidi = clampBassMidi(chords[0]?.bassPc ?? 0, regLo, regHi);
+  const firstBassMidi = clampBassMidi(chords[0]?.bassPc ?? 0, regLo, regHi);
+  let prevBassMidi = firstBassMidi;
+  let prevWalkPitch = prevBassMidi;
   let noteCounter = 0;
 
-  chords.forEach((chord, idx) => {
-    const barEnergy = barEnergies?.[chord.bar - 1] ?? 0.78;
-    const enabledForWindow = shouldEnableBassForChord(
+  function writeSlot(idx: number, bassNotes: BassStrokeIntent[], bassActiveBars: Set<number>) {
+    const chord = chords[idx];
+    const barEnergy = chord.sectionEnergy ?? barEnergies?.[chord.bar - 1] ?? 0.78;
+    const slot = params.plan?.slots[idx], barPlan = params.plan?.bars[chord.bar-1];
+    const mode = chord.directive?.drum;
+    if (slot) {
+      if (!slot.bass) return;
+    } else if (mode === 'tacet' || !shouldEnableBassForChord(
       groove,
       bassMode,
       chord.cycleIndex,
@@ -249,26 +365,100 @@ export function generateBassTrack(params: {
       drumsEnabled,
       chord.bar,
       barEnergy,
-      totalBars
-    );
-    if (!enabledForWindow) return;
+      totalBars,
+      params.authoredForm || params.assembledSong
+    )) return;
+    // The plan owns participation and density. Silent drums leave the bass
+    // on its own pattern, without kick locks or a halftime snare cutoff.
+    const bassSparse = slot ? slot.bassSparse : !!params.simpleTexture;
+    const drumPlaying = drumsEnabled && mode !== 'tacet';
+    const followKit = drumPlaying && contract.bassFeel === 'kick_lock';
 
-    const nextChord = chords[(idx + 1) % chords.length];
-    const isFillBar = drumsEnabled && fillBarsSet.has(chord.bar);
-    const chordEnd = chord.beatStart + chord.durationBeats;
-    const velBase = Math.max(58, Math.min(102, Math.round(74 + barEnergy * 24)));
-
-    const rootMidi = clampBassMidi(chord.bassPc, regLo, regHi, prevBassMidi);
-    const nextRootMidi = clampBassMidi(nextChord.bassPc, regLo, regHi, rootMidi);
-    const fifthMidi = resolveBassFifthMidi(chord, rootMidi, regLo, regHi);
-    const thirdMidi = resolveBassThirdMidi(chord, rootMidi, regLo, regHi);
-
-    // Closest chromatic leading tone (nextRoot ± 1) to current rootMidi (Reference MD Section 4.2.1)
-    const leadLow = nextRootMidi - 1;
-    const leadHigh = nextRootMidi + 1;
-    const closestLeading =
-      Math.abs(leadLow - rootMidi) <= Math.abs(leadHigh - rootMidi) ? leadLow : leadHigh;
-    const walkingApproach = Math.max(32, Math.min(52, closestLeading));
+    const nextSlot = (idx + 1) % chords.length;
+    const nextChord = chords[nextSlot];
+    const scoreStart = chord.timing?.scoreStart ?? chord.beatStart;
+    const scoreDuration = chord.timing?.scoreDuration ?? chord.durationBeats;
+    // Keep the harmonic window intact. A required inversion may wait an eighth
+    // for an exclusive kick; optional ornaments simply yield to the drummer.
+    const barStart = (chord.bar - 1) * 4;
+    const pickupEntry = barPlan?.bassEntryBeat ?? (!slot && mode === 'fill_in' ? barStart + 3 : undefined);
+    if (!slot && pickupEntry !== undefined && (!drumsEnabled || groove.startsWith('pianosong') ||
+        pickupEntry < scoreStart || pickupEntry >= scoreStart + scoreDuration)) return;
+    const entryBeat = pickupEntry ?? chord.timing?.bassGridStart ?? scoreStart;
+    const bassEntry = reserved(entryBeat) ? entryBeat + 0.5 : entryBeat;
+    const nextTiming = chords[idx + 1]?.timing;
+    const gridEnd = nextTiming?.bassGridStart ?? scoreStart + scoreDuration;
+    let pickupLimit = nextTiming && nextTiming.gridStart < gridEnd
+      ? nextTiming.gridStart : gridEnd;
+    const change = pickupLimit;
+    let cut = barPlan?.releaseBeat ?? (mode ? barStart + 4 : Infinity);
+    if (params.plan) {
+      const restBar = params.plan.slots[idx].release.restBar;
+      if (restBar) {
+        const stop = params.plan.bars[restBar-1].releaseBeat;
+        pickupLimit = Math.min(pickupLimit, stop ?? (restBar-1) * 4 + 2.95);
+        cut = Math.min(cut, stop ?? (restBar-1) * 4 + 2.96);
+      }
+    } else if (stopTimeBarsSet && stopTimeBarsSet.size > 0) {
+      const endBarIdx = Math.ceil((scoreStart + scoreDuration) / 4);
+      for (let sbBar = chord.bar - 1; sbBar < endBarIdx; sbBar++) {
+        if (stopTimeBarsSet.has(sbBar + 1) && scoreStart < sbBar * 4 + 2.90) {
+          pickupLimit = Math.min(pickupLimit, sbBar * 4 + 2.95);
+          cut = Math.min(cut, sbBar * 4 + 2.96);
+          break;
+        }
+      }
+    }
+    const velBase = Math.max(54, Math.min(98, Math.round((bassInst.baseVelocity - 16) + barEnergy * 22)));
+    const rootMidi = lineBassMidi(chords, idx, regLo, regHi) ?? clampBassMidi(chord.bassPc, regLo, regHi, prevBassMidi);
+    const nextRootMidi = lineBassMidi(chords, nextSlot, regLo, regHi) ??
+      (nextSlot === 0 ? firstBassMidi : clampBassMidi(nextChord.bassPc, regLo, regHi, rootMidi));
+    const nextLanding = { targetSlot: nextSlot, targetMidi: nextRootMidi };
+    const thirdIv = [3, 4, 5, 2].find(iv => chord.intervals.includes(iv)) ?? 2;
+    const hasDim5 = chord.intervals.includes(6); // 18 is #11, not a lowered fifth
+    const hasP5 = chord.intervals.some(iv => iv % 12 === 7);
+    const hasAug5 = chord.intervals.some(iv => iv % 12 === 8);
+    // H44 writes b13 as 20 and #11 as 18; pick a chord-valid fifth/answer interval without P5-vs-b13 clashes.
+    const fifthIv = (!hasP5 && hasDim5) ? 6 : (!hasP5 && hasAug5) ? 8 : hasAug5 ? (chord.intervals.includes(10) ? 10 : 8) : 7;
+    const thirdPc = normPc(chord.rootPc + thirdIv);
+    const jazz = groove.startsWith('jazz');
+    const altered = !jazz && (hasAug5 || (!hasP5 && hasDim5));
+    const answerIv = altered ? (chord.intervals.includes(10) ? 10 : 0) : jazz ? fifthIv : 7;
+    const answerCeiling = groove === 'jazz' ? 50 : 47;
+    const fifth = altered && !answerIv ? rootMidi : chordToneAbove(chord.rootPc, answerIv, rootMidi, answerCeiling);
+    const scale = afeAbsoluteChordScale(chord);
+    const avoidMask = bassApproachAvoidMask(chord.rootPc, chord.bassPc, chord.intervals);
+    const slotAvoid = slot?.avoidMask ?? 0;
+    const strictAvoid = (avoidMask | slotAvoid) & ~(1 << normPc(chord.bassPc));
+    let relChordMask = 1;
+    for (const iv of chord.intervals) relChordMask |= 1 << normPc(iv);
+    const effectiveScale = scale | afeRotateMask12(relChordMask, chord.rootPc);
+    const safeScale = effectiveScale & ~strictAvoid;
+    const safeFifth = (strictAvoid & (1 << normPc(fifth))) || !(effectiveScale & (1 << normPc(fifth))) ? rootMidi : fifth;
+    const melodicCeil = regHi;
+    const tctx = chord.tonalContext;
+    const isLocalBorrow = !!tctx?.localBorrow;
+    const activeTon = tctx ? activeTonicization(tctx) : undefined;
+    const isTonicizationDom =
+      !!activeTon &&
+      (activeTon.phase === 'dom_v' || activeTon.phase === 'sub_v') &&
+      activeTon.endSlot === nextSlot;
+    const chordToneSafeScale = afeRotateMask12(relChordMask, chord.rootPc) & ~strictAvoid;
+    // For a large jump on an ordinary answer, prefer a nearby chord member.
+    // Keep the written bass, altered-chord sevenths, octave accents and landing notes intact.
+    const closeAnswer = (from: number, to: number, nextFifth: boolean) => {
+      let best = to;
+      for (let m = regLo; m <= regHi; ++m) {
+        if (m === from || (nextFifth && m === safeFifth) || Math.abs(m - from) > 7) continue;
+        if (!(chordToneSafeScale & scale & (1 << normPc(m)))) continue;
+        if (Math.abs(best - from) > 7 || Math.abs(m - to) < Math.abs(best - to)) best = m;
+      }
+      return best;
+    };
+    const allowChromaticApproach = !(groove.startsWith('pianosong') || groove === 'pop_16th_ballad');
+    const approachTo = (target: number, prev = rootMidi) =>
+      resolveSafeBassApproach(rootMidi, target, scale, safeFifth, allowChromaticApproach, strictAvoid, prev);
+    let lastPitch = rootMidi;
 
     const humanizeMax = contract.humanizeMaxBeats ?? 0.01;
     const pushBass = (
@@ -276,309 +466,577 @@ export function generateBassTrack(params: {
       straightBeat: number,
       durBeats: number,
       vel: number,
-      role: BassNoteEvent['role'],
-      allowOctaveJump = false
+      action: BassAction,
+      steady = false,
+      ghost = false,
+      fillId?: BassFillId
     ) => {
-      if (straightBeat < chord.beatStart - 0.001 || straightBeat >= chordEnd - 0.04) return;
-      const warped = warpBeat(straightBeat, 'BASS', contract, drumsEnabled, tempoBpm);
-      const humOffset = humanizeMax > 0 ? (rng() * 2 - 1) * humanizeMax : 0;
-      const safeStart = Math.max(0, Math.round((warped + humOffset) * 10000) / 10000);
-      const maxDur = Math.max(0.14, chordEnd - safeStart - 0.02);
-      const clippedDur = Math.max(0.14, Math.min(durBeats, maxDur));
-      const velJitter = Math.round((rng() * 2 - 1) * 3);
-      const upperCap = allowOctaveJump ? 55 : Math.max(regHi, 50);
+      const entry = straightBeat === scoreStart;
+      const gridBeat = entry ? bassEntry : straightBeat;
+      if ((!entry && gridBeat <= bassEntry) || gridBeat >= pickupLimit) return;
+      const grid = kickGridAt(gridBeat), bit = beatBit(gridBeat);
+      if (grid.solo & bit) return;
+      const lockKick = !!(grid.anchors & bit);
+      const independentPulse = followKit && !!(grid.pulse & bit) && !lockKick;
+      const jitter = !steady && !lockKick && !independentPulse && humanizeMax > 0 ? (rng() * 2 - 1) * humanizeMax : 0;
+      const earliest = Math.max(chord.timing?.gridStart ?? 0, pickupEntry ?? (mode ? barStart : 0));
+      const remaining = Math.min(change, cut) - gridBeat;
+      if (remaining <= 0.04) return;
+      const backbeat = Math.floor(gridBeat / 4) * 4 + 2;
+      const snare = groove === 'rnb_halftime' && drumPlaying && mode !== 'stripped' && mode !== 'fill_in' &&
+        (kit.snareMask & (1 << 8)) && gridBeat < backbeat ? backbeat : Infinity;
+      const gate = Math.max(0.10, durBeats);
+      const velJitter = steady ? 0 : Math.round((rng() * 2 - 1) * 3);
+      // Enforce monophonic zero-overlap within the same slot (block-width invariant).
+      const prevEv = bassNotes.length > 0 ? bassNotes[bassNotes.length - 1] : undefined;
+      if (prevEv && prevEv.chordId === chord.id && prevEv.startBeat < gridBeat) {
+        const maxPrevGate = gridBeat - prevEv.startBeat - 0.0625;
+        if (maxPrevGate > 0.10 && prevEv.gate > maxPrevGate) {
+          prevEv.gate = maxPrevGate;
+          prevEv.durationBeats = Math.min(prevEv.durationBeats, maxPrevGate);
+        }
+      }
+      // The passing skip must not change the next quarter's walking contour.
+      if (!ghost || groove !== 'jazz') lastPitch = midi;
       bassNotes.push({
         id: `bass-${noteCounter++}`,
         chordId: chord.id,
-        midi: Math.max(regLo - 1, Math.min(upperCap, midi)),
-        startBeat: safeStart,
-        durationBeats: Math.round(clippedDur * 10000) / 10000,
-        velocity: Math.max(46, Math.min(108, Math.round(vel + velJitter))),
-        role,
+        midi,
+        ...(ghost ? { ghost: true as const } : {}),
+        ...(fillId ? { fillId } : {}),
+        startBeat: gridBeat,
+        durationBeats: Math.min(gate, remaining - 0.02, snare - 0.08 - gridBeat),
+        lockKick, independentPulse, jitter, gate, earliest, change, cut, snare,
+        velocity: Math.max(34, Math.min(108, Math.round(vel + velJitter))),
+        ...action,
       });
+      bassActiveBars.add(Math.floor(straightBeat / 4) + 1);
       prevBassMidi = rootMidi;
     };
 
-    // 1. Jazz Swing — True Quarter-Note Walking Bass (Reference MD Section 4.2.1)
-    if (groove === 'jazz') {
-      const numBeats = Math.max(1, Math.floor(chord.durationBeats));
-      for (let b = 0; b < numBeats; b++) {
-        const sb = chord.beatStart + b;
-        let pitch = rootMidi;
-        let role: BassNoteEvent['role'] = 'root';
-        let vel = velBase;
-        if (b === 0) {
-          pitch = rootMidi;
-          role = 'root';
-          vel = velBase + 8;
-        } else if (b === numBeats - 1 && numBeats >= 2) {
-          pitch = walkingApproach;
-          role = 'walking_step';
-          vel = velBase - 2;
-        } else if (b === 1) {
-          pitch = rng() < 0.55 ? thirdMidi : fifthMidi;
-          role = 'walking_step';
-          vel = velBase - 4;
+    if (pickupEntry !== undefined || slot?.attackOnce) {
+      // Enter through the slot's planned grid, even when the harmony starts earlier.
+      pushBass(rootMidi, scoreStart, slot?.attackOnce ? 0.70 : 0.85, velBase + (slot?.attackOnce ? 6 : -6), ROOT);
+      return;
+    }
+    const allowApproach = barPlan?.allowBassApproach ?? true;
+    if (!bassSparse && chord.directive?.approach && scoreDuration >= 1) {
+      if (!allowApproach) {
+        // Let the drummer own Beat 4 cleanly during full fills instead of rushing ahead on 4&!
+        pushBass(rootMidi, scoreStart, scoreDuration - 0.14, velBase - 4, PEDAL);
+        return;
+      }
+      pushBass(rootMidi, scoreStart, scoreDuration - 0.58, velBase - 4, PEDAL);
+      pushBass(approachTo(nextRootMidi), scoreStart + scoreDuration - 0.5, 0.38, velBase - 6,
+        { role: 'pickup_4a', intent: 'approach', ...nextLanding });
+      return;
+    }
+    const sustained = groove === 'pianosong' || groove === 'pianosong_cinematic';
+    const sustainedPedal = sustained &&
+      (bassPatternIndex === 0 || bassSparse || mode === 'stripped' || barEnergy < 0.68 || scoreDuration < 4);
+    // Piano pedals cover the whole written slot. Only a quiet, resolving dominant
+    // may add a pickup in a stripped verse. Keep the full gate if beat four is reserved.
+    const quietDominant = isTonicizationDom && barEnergy >= 0.45 && barEnergy < 0.62;
+    const approachBeat = scoreStart + scoreDuration - 1;
+    const pedalApproach = allowApproach && sustainedPedal && !bassSparse && scoreDuration >= 4 && nextRootMidi !== rootMidi &&
+      (quietDominant || (mode !== 'stripped' && barEnergy >= 0.62)) &&
+      approachBeat > bassEntry && approachBeat < pickupLimit && approachBeat < cut && !reserved(approachBeat);
+    if (mode === 'stripped' && !pedalApproach) {
+      // The previous gate ends at the slot boundary even on a pedal bass.
+      // Give Comp a bass in this window without advancing the next phrase's RNG.
+      if (scoreStart % 4 !== 0 && chord.bassPc === chords[idx-1]?.bassPc) {
+        if (slot?.splitSeam ?? isSplitSeam(chords, idx))
+          pushBass(rootMidi, scoreStart, scoreDuration - 0.12, velBase - 8, ROOT, true);
+      } else {
+        const nextDir = chords[idx + 1]?.directive?.drum;
+        const nextEntersBand = allowApproach && (nextDir === 'groove' || nextDir === 'drive');
+        if ((groove === 'jazz' || groove === 'jazz_bossa') && scoreDuration >= 4) {
+          // Authentic Jazz 2-Feel on stripped Verse/Bridge, with 2->4 ramp into full swing
+          pushBass(rootMidi, scoreStart, 1.88, velBase - 6, ROOT);
+          pushBass(safeFifth, scoreStart + 2, nextEntersBand && !bassSparse ? 0.90 : 1.85, velBase - 10, FIFTH);
+          if (nextEntersBand && !bassSparse) {
+            pushBass(approachTo(nextRootMidi, safeFifth), scoreStart + 3, 0.85, velBase - 8,
+              { role: 'pickup_4a', intent: 'approach', ...nextLanding });
+          }
+        } else if (!bassSparse && groove === 'pop' && scoreDuration >= 4) {
+          // Warm Pop studio half-note verse foundation (instead of dead whole-notes)
+          pushBass(rootMidi, scoreStart, 1.88, velBase - 6, ROOT);
+          pushBass(rootMidi, scoreStart + 2, 1.85, velBase - 10, ROOT);
         } else {
-          pitch = fifthMidi;
-          role = 'fifth';
-          vel = velBase - 2;
-        }
-        pushBass(pitch, sb, 0.9, vel, role);
-      }
-      return;
-    }
-
-    // 2. Jazz Bossa — Latin Root-Fifth Heartbeat 0 / 6 / 8 / 14 (locked to Surdo Kick!)
-    if (groove === 'jazz_bossa') {
-      const bossaFifth = fifthMidi > 50 ? fifthMidi - 12 : fifthMidi;
-      if (chord.durationBeats >= 4) {
-        pushBass(rootMidi, chord.beatStart, 1.375, velBase + 6, 'root');
-        pushBass(bossaFifth, chord.beatStart + 1.5, 0.5, velBase - 6, 'fifth');
-        pushBass(bossaFifth, chord.beatStart + 2.0, 1.375, velBase + 2, 'fifth');
-        if (!isFillBar) {
-          pushBass(rootMidi, chord.beatStart + 3.5, 0.5, velBase - 4, 'root');
-        }
-      } else {
-        pushBass(rootMidi, chord.beatStart, Math.max(0.5, chord.durationBeats - 0.55), velBase + 4, 'root');
-        if (chord.durationBeats >= 2) {
-          pushBass(bossaFifth, chordEnd - 0.5, 0.45, velBase - 6, 'fifth');
+          pushBass(rootMidi, scoreStart, scoreDuration - 0.12, velBase - 8, ROOT);
         }
       }
       return;
     }
+    const windowLength = followKit ? gridEnd - scoreStart : scoreDuration;
+    // Jazz quarter-note passing walks allow the diatonic major 2nd (9th) even above a minor 3rd.
+    const hasB2 = chord.intervals.some(iv => iv % 12 === 1);
+    const walkSafeScale = !hasB2 ? (scale & ~(strictAvoid & ~(1 << normPc(chord.rootPc + 2)))) : safeScale;
+    const pickSafeMidi = (cand: number, fb: number, mask = safeScale, hi = 55) =>
+      cand >= 33 && cand <= hi && (mask & (1 << normPc(cand))) ? cand : fb;
+    const isPrepIi = !!activeTon && activeTon.phase === 'prep_ii';
+    for (let offset = 0; offset < windowLength; offset += sustainedPedal ? scoreDuration : 4) {
+      const length = sustainedPedal ? scoreDuration : Math.min(4, windowLength - offset);
+      // A repeated bar inside a long chord resolves back to the same slot.
+      const landing = offset + length >= windowLength ? nextLanding : { targetSlot: idx, targetMidi: rootMidi };
+      const target = landing.targetMidi;
+      let pattern: BassStroke[] = followKit
+        ? (bassSparse
+            ? kickBassPatternSimple(groove, drumVariant, scoreStart + offset)
+            : kickBassPattern(groove, drumVariant, scoreStart + offset, false, bassPatternIndex))
+        : (bassSparse
+            ? bassPatternSimple(groove, length)
+            : bassPattern(groove, length, sustainedPedal ? 0 : bassPatternIndex));
 
-    // 3A. Lo-Fi Boom Bap — Kick-Locked 0 / 7 / 10 / 15
-    if (groove === 'boombap') {
-      if (chord.durationBeats >= 4) {
-        pushBass(rootMidi, chord.beatStart, 1.625, velBase + 6, 'root');
-        if (rng() < 0.65) {
-          pushBass(fifthMidi, chord.beatStart + 1.75, 0.625, velBase - 8, 'fifth');
+      // L3 Bass Turnaround Fill Bank (eligible 4-bar phrase ends, yielding to drum fills, solo kicks & slash bass)
+      let activeFill: BassFillId | undefined;
+      let fillStartBeat = Infinity;
+      const fillPool = GROOVE_BASS_FILLS[groove];
+      const phraseBar = Math.floor((scoreStart + offset) / 4) + 1;
+      const phrasePlan = params.plan?.bars[phraseBar - 1];
+      // Drum phase and the song draw stay absolute. Only the musical boundary is section-local.
+      const sectionBar = phrasePlan && mode !== undefined ? phrasePlan.barInSection + 1 : phraseBar;
+      const canFill = !bassSparse && !sustainedPedal && mode !== 'stripped' &&
+        length >= 4 && offset + length >= windowLength &&
+        sectionBar % 4 === 0 && barEnergy >= 0.68 &&
+        target !== rootMidi && chord.bassPc === chord.rootPc &&
+        !isLocalBorrow &&
+        phrasePlan?.allowBassApproach !== false &&
+        (followKit || groove === 'jazz_bossa' ? !phrasePlan?.fill : (phrasePlan?.fill ?? 0) <= 1) &&
+        fillPool.length > 0 &&
+        (((Math.floor(phraseBar / 4) + (seed >>> 4)) % 3) !== 2);
+      if (canFill) {
+        const chosenFill = fillPool[(Math.floor(phraseBar / 4) + (seed >>> 8)) % fillPool.length];
+        const fillRows = bassFillStrokes(chosenFill, groove === 'jazz');
+        fillStartBeat = fillRows[0].beat;
+        let fillSafe = true;
+        const gridHere = kickGridAt(scoreStart + offset);
+        const restMask = phrasePlan?.bassRestMask ?? 0;
+        let fillStepMask = 0;
+        for (const fr of fillRows) {
+          const fs = Math.round(fr.beat * 4);
+          const bit = 1 << fs;
+          const at = scoreStart + offset + fr.beat;
+          if (((gridHere.solo | restMask) & bit) || at >= pickupLimit || at + 0.04 >= cut) {
+            fillSafe = false;
+            break;
+          }
+          fillStepMask |= bit;
         }
-        pushBass(rootMidi, chord.beatStart + 2.5, 1.125, velBase + 2, 'root');
-        if (rng() < 0.4) {
-          const popPitch = rootMidi + 12 <= 54 ? rootMidi + 12 : fifthMidi;
-          pushBass(popPitch, chord.beatStart + 3.75, 0.25, velBase - 12, 'pickup_4a', true);
+        if (fillSafe && followKit) {
+          // Never drop an authored kickGrid.pulse step when splicing a fill tail
+          const startStep = Math.round(fillStartBeat * 4);
+          const pulseTail = gridHere.pulse & ((~0 << startStep) & 0xffff);
+          if (pulseTail & ~fillStepMask) fillSafe = false;
         }
-      } else {
-        pushBass(rootMidi, chord.beatStart, Math.max(0.5, chord.durationBeats - 0.1), velBase + 4, 'root');
-      }
-      return;
-    }
-
-    // 3B. Lo-Fi Halftime — Long Sub Root 0 / 10 / 14 descending half-step
-    if (groove === 'lofi_halftime') {
-      if (chord.durationBeats >= 4) {
-        pushBass(rootMidi, chord.beatStart, 2.375, velBase + 6, 'root');
-        pushBass(rootMidi, chord.beatStart + 2.5, 1.125, velBase, 'root');
-        if (rng() < 0.45) {
-          pushBass(Math.max(32, nextRootMidi - 1), chord.beatStart + 3.5, 0.45, velBase - 10, 'pickup_4a');
-        }
-      } else {
-        pushBass(rootMidi, chord.beatStart, Math.max(0.5, chord.durationBeats - 0.08), velBase + 4, 'root');
-      }
-      return;
-    }
-
-    // 4. R&B / Neo-Soul & Slow-Jam — 0 / 7(octave pop) / 10 / 14(whole-step anticipation)
-    if (groove === 'rnb' || groove === 'rnb_halftime') {
-      if (chord.durationBeats >= 4) {
-        pushBass(rootMidi, chord.beatStart, 1.375, velBase + 6, 'root');
-        const octOrFifth = rootMidi + 12 <= 54 ? rootMidi + 12 : fifthMidi;
-        pushBass(octOrFifth, chord.beatStart + 1.75, 0.55, velBase - 6, 'fifth', true);
-        pushBass(rootMidi, chord.beatStart + 2.5, 1.0, velBase + 2, 'root');
-        if (rng() < 0.6) {
-          const wholeStepLead = nextRootMidi > rootMidi ? nextRootMidi - 2 : nextRootMidi + 2;
-          pushBass(Math.max(32, Math.min(50, wholeStepLead)), chord.beatStart + 3.5, 0.45, velBase - 8, 'pickup_4a');
-        }
-      } else {
-        pushBass(rootMidi, chord.beatStart, Math.max(0.45, chord.durationBeats - 0.55), velBase + 4, 'root');
-        if (chord.durationBeats >= 2) {
-          pushBass(fifthMidi, chordEnd - 0.5, 0.45, velBase - 6, 'fifth');
+        if (fillSafe) {
+          activeFill = chosenFill;
+          pattern = [...pattern.filter(s => s.beat < fillStartBeat), ...fillRows];
         }
       }
-      return;
-    }
 
-    // 5A. Pop Straight 8 — Driving 8ths + automatic Chorus octave pop (energy > 0.85)
-    if (groove === 'pop') {
-      const steps8 = Math.max(1, Math.round(chord.durationBeats * 2));
-      const highEnergyChorus = barEnergy > 0.85;
-      for (let i = 0; i < steps8; i++) {
-        const sb = chord.beatStart + i * 0.5;
-        const isDownbeat = i % 2 === 0;
-        const octaveJump = highEnergyChorus && !isDownbeat && rootMidi + 12 <= 55;
-        const pitch = octaveJump ? rootMidi + 12 : rootMidi;
-        const vel = isDownbeat ? velBase + 8 : velBase - 8;
-        pushBass(pitch, sb, 0.4375, vel, octaveJump ? 'fifth' : 'root', octaveJump);
+      // Plan beat 3 first so an optional 2& can never double it.
+      let twoFeelAnswer = safeFifth;
+      if (groove === 'jazz_bossa' && !bassSparse &&
+          (bassPatternIndex === 0 || Math.abs(safeFifth - target) >= 8 || Math.abs(safeFifth - rootMidi) >= 8)) {
+        const third = pickChordColorMidi(chord.rootPc, thirdIv, rootMidi, regLo, regHi, safeScale, safeFifth);
+        const cost = (m: number) => 2 * Math.abs(m - rootMidi) + Math.abs(2 * m - rootMidi - target) + (m === rootMidi ? 20 : 0);
+        if (cost(third) + (phraseBar % 2 === 0 ? 2 : 0) < cost(safeFifth)) twoFeelAnswer = third;
       }
-      return;
-    }
-
-    // 5B. Pop Ballad — Sustained 10-step root + gentle step-10 fifth transition
-    if (groove === 'pop_16th_ballad') {
-      if (chord.durationBeats >= 4) {
-        pushBass(rootMidi, chord.beatStart, 2.35, velBase + 4, 'root');
-        pushBass(fifthMidi, chord.beatStart + 2.5, 1.4, velBase - 6, 'fifth');
-      } else {
-        pushBass(rootMidi, chord.beatStart, Math.max(0.5, chord.durationBeats * 0.94), velBase + 4, 'root');
-      }
-      return;
-    }
-
-    // 6. Piano Song (Cantabile / Cinematic) — 96% Sustained Cello / Contrabass Pedal
-    pushBass(rootMidi, chord.beatStart, Math.max(0.5, chord.durationBeats * 0.96), velBase, 'pedal');
-  });
-
-  const bassActiveBars = new Set<number>(
-    bassNotes.map((b) => Math.floor(b.startBeat / 4) + 1)
-  );
-
-  return {
-    bassNotes,
-    bassActiveBars,
-    activeBassEnabled: bassNotes.length > 0,
-    bassTimbre: profile.timbre,
-    bassProgram: profile.gmProgram,
-  };
-}
-
-/**
- * Coexistence Layer between Independent Bass (A1..B2, 33..47) and Piano LH:
- * - In band grooves (`drop_root_when_bass_on`, `shell_3_7_only` = Lo-Fi, Jazz, R&B):
- *   whenever Bass is active in a bar, lifts sub-C3 Piano LH notes (< 48) into the clean
- *   C3..B3 (48..59) shell register so Piano LH never muddies the Bass low-end!
- * - In wide-10th grooves (`pop`, `pianosong`), preserves wide-10th span while preventing
- *   semitone/b9 mud collisions and softening downbeat doubling on SAM5504 {46, 92, 127}.
- */
-export function applyCompLhBassCoexistence(
-  notes: PianoNoteEvent[],
-  bassNotes: BassNoteEvent[],
-  contract: GrooveContract
-): PianoNoteEvent[] {
-  if (bassNotes.length === 0) return notes;
-
-  const activeBassBars = new Set<number>(
-    bassNotes.map((b) => Math.floor(b.startBeat / 4) + 1)
-  );
-  const preserveWide10th = contract.compLhAdapt === 'wide_tenth_light_root';
-
-  // Detect per-chord wide-10th LH arpeggios (e.g. PT-01C) so we don't collapse intentional 1-5-9-10 sweeps
-  const wide10thChordIds = new Set<string>();
-  const lhByChord = new Map<string, number[]>();
-  for (const n of notes) {
-    if (n.hand !== 'LH') continue;
-    const arr = lhByChord.get(n.chordId) ?? [];
-    arr.push(n.midi);
-    lhByChord.set(n.chordId, arr);
-  }
-  for (const [cid, midis] of lhByChord.entries()) {
-    const uniq = new Set(midis);
-    if (uniq.size >= 3 && Math.max(...midis) - Math.min(...midis) >= 12) {
-      wide10thChordIds.add(cid);
-    }
-  }
-
-  const adjusted: PianoNoteEvent[] = [];
-  for (const note of notes) {
-    if (note.hand !== 'LH') {
-      adjusted.push(note);
-      continue;
-    }
-
-    const noteBar = Math.floor(note.startBeat / 4) + 1;
-    const bassActiveInBar = activeBassBars.has(noteBar);
-    const overlappingBass = bassNotes.filter(
-      (b) =>
-        b.startBeat <= note.startBeat + 0.16 &&
-        b.startBeat + b.durationBeats > note.startBeat - 0.04
-    );
-
-    if (!bassActiveInBar && overlappingBass.length === 0) {
-      adjusted.push(note);
-      continue;
-    }
-
-    let midi = note.midi;
-    let collided = false;
-    const isWide10thChord = preserveWide10th || wide10thChordIds.has(note.chordId);
-
-    const noteEnd = note.startBeat + note.durationBeats;
-    const chordLhMidis = lhByChord.get(note.chordId) ?? [];
-    const chordMinLh = chordLhMidis.length > 0 ? Math.min(...chordLhMidis) : note.midi;
-    const isLowestChordLh = note.midi === chordMinLh;
-    const wouldInvertLhBass = (candidateMidi: number): boolean =>
-      isLowestChordLh &&
-      chordLhMidis.some((otherMidi) => otherMidi > note.midi && candidateMidi >= otherMidi);
-
-    const wouldClash = (candidateMidi: number): boolean => {
-      if (wouldInvertLhBass(candidateMidi)) return true;
-      const checkList = (list: PianoNoteEvent[]) =>
-        list.some((other) => {
-          if (other === note || other.id === note.id) return false;
-          const overlaps =
-            other.startBeat < noteEnd - 1e-4 &&
-            other.startBeat + other.durationBeats > note.startBeat + 1e-4;
-          if (!overlaps) return false;
-          const diff = Math.abs(other.midi - candidateMidi);
-          const low = Math.min(other.midi, candidateMidi);
-          if (diff === 0) return true;
-          if (diff === 1 && low < 64) return true;
-          if (diff === 2 && low < 50) return true;
-          if (diff === 13 || diff === 25) return true;
-          return false;
-        });
-      return checkList(notes) || checkList(adjusted);
-    };
-
-    // 1. Register separation for Band Grooves (Lo-Fi / Jazz / R&B):
-    // Lift sub-C3 Piano LH (< 48) cleanly into C3..B3 (48..59) shell register above A1..B2 Bass,
-    // without ever creating a unison, muddy minor-2nd (< E4), low M2 (< D3), or b9 clash!
-    if (!isWide10thChord && bassActiveInBar && midi < 48) {
-      const lifted = midi + 12;
-      if (lifted <= 60 && !wouldClash(lifted)) {
-        midi = lifted;
-      }
-    }
-
-    // 2. Guard against harsh low-end mud collision (m2, M2, minor 9th = 13 semitones)
-    if (!preserveWide10th) {
-      for (const b of overlappingBass) {
-        const diff = Math.abs(midi - b.midi);
-        const directedDiff = midi - b.midi;
-        if (diff === 1 || diff === 2 || directedDiff === 13) {
-          collided = true;
-          const targetShifted = midi + 12;
-          if (targetShifted <= 64 && !wouldClash(targetShifted)) {
-            midi = targetShifted;
+      const jazzWalk4Bar = groove === 'jazz' && !bassSparse && length >= 4 && chord.bassPc === chord.rootPc;
+      for (let si = 0; si < pattern.length; si++) {
+        const stroke = pattern[si];
+        const sb = scoreStart + offset + stroke.beat;
+        const bar = Math.floor(sb / 4) + 1;
+        const beatPlan = params.plan?.bars[bar - 1];
+        const fillId = stroke.beat >= fillStartBeat ? activeFill : undefined;
+        if (followKit) {
+          if (sb >= gridEnd) continue;
+          const isEntry = sb === scoreStart;
+          const inPulse = !!(kickGridAt(sb).pulse & beatBit(sb));
+          if (!isEntry && stroke.degree !== 'approach' && !inPulse) {
+            if (!fillId && (activeFill || beatPlan?.allowBassApproach === false || beatPlan?.fill || ((kickGridAt(sb).kicks | kickGridAt(sb).solo) & beatBit(sb)))) continue;
+            if ((beatPlan?.bassRestMask ?? 0) & beatBit(sb)) continue;
           }
         }
+        if (stroke.degree === 'approach' && (
+            beatPlan?.allowBassApproach === false ||
+            (groove === 'jazz_bossa' && (fillBarsSet.has(bar) || target === rootMidi)) ||
+            ((groove === 'boombap' || groove === 'pop_16th_ballad' || groove === 'lofi_halftime' ||
+              groove === 'rnb_halftime' || (groove === 'rnb' && bassPatternIndex > 0)) && target === rootMidi))) continue;
+        // Pop fill Beat-4 & rest mask discipline across all 4 Pop patterns (PP-0..PP-3)
+        if (!bassSparse && groove === 'pop' && sb !== scoreStart && stroke.degree !== 'approach' &&
+            ((beatPlan?.bassRestMask ?? 0) & beatBit(sb))) {
+          continue;
+        }
+        if (groove === 'pop' && bassPatternIndex === 1 && !fillId &&
+            stroke.degree === 'octave' && barEnergy < 0.68) continue;
+
+        // Let the straight 1/3 or the four walking quarters carry a quiet or busy bar.
+        const syncopation = (groove === 'jazz' && stroke.degree === 'ghost') ||
+          (groove === 'jazz_bossa' && stroke.degree === 'third' && stroke.beat === 1.5);
+        if (syncopation && (isLocalBorrow || fillBarsSet.has(bar) || beatPlan?.fill ||
+            beatPlan?.allowBassApproach === false || activeFill || ((beatPlan?.bassRestMask ?? 0) & beatBit(sb)))) continue;
+        const anchorFifth = groove === 'boombap' && bassPatternIndex === 0 && stroke.degree === 'fifth' && bar % 2 === 1;
+        const isLastPopStep = stroke.degree === 'strong_eighth' && stroke.beat >= length - 0.51;
+        if (stroke.degree === 'strong_eighth' && stroke.beat % 1 !== 0 && !isLastPopStep) {
+          if (barEnergy < 0.68 || (mode !== undefined && sb % 4 === 0.5) ||
+              (mode === 'groove' && sb % 4 === 1.5)) continue;
+        }
+        if (!anchorFifth && stroke.chance < 1 && rng() >= stroke.chance) continue;
+        let pitch = rootMidi;
+        let action: BassAction = ROOT;
+        let accent = stroke.accent;
+        let gate = stroke.gate;
+        const jazzWalk4 = jazzWalk4Bar;
+        let arcDir = 1;
+        if (jazzWalk4) {
+          const delta = target - rootMidi;
+          if (isPrepIi || (isTonicizationDom && landing.targetSlot === nextSlot)) {
+            arcDir = delta >= 0 ? 1 : -1;
+          } else if (rootMidi <= 37) {
+            arcDir = 1;
+          } else if (prevWalkPitch >= 49) {
+            arcDir = -1;
+          } else {
+            arcDir = (((Math.floor((bar - 1) / 2) + (seed & 3)) & 1) === 0) ? 1 : -1;
+          }
+        }
+        let walkContour = jazzWalk4 ? (((bar + (seed & 7)) % 4 + 4) % 4) : 0;
+        if (jazzWalk4) {
+          const delta = target - rootMidi;
+          if (isLocalBorrow) {
+            // +0 local borrow: stay faithful to declared chord tones (1-3-5 or 1-5-3) before Beat-4 approach.
+            walkContour = (walkContour & 1) ? 3 : 0;
+          } else {
+            if (arcDir > 0 && walkContour === 2) walkContour = (bar & 1) ? 1 : 0;
+            else if (arcDir < 0 && walkContour === 1) walkContour = (bar & 1) ? 2 : 3;
+            if (rootMidi >= 45 && delta <= -5) walkContour = 2;
+            else if (delta >= 3 && walkContour === 2) walkContour = (bar & 1) ? 1 : 0;
+            else if (delta <= -3 && walkContour === 1) walkContour = (bar & 1) ? 2 : 3;
+            if (isTonicizationDom && landing.targetSlot === nextSlot && walkContour === 3 && Math.abs(delta) >= 3) {
+              walkContour = delta >= 3 ? ((bar & 1) ? 1 : 0) : ((bar & 1) ? 2 : 0);
+            }
+          }
+        }
+        const useJazzEnclosure = beatPlan?.allowBassApproach !== false && jazzWalk4 && !isLocalBorrow && target !== rootMidi &&
+          (activeFill === 'jazz_enclosure' || (bassPatternIndex === 1 && !activeFill && bar % 2 === 0));
+        const useDoubleChrom = beatPlan?.allowBassApproach !== false && !isLocalBorrow && target !== rootMidi &&
+          (activeFill === 'double_chrom' || (jazzWalk4 && bassPatternIndex === 1 && !activeFill && bar % 4 === 3));
+        const enclosureSide = (bar & 1) ? 1 : -1;
+        // Preview beat 3 for a prospective skip. The skip must fit on both sides
+        // without changing either of the two structural quarters.
+        const preview = groove === 'jazz' && stroke.degree === 'ghost';
+        switch (preview ? 'fifth' : stroke.degree) {
+          case 'third': {
+            if (groove === 'jazz') {
+              const def3 = walkingTone(thirdPc === chord.bassPc ? chord.rootPc : thirdPc, lastPitch, target, regLo);
+              if (walkContour === 1) {
+                // Ascending scalar walk: 1 -> 2 -> 3 -> approach (diatonic 2nd allowed in Jazz passing walk)
+                pitch = pickSafeMidi(rootMidi + 2, pickSafeMidi(rootMidi + 1, def3, walkSafeScale), walkSafeScale);
+              } else if (walkContour === 2) {
+                // Descending scalar walk: 1 -> 7/b7 -> 6/5 -> approach
+                const downBase = rootMidi >= 37 ? rootMidi : rootMidi + 12;
+                pitch = pickSafeMidi(downBase - 2, pickSafeMidi(downBase - 1, def3, walkSafeScale), walkSafeScale);
+                if (Math.abs(pitch - lastPitch) >= 8) pitch = def3;
+              } else if (walkContour === 3) {
+                // 5th-pivot contour: 1 -> 5 -> 3 -> approach
+                pitch = walkingTone(chord.rootPc + fifthIv, lastPitch, target, regLo);
+              } else {
+                pitch = def3;
+              }
+              action = WALK;
+            } else {
+              pitch = pickChordColorMidi(chord.rootPc, thirdIv, rootMidi, regLo, melodicCeil, safeScale, safeFifth);
+              if (syncopation && (pitch === twoFeelAnswer || pitch === rootMidi ||
+                  Math.abs(rootMidi - pitch) > 7 || Math.abs(twoFeelAnswer - pitch) > 7)) continue;
+              action = ANSWER;
+            }
+            break;
+          }
+          case 'fifth': {
+            if (groove === 'jazz') {
+              const def5 = walkingTone(chord.rootPc + fifthIv, lastPitch, target, regLo);
+              const def3b = walkingTone(thirdPc, lastPitch, target, regLo);
+              let pickedSpecial = -1;
+              if (useJazzEnclosure) {
+                const c2 = target + enclosureSide * 2;
+                const c1 = target + enclosureSide * 1;
+                const eCand = pickSafeMidi(c2, pickSafeMidi(c1, -1, walkSafeScale), walkSafeScale);
+                if (eCand >= regLo && eCand !== lastPitch && Math.abs(eCand - lastPitch) <= 7) {
+                  pickedSpecial = eCand;
+                }
+              } else if (useDoubleChrom) {
+                const dir = target >= lastPitch ? 1 : -1;
+                const dCand = pickSafeMidi(target - dir * 2, -1, walkSafeScale);
+                if (dCand >= regLo && dCand !== lastPitch && Math.abs(dCand - lastPitch) <= 7) {
+                  pickedSpecial = dCand;
+                }
+              }
+              if (pickedSpecial >= regLo) {
+                pitch = pickedSpecial;
+              } else if (walkContour === 1 || walkContour === 3) {
+                pitch = def3b;
+              } else if (walkContour === 2) {
+                pitch = pickSafeMidi(lastPitch - 2, pickSafeMidi(lastPitch - 1, def5, walkSafeScale), walkSafeScale);
+              } else {
+                pitch = def5;
+              }
+              if (pitch === lastPitch || Math.abs(pitch - lastPitch) >= 8 || Math.abs(pitch - target) >= 8) {
+                // Bridge Beat 3 smoothly between Beat 2 and Beat 4's target without an awkward leap.
+                const dir = target >= lastPitch ? 1 : -1;
+                const bridgeMask = isLocalBorrow ? chordToneSafeScale : walkSafeScale;
+                const bridgeCands = [
+                  def5, def3b,
+                  pickSafeMidi(lastPitch + dir * 2, -1, bridgeMask),
+                  pickSafeMidi(lastPitch + dir * 1, -1, bridgeMask),
+                  pickSafeMidi(lastPitch + dir * 3, -1, bridgeMask),
+                  pickSafeMidi(lastPitch + dir * 4, -1, bridgeMask),
+                  pickSafeMidi(target - dir * 2, -1, bridgeMask),
+                  pickSafeMidi(target - dir * 3, -1, bridgeMask),
+                  pickSafeMidi(target - dir * 4, -1, bridgeMask),
+                  pickSafeMidi(target - dir * 5, -1, bridgeMask),
+                ];
+                let bestP = pitch, bestC = 10000;
+                for (const c of bridgeCands) {
+                  if (c < 33 || c > 55 || c === lastPitch) continue;
+                  const cIn = Math.abs(c - lastPitch), cOut = Math.abs(c - target);
+                  const cost = cIn * 2 + cOut * 2 + (cIn >= 8 ? 30 : 0) + (cOut >= 8 ? 30 : 0);
+                  if (cost < bestC) { bestC = cost; bestP = c; }
+                }
+                pitch = bestP;
+              }
+              action = walkContour === 0 && pickedSpecial < 0 ? { role: 'fifth', intent: 'walk' } : WALK;
+            } else if (useDoubleChrom && activeFill === 'double_chrom' && stroke.beat >= 2.99) {
+              const dir = target >= lastPitch ? 1 : -1;
+              const dCand = pickSafeMidi(target - dir * 2, -1, safeScale, 47);
+              pitch = dCand >= regLo && dCand !== lastPitch ? dCand : safeFifth;
+              action = ANSWER;
+            } else if (groove === 'jazz_bossa' && !bassSparse && !fillId) {
+              pitch = twoFeelAnswer;
+              action = pitch === safeFifth ? FIFTH : ANSWER;
+            } else if (!bassSparse && !activeFill &&
+                (groove === 'rnb' || groove === 'boombap' || groove === 'rnb_halftime') &&
+                bar % 2 === 0 && chord.intervals.includes(10)) {
+              // Prefer the authentic downward whole-step b7 pocket move (root - 2) over a +10st leap.
+              const lowB7 = rootMidi - 2;
+              if (lowB7 >= 33 && (safeScale & (1 << normPc(lowB7)))) {
+                pitch = lowB7;
+                action = ANSWER;
+              } else {
+                pitch = safeFifth;
+                action = altered ? ANSWER : FIFTH;
+              }
+            } else {
+              pitch = safeFifth;
+              action = altered ? ANSWER : FIFTH;
+            }
+            break;
+          }
+          case 'octave': {
+            // One register-safe lift. Return to the root after a fifth, or connect
+            // to the coming fifth by a third. Never substitute an out-of-range fifth.
+            if (rootMidi + 12 <= regHi) pitch = rootMidi + 12;
+            else if (lastPitch !== rootMidi) pitch = rootMidi;
+            else pitch = pickChordColorMidi(chord.rootPc, thirdIv, rootMidi, regLo, regHi, safeScale, safeFifth);
+            if (pitch === lastPitch && !fillId && !((kickGridAt(sb).pulse & beatBit(sb)) && followKit)) continue;
+            action = ANSWER;
+            break;
+          }
+          case 'sixth': {
+            const p6 = pickChordColorMidi(chord.rootPc, 9, rootMidi, regLo, melodicCeil, safeScale, -1);
+            const pb6 = p6 >= 0 ? p6 : pickChordColorMidi(chord.rootPc, 8, rootMidi, regLo, melodicCeil, safeScale, -1);
+            const pb7 = pb6 >= 0 ? pb6 : pickChordColorMidi(chord.rootPc, 10, rootMidi, regLo, melodicCeil, safeScale, -1);
+            pitch = pb7 >= 0 ? pb7 : safeFifth;
+            action = ANSWER;
+            break;
+          }
+          case 'b7': {
+            let p7 = -1;
+            if (lastPitch <= rootMidi) {
+              const lowB7 = rootMidi - 2;
+              if (lowB7 >= regLo && (safeScale & (1 << normPc(lowB7)))) p7 = lowB7;
+            }
+            if (p7 < 0) p7 = pickChordColorMidi(chord.rootPc, 10, rootMidi, regLo, melodicCeil, safeScale, -1);
+            if (p7 < 0) p7 = pickChordColorMidi(chord.rootPc, 11, rootMidi, regLo, melodicCeil, safeScale, -1);
+            pitch = p7 >= 0 ? p7 : safeFifth;
+            action = ANSWER;
+            break;
+          }
+          case 'ghost':
+            action = ANSWER;
+            break;
+          case 'chromatic':
+            if (beatPlan?.allowBassApproach === false) {
+              // Preserve four-feel without pointing at a chord after a planned cut.
+              pitch = safeFifth !== lastPitch ? safeFifth : rootMidi !== lastPitch ? rootMidi :
+                pickChordColorMidi(chord.rootPc, thirdIv, rootMidi, regLo, regHi, chordToneSafeScale, rootMidi);
+              action = WALK;
+            } else if (target === rootMidi) {
+              action = WALK;
+              const down = target - 2;
+              const up = target + 2;
+              const down1 = target - 1;
+              const up1 = target + 1;
+              const repeatMask = isLocalBorrow ? chordToneSafeScale : safeScale;
+              if (down >= 33 && down !== lastPitch && (repeatMask & (1 << normPc(down)))) pitch = down;
+              else if (up <= 55 && up !== lastPitch && (repeatMask & (1 << normPc(up)))) pitch = up;
+              else if (down1 >= 33 && down1 !== lastPitch && (repeatMask & (1 << normPc(down1)))) pitch = down1;
+              else if (up1 <= 55 && up1 !== lastPitch && (repeatMask & (1 << normPc(up1)))) pitch = up1;
+              else if (safeFifth !== lastPitch && safeFifth !== rootMidi) pitch = safeFifth;
+              else pitch = pickChordColorMidi(chord.rootPc, thirdIv, rootMidi, regLo, 55, repeatMask, safeFifth);
+            } else {
+              const hiWalk = groove === 'jazz' ? 55 : 47;
+              let specialLead = -1;
+              if (useJazzEnclosure) {
+                const encLead = target - enclosureSide * 1;
+                if (encLead >= regLo && encLead <= hiWalk && encLead !== lastPitch &&
+                    Math.abs(encLead - lastPitch) <= 7 && !(strictAvoid & (1 << normPc(encLead)))) {
+                  specialLead = encLead;
+                }
+              } else if (useDoubleChrom) {
+                const dir = target >= lastPitch ? 1 : -1;
+                const lead1 = target - dir * 1;
+                if (lead1 >= regLo && lead1 <= hiWalk && lead1 !== lastPitch &&
+                    Math.abs(lead1 - lastPitch) <= 7 && !(strictAvoid & (1 << normPc(lead1)))) {
+                  specialLead = lead1;
+                }
+              }
+              pitch = specialLead >= regLo
+                ? specialLead
+                : nearestApproach(rootMidi, lastPitch, target, scale, strictAvoid, groove === 'jazz');
+              action = { role: groove === 'jazz' ? 'walking_step' : 'pickup_4a',
+                intent: Math.abs(pitch - target) === 1 ? 'chromatic' : 'approach', ...landing };
+            }
+            break;
+          case 'approach':
+            if (target === rootMidi && (groove === 'pop' || groove.startsWith('pianosong'))) {
+              pitch = safeFifth;
+              action = altered ? ANSWER : FIFTH;
+            } else {
+              pitch = approachTo(target, lastPitch);
+              action = { role: 'pickup_4a', intent: 'approach', ...landing };
+            }
+            break;
+          case 'strong_eighth':
+            accent = sb % 2 === 0 ? 8 : (sb % 1 !== 0 ? -11 : 0);
+            if (stroke.beat % 1 === 0) gate = 0.88;
+            if (isLastPopStep && target !== rootMidi && beatPlan?.allowBassApproach !== false) {
+              pitch = approachTo(target, lastPitch);
+              accent = -4;
+              action = { role: 'pickup_4a', intent: 'approach', ...landing };
+            } else if (!bassSparse && isLastPopStep && target === rootMidi && length >= 4 && mode !== undefined && safeFifth !== rootMidi) {
+              pitch = safeFifth;
+              accent = -6;
+              action = altered ? ANSWER : FIFTH;
+            } else if (!bassSparse && barEnergy >= 0.88 && length >= 4 && target !== rootMidi && sb % 4 === 3.0 && lastPitch !== safeFifth) {
+              pitch = safeFifth;
+              accent = -2;
+              action = altered ? ANSWER : FIFTH;
+            } else if (sb > scoreStart && sb % 4 === 2.5 && (barEnergy > 0.85 || (!bassSparse && mode !== undefined && barEnergy >= 0.72 && bar % 2 === 0))) {
+              if (!bassSparse && barEnergy >= 0.85 && bar % 2 === 1 && rootMidi + 12 <= regHi) {
+                pitch = rootMidi + 12;
+                action = ANSWER;
+              } else {
+                pitch = safeFifth;
+                action = altered ? ANSWER : FIFTH;
+              }
+            }
+            break;
+          case 'pedal':
+            action = PEDAL;
+            if (mode === 'stripped') accent = -8;
+            if (pedalApproach) gate = length - 1.05;
+            break;
+        }
+        if (stroke.degree === 'strong_eighth' && mode !== undefined && stroke.beat % 1 !== 0 &&
+            !isLastPopStep && pitch === lastPitch && !(kickGridAt(sb).anchors & beatBit(sb))) continue;
+        if (!jazz && !altered && !fillId && stroke.degree !== 'ghost' && action.intent === 'answer' &&
+            Math.abs(pitch - lastPitch) > 7 && pitch !== rootMidi + 12) {
+          const closer = closeAnswer(lastPitch, pitch, pattern[si + 1]?.degree === 'fifth');
+          if (closer !== pitch) {
+            pitch = closer;
+            action = ANSWER;
+          }
+        }
+        if (preview) {
+          if (rootMidi === lastPitch || rootMidi === pitch ||
+              Math.abs(rootMidi - lastPitch) > 7 || Math.abs(rootMidi - pitch) > 7) continue;
+          pitch = rootMidi;
+          action = WALK;
+        }
+        const targetVel = stroke.degree === 'ghost' ? Math.max(44, velBase + accent) : velBase + accent;
+        pushBass(pitch, sb, gate, targetVel, action, false, stroke.degree === 'ghost', fillId);
+        if (stroke.degree === 'pedal' && pedalApproach) {
+          const fallback = approachTo(target, lastPitch);
+          const approachPitch = quietDominant
+            ? nearestApproach(fallback, lastPitch, target, scale, strictAvoid, false) : fallback;
+          pushBass(approachPitch, approachBeat, 0.88, velBase - 10,
+            { role: 'walking_step', intent: 'approach', ...landing });
+        }
       }
+      if (jazzWalk4Bar) prevWalkPitch = lastPitch;
     }
-
-    // 3. Soften LH velocity smoothly (preserving continuous 42..98 musical dynamics)
-    const bassDoublesDownbeat = overlappingBass.some(
-      (b) => Math.abs(b.startBeat - note.startBeat) < 0.08
-    );
-    const bassDoublesPickup = overlappingBass.some(
-      (b) => b.role === 'pickup_4a' && Math.abs(b.startBeat - note.startBeat) <= 0.2
-    );
-
-    let vel = note.velocity;
-    if (collided || bassDoublesPickup) {
-      vel = Math.max(42, vel - 8);
-    } else if (bassDoublesDownbeat && midi === note.midi) {
-      vel = Math.max(46, vel - 4);
-    }
-
-    adjusted.push({
-      ...note,
-      midi,
-      velocity: vel,
-    });
   }
 
-  return adjusted;
+  function* blocks(blockBars: BlockBars) {
+    const ranges = params.plan ? phraseBlocks(params.plan, blockBars)
+      : [{ firstBar: 0, endBar: totalBars, firstSlot: 0, endSlot: chords.length }];
+    for (const block of ranges) {
+      const bassNotes: BassStrokeIntent[] = [];
+      const bassActiveBars = new Set<number>();
+      for (let i = block.firstSlot; i < block.endSlot; ++i) writeSlot(i, bassNotes, bassActiveBars);
+      yield { ...block, bassNotes, bassActiveBars };
+    }
+  }
+
+  return { blocks, contract, drumsEnabled, bassTimbre: bassInst.timbre, bassProgram: bassInst.program,
+    bassPatternIndex, bassPatternCode: bassMeta.code };
+}
+
+/** Chord ownership follows the written slot, including anticipations and held bass. */
+export function bassScoreBlocks(params: BassOptions & { plan: ArrangementPlan }, blockBars: BlockBars = 4) {
+  return createBassWriter(params).blocks(blockBars);
+}
+
+/** L3 collects straight, unwarped events only when a full score is requested. */
+export function generateBassScore(params: BassOptions, blockBars: BlockBars = 4) {
+  const { blocks, contract, drumsEnabled, bassTimbre, bassProgram, bassPatternIndex, bassPatternCode } = createBassWriter(params);
+  const bassNotes: BassStrokeIntent[] = [];
+  const bassActiveBars = new Set<number>();
+  for (const block of blocks(blockBars)) {
+    bassNotes.push(...block.bassNotes);
+    for (const bar of block.bassActiveBars) bassActiveBars.add(bar);
+  }
+  return { bassNotes, contract, drumsEnabled, bassActiveBars, activeBassEnabled: bassNotes.length > 0,
+    bassTimbre, bassProgram, bassPatternIndex, bassPatternCode };
+}
+
+/** L4. Locks share the kick clock. Gates remain finger lengths, capped
+ * by the actual harmony change, planned cut and halftime snare breath. */
+export function performBass(score: ReturnType<typeof generateBassScore>, warp: WarpBeatFn, bpm: number) {
+  const { contract, drumsEnabled } = score;
+  const boundary = (beat: number) => warp(beat, 'HARMONY', contract, false, bpm);
+  const notes: BassNoteEvent[] = [];
+  for (const { ghost, fillId, lockKick, independentPulse, jitter, earliest, change, cut, gate, snare, ...note } of score.bassNotes) {
+    const on = warp(note.startBeat, lockKick || independentPulse ? 'DRUM_KICK' : 'BASS', contract, drumsEnabled, bpm);
+    const startBeat = Math.max(boundary(earliest), Math.round((on + jitter) * 10000) / 10000);
+    const remaining = Math.min(boundary(change), Number.isFinite(cut) ? boundary(cut) : Infinity) - startBeat;
+    if (remaining <= 0.04) continue;
+    const length = Math.min(gate, remaining - 0.02, startBeat < snare - 0.08 ? snare - 0.08 - startBeat : Infinity);
+    notes.push({ ...note, startBeat, durationBeats: Math.round(length * 10000) / 10000 });
+  }
+  return notes;
+}
+
+// Standalone callers still receive performed events.
+export function generateBassTrack(params: BassOptions & { tempoBpm: number; warpBeat: WarpBeatFn }) {
+  const score = generateBassScore(params);
+  const end = params.plan ? params.plan.totalBars * 4 : params.chords.reduce((limit, ch) =>
+    Math.max(limit, (ch.timing?.scoreStart ?? ch.beatStart) + (ch.timing?.scoreDuration ?? ch.durationBeats)), 0);
+  const bassNotes = closeNoteGates(performBass(score, params.warpBeat, params.tempoBpm), () => 0, end, 1, params.tempoBpm);
+  return { bassNotes, bassActiveBars: score.bassActiveBars, activeBassEnabled: !!bassNotes.length,
+    bassTimbre: score.bassTimbre, bassProgram: score.bassProgram };
 }
 
 

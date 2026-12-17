@@ -1,17 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { Archive, Check, Copy, Download, FileText } from 'lucide-react';
 import { buildGnuC17MainCode, GNU_C17_HEADER_CODE } from '../engine/gnuC17Source';
-import { GeneratorConfig } from '../engine/types';
 
 interface GnuC17EngineSectionProps {
-  config: GeneratorConfig;
+  seed: number;
 }
 
-export const GnuC17EngineSection: React.FC<GnuC17EngineSectionProps> = ({ config }) => {
+export const GnuC17EngineSection: React.FC<GnuC17EngineSectionProps> = ({ seed }) => {
   const [activeFile, setActiveFile] = useState<'header' | 'main'>('header');
   const [copied, setCopied] = useState(false);
 
-  const mainCode = useMemo(() => buildGnuC17MainCode(config), [config]);
+  const mainCode = useMemo(() => buildGnuC17MainCode(seed), [seed]);
   const code = activeFile === 'header' ? GNU_C17_HEADER_CODE : mainCode;
   const filename = activeFile === 'header' ? 'harmony_engine.h' : 'main.c';
 
@@ -39,17 +38,17 @@ export const GnuC17EngineSection: React.FC<GnuC17EngineSectionProps> = ({ config
 
   return (
     <section id="gnuc17-engine" className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#DDD7CD] pb-4">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#DDD7CD] pb-4">
         <div>
           <h2 className="font-display text-2xl font-semibold text-[#18181B]">
             GNU C17 算法编曲与织体生成引擎源码
           </h2>
           <p className="text-sm text-[#52525B] mt-1">
-            采用 ISO C17 + GNU 扩展（-std=gnu17）实现：含 _Static_assert、_Generic、__auto_type 语句表达式、case A ... B 范围分支与 __attribute__((cleanup)) 自动内存释放，main.c 参数实时同步上方试听面板。
+            main.c 只传入 Seed #{seed}，由 C17 重建整曲，每次写 4 小节。运行 harmony_gen 2 可切到 2 小节并核对校验值。完整示例含本地和弦表和双精度运算，固件移植请参阅独立 Comp 交付包。
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
           <div className="flex items-center p-1 bg-[#EFECE5] rounded-lg border border-[#DDD7CD]">
             <button
               type="button"
@@ -98,12 +97,13 @@ export const GnuC17EngineSection: React.FC<GnuC17EngineSectionProps> = ({ config
       </div>
 
       {/* Packaged Project & AFE C17 Comp Delivery Downloads */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl border border-[#DDD7CD] bg-[#EFECE5]/70">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 rounded-xl border border-[#DDD7CD] bg-[#EFECE5]/70">
         <div className="text-xs text-[#52525B]">
           <span className="font-semibold text-[#18181B]">工程与 AFE Comp 3.0 交付压缩包：</span>
-          含 85 条 C17 只读谱与渲染引擎（-std=c17 -Werror）、全量 TS/React 工程源码及单文件 MD 规格书。
+          含 93 条 C17 只读谱（53 条常规谱、40 条伴随谱）与渲染引擎（-std=c17 -Werror）、TS/React 工程源码及单文件 MD 规格书。
+          试听音色库和 Worklet 需另行复制，校验方法见源码包内 docs/WEB_AUDIO_ASSETS.md。
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
           <a
             href="/downloads/afe_comp_c17_delivery.zip"
             download="afe_comp_c17_delivery.zip"

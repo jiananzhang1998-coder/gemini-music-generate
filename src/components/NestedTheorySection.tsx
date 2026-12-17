@@ -1,75 +1,32 @@
-import React from 'react';
-import { GeneratorConfig } from '../engine/types';
-
-interface NestedTheorySectionProps {
-  onApplyPreset: (preset: Partial<GeneratorConfig>) => void;
-}
-
-export const NestedTheorySection: React.FC<NestedTheorySectionProps> = ({ onApplyPreset }) => {
+export function NestedTheorySection() {
   const rules = [
     {
       index: '01.',
-      title: '段落咬合：卡农欺骗切入 4536251 与 C7 跳板',
+      title: '卡农的级进低音与段末回转',
       detail:
-        '卡农末尾的 Dm7 - G7 不回到稳固的 C，而是利用欺骗进行直接滑入 Fmaj7，瞬间开启 4536251；当 4536251 走到末尾 Cmaj7 时，在后两拍加入降七音变成 C7 (V7/IV)，如同磁铁将听觉拉回下一轮 Fmaj7。',
-      example: 'C - G/B - Am - Em/G - F - C/E - Dm7 - G7 → Fmaj7 ... → Cmaj7 - C7 → Fmaj7',
-      actionLabel: '载入嵌套四重奏试听',
-      preset: {
-        template: 'nested' as const,
-        groove: 'pianosong' as const,
-        auditionTexture: 'groove_pulse' as const,
-        secondaryDominantProb: 0.3,
-        modalInterchangeProb: 0.3,
-        rhythmicDisplacement: true,
-      },
+        '在卡农进行中，转位和弦使低音逐级下行。保留这条低音线，在段尾用副属和弦或回转和弦引向下一段。',
+      example: 'C - [G/B] - Am - [Em/G] - F - [C/E] - Dm7 - G7 → (连接器平滑回接 C)',
     },
     {
       index: '02.',
-      title: '内部套娃：3625 延缓与卡农低音阶梯',
+      title: '用短暂离调延缓解决',
       detail:
         '将 4536 根音跳进改造为半音/全音级进低音（F - G/F - Em7 - Am7 - Dm7 - C/E - F - G7），并允许在 vi 级向 IV 级过渡时压缩节拍，嵌入微型 Gm7 - C7 离调小二五。',
       example: 'Fmaj7 - G/F - Em7 - Am7 - [Gm7 - C7] - Fmaj7 - Dm7 - C/E - F - G7',
-      actionLabel: '载入 4536251 高阶变奏',
-      preset: {
-        template: '4536251' as const,
-        groove: 'pop' as const,
-        auditionTexture: 'groove_comp' as const,
-        secondaryDominantProb: 0.3,
-        modalInterchangeProb: 0.3,
-        rhythmicDisplacement: true,
-      },
     },
     {
       index: '03.',
-      title: '色彩升级：副属多米诺与同主音小四级 Fm6',
+      title: '连续副属和弦与借用的 Fm6',
       detail:
-        '把顺阶三、六级小和弦改造成属七（E7/G# → Am7 → A7(b9) → Dm7）制造张力；高潮后的收尾以温柔的同主音小调借用 Fm6 替代 G7，配合宽阔的九音排列，带来久石让式的意犹未尽。',
+        '用 E7/G# 引向 Am7，再用 A7(b9) 引向 Dm7。段末从同主音小调借用 Fm6，让降六级音向五级音下行。',
       example: 'Fmaj7 - G7 - E7/G# - Am7 - Dm7 - Fm6 - Cmaj9',
-      actionLabel: '试听 Fm6 小四级收尾',
-      preset: {
-        template: '4536251' as const,
-        groove: 'pianosong_cinematic' as const,
-        auditionTexture: 'groove_pulse' as const,
-        secondaryDominantProb: 0.3,
-        modalInterchangeProb: 0.3,
-        rhythmicDisplacement: true,
-      },
     },
     {
       index: '04.',
-      title: '钢琴织体：C3–C4 为中心的双手协同宽十度排列',
+      title: '钢琴左手为贝斯留出音区',
       detail:
-        '避免单手极限跨度或过远的高音层叠：左手舒适承担低音与纯五度（5–8 半音握距），右手在 C4 附近无缝接力补齐九音与十度引导音，共同组成集中于 C3–C4 暖色中音区的流畅伴奏。',
-      example: 'Cadd9 → LH: C3 - G3  |  RH 补齐十度: D4 - E4  （双手共享 C3–C4 核心音区）',
-      actionLabel: '试听爵士摇摆律动',
-      preset: {
-        template: 'jazz' as const,
-        groove: 'jazz' as const,
-        auditionTexture: 'groove_comp' as const,
-        secondaryDominantProb: 0.3,
-        modalInterchangeProb: 0.3,
-        rhythmicDisplacement: true,
-      },
+        '贝斯演奏时，钢琴左手上移以留出低音区。贝斯休止时，左手可以向下扩展，用宽十度补足低音。',
+      example: '合奏 · Bass A1–B2 + 左手 C3–B3 + 右手 F3–Eb5  |  独奏 · 左手宽十度',
     },
   ];
 
@@ -77,10 +34,10 @@ export const NestedTheorySection: React.FC<NestedTheorySectionProps> = ({ onAppl
     <section id="nested-theory" className="space-y-4">
       <div className="border-b border-[#DDD7CD] pb-4">
         <h2 className="font-display text-2xl font-semibold text-[#18181B]">
-          核心算法规则与嵌套编曲范式
+          和声与声部编排示例
         </h2>
         <p className="text-sm text-[#52525B] mt-1">
-          结合五度圈下行逻辑、顺阶低音线条与流行钢琴宽阔织体，以下四条编曲规则已全部编码进引擎状态机中。
+          下面的示例说明和声与声部如何配合。当前曲目使用的原谱和编排见上方抽取结果。
         </p>
       </div>
 
@@ -100,19 +57,9 @@ export const NestedTheorySection: React.FC<NestedTheorySectionProps> = ({ onAppl
                 {r.example}
               </div>
             </div>
-
-            <div>
-              <button
-                type="button"
-                onClick={() => onApplyPreset(r.preset)}
-                className="text-xs font-semibold text-[#18181B] underline underline-offset-4 decoration-[#B45309] hover:text-[#B45309] transition-colors cursor-pointer"
-              >
-                {r.actionLabel} →
-              </button>
-            </div>
           </div>
         ))}
       </div>
     </section>
   );
-};
+}

@@ -1,0 +1,19 @@
+# Keep the verified ZIP as the single copy of the handoff.
+/afe-handoff-20261217/
+/afe-handoff-20261217.zip
+/afe-ready-20261217/
+
+# Local listening sessions and intermediate comparisons.
+/audit100/README.md
+/audit100/RESUME.md
+/audit100/index.html
+/audit100/review_clips.py
+/bass-l3/
+/bass-v2-audit/
+/ensemble-upgrade-midi.zip
+/harmony-v4-audit-20261217/*
+!/harmony-v4-audit-20261217/draws/
+/instrument-pairings/
+/m3-v2/
+/m3-v2.1/
+/pdf/

@@ -1,0 +1,195 @@
+<div id="seedpool-audit-345571" lang="zh-CN" class="tabular-nums">
+  <style>
+    #seedpool-audit-345571 {
+      --path-a:var(--viz-series-1);
+      --path-b:var(--viz-series-2);
+      --path-c:var(--viz-series-3);
+      --ink:color-mix(in srgb,var(--foreground) 34%,transparent);
+      container-type:inline-size;
+      line-height:1.45;
+      color:var(--foreground);
+      overflow-wrap:anywhere
+    }
+    #seedpool-audit-345571 .tree-top {padding-right:86px;margin-bottom:14px}
+    #seedpool-audit-345571 .node {background:color-mix(in srgb,var(--hue,var(--foreground)) 7%,transparent);padding:10px 13px;border-radius:10px}
+    #seedpool-audit-345571 .root {text-align:center;max-width:365px;margin:auto}
+    #seedpool-audit-345571 .fork {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;position:relative;padding-block:27px}
+    #seedpool-audit-345571 .fork:before,#seedpool-audit-345571 .fork:after {content:"";position:absolute;left:50%;width:0;height:13px;border-left:1.5px solid var(--ink)}
+    #seedpool-audit-345571 .fork:before {top:0}
+    #seedpool-audit-345571 .fork:after {bottom:0}
+    #seedpool-audit-345571 .arm {position:relative;min-width:0}
+    #seedpool-audit-345571 .arm:before,#seedpool-audit-345571 .arm:after {content:"";position:absolute;height:14px;border-color:var(--hue);border-style:solid;width:calc(50% + 8px)}
+    #seedpool-audit-345571 .arm:before {top:-14px}
+    #seedpool-audit-345571 .arm:after {bottom:-14px}
+    #seedpool-audit-345571 .left {--hue:var(--path-a)}
+    #seedpool-audit-345571 .right {--hue:var(--path-b)}
+    #seedpool-audit-345571 .left:before {left:50%;border-width:1.5px 0 0 1.5px;border-top-left-radius:9px}
+    #seedpool-audit-345571 .left:after {left:50%;border-width:0 0 1.5px 1.5px;border-bottom-left-radius:9px}
+    #seedpool-audit-345571 .right:before {right:50%;border-width:1.5px 1.5px 0 0;border-top-right-radius:9px}
+    #seedpool-audit-345571 .right:after {right:50%;border-width:0 1.5px 1.5px 0;border-bottom-right-radius:9px}
+    #seedpool-audit-345571 .branch {list-style:none;margin:4px 0 0 3px;padding:0}
+    #seedpool-audit-345571 .branch li {position:relative;padding:8px 0 0 15px}
+    #seedpool-audit-345571 .branch li:before {content:"";position:absolute;top:0;left:0;height:18px;width:10px;border-left:1px solid var(--hue);border-bottom:1px solid var(--hue);border-bottom-left-radius:4px}
+    #seedpool-audit-345571 .branch li:not(:last-child):after {content:"";position:absolute;top:16px;bottom:0;left:0;border-left:1px solid var(--hue)}
+    #seedpool-audit-345571 .kind {color:color-mix(in srgb,var(--hue) 62%,var(--foreground));font-size:.87em;letter-spacing:.03em;font-weight:500;margin-right:6px}
+    #seedpool-audit-345571 .minor {font-size:.89em;display:block;margin-top:2px;color:color-mix(in srgb,var(--foreground) 80%,transparent)}
+    #seedpool-audit-345571 .score {--hue:var(--path-c)}
+    #seedpool-audit-345571 .measures {display:flex;gap:4px;margin:9px 0}
+    #seedpool-audit-345571 .part {background:color-mix(in srgb,var(--paint) 17%,transparent);padding:6px 0;border-radius:5px;min-width:43px;text-align:center}
+    #seedpool-audit-345571 .range {display:block;font-size:12px;white-space:nowrap}
+    #seedpool-audit-345571 .line {margin-top:6px}
+    #seedpool-audit-345571 .monitor {border-top:1px dashed var(--ink);padding-top:9px;margin-top:10px}
+    #seedpool-audit-345571 .value {font-weight:500}
+    @container (max-width:520px) {
+      #seedpool-audit-345571 .tree-top {padding-right:0;padding-top:6px}
+      #seedpool-audit-345571 .fork {display:block;padding:12px 0 12px 16px}
+      #seedpool-audit-345571 .fork:before {height:100%;left:5px}
+      #seedpool-audit-345571 .arm:before {left:-11px;top:19px;width:11px;border-width:1.5px 0 0;border-radius:0}
+      #seedpool-audit-345571 .arm:after,#seedpool-audit-345571 .fork:after {display:none}
+      #seedpool-audit-345571 .right {margin-top:10px}
+      #seedpool-audit-345571 .node {padding:9px}
+      #seedpool-audit-345571 .measures {gap:3px}
+      #seedpool-audit-345571 .part {min-width:40px}
+      #seedpool-audit-345571 .range {font-size:11px}
+    }
+  </style>
+  <div class="tree-top">
+    <label class="form-label">试听样本
+      <select class="form-select" id="sp-case">
+        <option value="live">#345571 · 3000 页面现场</option>
+        <option value="base">#345571 · 引擎默认配置</option>
+        <option value="jazz">#202604 · 初始 Jazz</option>
+        <option value="lofi">#6 · Lo-Fi 无 B 段</option>
+        <option value="pop">#1 · Pop 抒情</option>
+        <option value="rnb">#12 · R&amp;B 半速</option>
+      </select>
+    </label>
+  </div>
+  <div aria-live="polite" aria-atomic="true">
+    <section class="node root">
+      <h2 id="sp-root"></h2>
+      <span class="minor">五风格抽选 · 用户可锁风格</span>
+    </section>
+    <div class="fork">
+      <section class="node arm left">
+        <h3>曲式与和声</h3>
+        <div class="minor">按风格抽取 · 研发区可锁</div>
+        <ul class="branch">
+          <li><span class="kind">加权</span><span id="sp-form" class="value"></span><span id="sp-forms" class="minor"></span></li>
+          <li><span class="kind">调性</span><span id="sp-key"></span><span id="sp-minor" class="minor"></span></li>
+          <li><span class="kind">按角色筛选</span>4 或 8 小节原谱<span class="minor" id="sp-roles"></span></li>
+          <li><span class="kind">前尾奏</span><span id="sp-ends"></span><span class="minor" id="sp-arc"></span></li>
+        </ul>
+      </section>
+      <section class="node arm right">
+        <h3>Groove 与分轨</h3>
+        <div class="minor">每风格两种律动 · 后台编配</div>
+        <ul class="branch">
+          <li><span class="kind">律动</span><span id="sp-groove" class="value"></span><span class="minor" id="sp-tempo"></span></li>
+          <li><span class="kind">鼓组 A/B</span><span id="sp-kit"></span><span class="minor" id="sp-pc"></span></li>
+          <li><span class="kind">随段选谱</span>Comp 基谱与伴随谱<span class="minor" id="sp-comp"></span></li>
+          <li><span class="kind">风格概率</span><span id="sp-pad"></span><span class="minor" id="sp-voice"></span></li>
+        </ul>
+      </section>
+    </div>
+    <section class="node score">
+      <h3 id="sp-total"></h3>
+      <div id="sp-parts" class="measures" aria-label="段落名称与小节范围"></div>
+      <div class="line"><span class="kind">固定顺序</span><span id="sp-body"></span></div>
+      <div class="line"><span class="kind">条件抽选</span><span id="sp-bridge"></span></div>
+      <div class="line"><span class="kind">过门小节</span><span id="sp-fill"></span></div>
+      <div class="monitor"><span class="kind">试听配置</span><span id="sp-mix"></span>
+        <div class="minor" id="sp-result"></div>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+(() => {
+  const host = document.getElementById("seedpool-audit-345571");
+  const el = name => host.querySelector("#sp-" + name);
+  const piano = {
+    root:"#345571 → 钢琴曲",form:"抒情回旋 30%",forms:"完整叙事 50% · 三段小品 20%",key:"G 大调",minor:"12 个主音 · 小调概率 40%",
+    roles:"A 8 套 → 悬挂和弦落点｜B 14 套 → 史诗终止｜C 7 套 → 四级起始的悬浮进行",
+    ends:"主音持续 45% → 变格终止 35%",arc:"跌宕反差 50%",groove:"歌唱独奏",tempo:"66–90 BPM → 78 BPM",
+    kit:"GK-08B · PC 40",pc:"钢琴曲律动可在研发区锁定",comp:"PT-08DO / PT-08F1 / PS-01 / PT-08C / AFE-08E / AFE-08D",
+    pad:"PAD 85% → 开",voice:"歌唱独奏音色池 · 大提琴 PC 42",
+    parts:[["引",4],["A1",8],["B1",8],["C",8],["A2",8],["尾",4]],
+    body:"A1 → B1 → C → A2 · A2 复用 A",bridge:"A1 末小四级回落 · C 段借到 B♭ 大调",fill:"12、16、20、28 · 钢琴独奏",
+    mix:"页面现场 · 复杂 · 独立 Bass 未发声",result:"Bass 0 音 · 大提琴 19 音 · 校验 8345f8e8"
+  };
+  const cases = {
+    live:piano,base:{...piano,mix:"引擎默认 · 复杂 · 独立 Bass 开启",result:"Bass 21 音 · 大提琴 21 音 · 校验 a13ef746"},
+    jazz:{
+      root:"#202604 → Jazz",form:"回旋 60%",forms:"循环 40%",key:"F 大调",minor:"12 个主音 · 小调概率 40%",
+      roles:"A 8 套 → take_a_train｜B 6 套 → jazz_8_diatonic_swing｜C 4 套 → jazz_rhythm_bridge_8",
+      ends:"属音悬停 10% → 落锤 30%",arc:"标准递进 50%",groove:"四拍摇摆",tempo:"96–132 BPM → 128 BPM",
+      kit:"GK-02A · PC 32",pc:"Pop B 抽值 PC 24 未启用",comp:"PT-02DO / PT-02F1 / PT-02A / PT-02B / PT-02F2 / AFE-02D",
+      pad:"PAD 0% → 关",voice:"研发区可手动开启",
+      parts:[["引",2],["A1",8],["B1",8],["C",8],["A2",8],["尾",2]],
+      body:"A1 → B1 → C → A2 · A2 复用 A",bridge:"A1 末半音滑入 · C 段偏移 +10 半音",fill:"2、6、10、14、18、22、26、30、34",
+      mix:"引擎默认 · 复杂 · 独立 Bass 开启",result:"Bass 129 音 · PAD 0 音 · 校验 5b89116d"
+    },
+    lofi:{
+      root:"#6 → Lo-Fi",form:"循环 70%",forms:"紧凑 30%",key:"E 大调",minor:"12 个主音 · 小调概率 55%",
+      roles:"A 9 套 → lofi_4_dusty_loop｜B 跳过｜C 9 套 → lofi_8_plagal_float",
+      ends:"减配预告 40% → 循环渐退 55%",arc:"跌宕反差 50%",groove:"Boom Bap",tempo:"76–92 BPM → 88 BPM",
+      kit:"GK-00B · PC 0",pc:"Pop B 抽值 PC 16 未启用",comp:"PT-00DO / PT-00F1 / AFE-00E / LF-03 / AFE-00D",
+      pad:"PAD 60% → 关",voice:"大调音色池 · PC 89 / 94",
+      parts:[["引",4],["A1",8],["A2",8],["C",8],["A3",8],["尾",4]],
+      body:"A1 → A2 → C → A3 · 引尾均源自 A",bridge:"前奏末与 C 段末用属和弦推进",fill:"4、8、12、16、20、28、32、36",
+      mix:"引擎默认 · 复杂 · 独立 Bass 开启",result:"Bass 73 音 · PAD 0 音 · 校验 01d6da12"
+    },
+    pop:{
+      root:"#1 → Pop",form:"现代四段 30%",forms:"标准 50% · 紧凑 20%",key:"F♯ 大调",minor:"12 个主音 · 小调概率 35%",
+      roles:"A 10 套 → piano_8_ascending_bass｜B 14 套 → lofi_iv_start_float_8｜C 7 套 → pop_8_diatonic_bridge",
+      ends:"无前奏 30% → 落锤 35%",arc:"跌宕反差 50%",groove:"抒情 Ballad",tempo:"70–86 BPM → 76 BPM",
+      kit:"GK-07B · PC 16",pc:"Pop B 抽值 PC 24 未启用",comp:"AFE-07D / PT-07A / PT-07F1 / PT-07DO / PT-07C",
+      pad:"PAD 85% → 开",voice:"大调音色池 49 / 48 / 88 / 52 → PC 48",
+      parts:[["A1",8],["B1",8],["C",8],["B2",8],["尾",2]],
+      body:"A1 → B1 → C → B2 · 尾奏源自 A",bridge:"A1 与 C 末属踏板 · C 段偏移 +8 半音",fill:"12、16、24、28、32",
+      mix:"引擎默认 · 复杂 · 独立 Bass 开启",result:"Bass 77 音 · PAD 51 音 · 校验 f21e7307"
+    },
+    rnb:{
+      root:"#12 → R&B",form:"现代四段 30%",forms:"标准 50% · 紧凑 20%",key:"C 小调",minor:"12 个主音 · 小调概率 50%",
+      roles:"A 5 套 → lofi_minor_four_chord_soul_4｜B 9 套 → rnb_8_just_two_of_us｜C 7 套 → pop_8_minor_prechorus_bridge",
+      ends:"循环 50% → 落锤 20%",arc:"标准递进 50%",groove:"半速",tempo:"60–74 BPM → 64 BPM",
+      kit:"GK-05A · PC 0",pc:"Pop B 抽值 PC 16 未启用",comp:"PT-05DO / PT-05F1 / PT-05B / PT-05F2 / AFE-05D / PT-05A",
+      pad:"PAD 75% → 开",voice:"小调音色池 53 / 91 / 94 / 89 → PC 53",
+      parts:[["引",4],["A1",8],["B1",8],["C",8],["B2",8],["尾",2]],
+      body:"A1 → B1 → C → B2 · B2 复用 B",bridge:"前奏末半音滑入 · A1 与 C 末属和弦推进",fill:"4、12、16、20、28、32、36",
+      mix:"引擎默认 · 复杂 · 独立 Bass 开启",result:"Bass 87 音 · PAD 51 音 · 校验 80cfd673"
+    }
+  };
+  function display(key) {
+    const value = Object.hasOwn(cases,key) ? key : "live";
+    el("case").value = value;
+    const {parts,...fields} = cases[value];
+    for (const [k,v] of Object.entries(fields)) el(k).textContent = v;
+    let start = 1;
+    el("parts").replaceChildren(...parts.map(([name,len]) => {
+      const item = document.createElement("div");
+      item.className = "part";
+      item.style.flex = len + " 1 0";
+      item.style.setProperty("--paint",({A:"var(--path-a)",B:"var(--path-b)",C:"var(--path-c)"})[name[0]] || "var(--muted-foreground)");
+      const range = document.createElement("span");
+      range.className = "range";
+      range.textContent = start + "–" + (start + len - 1);
+      item.append(name,range);
+      start += len;
+      return item;
+    }));
+    el("total").textContent = "段落编排 · " + parts.length + " 段 / " + (start - 1) + " 小节";
+  }
+  const restore = state => display(state?.modelContent?.sample);
+  restore(window.openai?.widgetState);
+  el("case").addEventListener("change",e => {
+    const sample = e.target.value;
+    display(sample);
+    window.openai?.setWidgetState?.({modelContent:{sample,seed:cases[sample].root},privateContent:null}).catch(() => {});
+  });
+  window.addEventListener("openai:set_globals",e => {
+    if (e.detail?.globals && "widgetState" in e.detail.globals) restore(e.detail.globals.widgetState);
+  });
+})();
+</script>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>R&amp;B Neo-Soul · 钢琴落点对照</title>
+    <style>
+      :root { color-scheme: dark; background: #171b1a; color: #f2eadb; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 24px; font-family: Inter, system-ui, sans-serif; }
+      main { width: min(100%, 36rem); padding-block: 2rem; border-top: 2px solid #d9ac77; }
+      h1 { margin: 0; font: 500 clamp(2.5rem, 8vw, 4rem)/1.12 "Instrument Serif", Georgia, serif; }
+      p { color: #d3c8b6; line-height: 1.8; margin: 1rem 0 2rem; }
+      audio { display: block; width: 100%; }
+      fieldset { border: 0; margin: 0 0 1.25rem; padding: 0; display: flex; gap: 0.75rem 1.25rem; flex-wrap: wrap; }
+      legend { margin-bottom: 0.65rem; }
+      label { cursor: pointer; }
+      input { accent-color: #d9ac77; }
+      nav { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-top: 2rem; }
+      a { color: #e4bc8b; text-underline-offset: .25em; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>R&amp;B Neo-Soul</h1>
+      <p>E♭ 调 · 88 BPM · 8 小节<br>两版共用修复后的贝斯与鼓。听第 2、3、6、7 小节换和弦时，电钢琴第一击和贝斯落点的关系。</p>
+      <fieldset>
+        <legend>钢琴换和弦</legend>
+        <label><input type="radio" name="take" value="pickup" checked> A · 提前半拍</label>
+        <label><input type="radio" name="take" value="written"> B · 回到正拍</label>
+      </fieldset>
+      <audio controls preload="auto" aria-label="播放当前版本" src="./rnb-neo-soul-88-pickup.mp3"></audio>
+      <nav aria-label="试听相关链接">
+        <a href="./rnb-neo-soul-88.mp3">听修复前的原版</a>
+        <a href="/">打开音乐生成器</a>
+      </nav>
+    </main>
+    <script>
+      const player = document.querySelector('audio');
+      let pending = null;
+      document.querySelector('fieldset').addEventListener('change', event => {
+        const take = event.target.value;
+        pending ??= { time: player.currentTime, playing: !player.paused };
+        player.src = './rnb-neo-soul-88-' + take + '.mp3';
+      });
+      player.addEventListener('loadedmetadata', () => {
+        if (!pending) return;
+        const { time, playing } = pending;
+        pending = null;
+        player.currentTime = Math.min(time, player.duration);
+        if (playing) player.play().catch(() => {});
+      });
+    </script>
+  </body>
+</html>
