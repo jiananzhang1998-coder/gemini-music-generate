@@ -7,7 +7,7 @@ import {
 } from './kb/afeKb';
 import type { ChordCategory, ChordQualityId, GrooveModeId } from './types';
 
-// Exact 39 vetted H44 templates active in the local workbench (all 67 raw AFE
+// Exact 41 vetted H44 templates active in the local workbench (all 67 raw AFE
 // prototypes remain accessible via AFE_H44_PROTOTYPES / afeH44PrototypeById).
 const titles = {
   pop_minor_iv_sigh_8: '小四级叹息',
@@ -49,6 +49,8 @@ const titles = {
   lofi_neosoul_soft_8: '柔和 Neo-Soul',
   lofi_251_sus_loop_8: '悬挂二五一循环',
   lofi_phrygian_hint_8: '弗里几亚色彩',
+  lofi_short_four_cell_4: '四和弦顺阶暖循环',
+  lofi_minor_iv_sigh_8: 'Lo-Fi 小四级叹息',
 } as const;
 
 export type H44TemplateId = keyof typeof titles;

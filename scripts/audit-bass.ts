@@ -1,8 +1,9 @@
 // Read-only comprehensive BASS musicality audit across all 5 styles x 10 grooves x Simple/Complex/PAD-on.
 // Usage: bun scripts/audit-bass.ts [seeds=2000]
 import { createArrangementPlan, generateArrangementScore, generateProgression, GROOVE_MODE_META,
-  GROOVE_MODES, midiToNoteName, performArrangement } from '../src/engine/harmonyEngine';
+  GROOVE_MODES, midiToNoteName, performArrangement, warpBeatByGrooveContract } from '../src/engine/harmonyEngine';
 import { afeAbsoluteChordScale } from '../src/engine/kb/afeKb';
+import { bassFillStrokes, type BassFillId } from '../src/engine/bassPattern';
 import { bassApproachAvoidMask, BASS_STYLE_PROFILES } from '../src/engine/bassPadEngine';
 import { exportProgressionToMidiBytes } from '../src/engine/midiExport';
 import { MIDI_PPQN } from '../src/engine/midiNotes';
@@ -30,8 +31,10 @@ function pushSample(list: Example[], ex: Example, limit = 8) {
 }
 
 function rhythmStats() {
-  return { soloKicksTotal: 0, soloKicksViolated: 0, missingLocks: 0, independentPulses: 0,
-    fillInViolations: 0, popFillDownbeats: 0, outOfRegister: 0 };
+  return { soloKicksTotal: 0, soloKicksViolated: 0, anchors: 0, missingAnchors: 0,
+    followHits: 0, followHolds: 0, followGaps: 0,
+    locks: 0, missingLocks: 0, independentPulses: 0, fillInViolations: 0, popFillDownbeats: 0, outOfRegister: 0,
+    dropAttackViolations: 0, drumDropOverrun: 0, stopBarOverrun: 0, soloOverrun: 0 };
 }
 
 interface GrooveStats extends ReturnType<typeof rhythmStats> {
@@ -74,15 +77,13 @@ interface GrooveStats extends ReturnType<typeof rhythmStats> {
   // Pop monotony
   bars7PlusNotes: number;
   // Kick lock & groove rhythm
-  followKicksTotal: number;
-  followKicksAligned: number;
   nonFollowKitKicksTotal: number;
   nonFollowKitKicksMatched: number;
   oddBarsActive: number;
   oddBarsPureRoot: number;
   evenBarsActive: number;
   evenBarsPureRoot: number;
-  deadGhostNotes: number;
+  pocketGhosts: number;
   rayBrownSkips: number;
   rayBrownBreaksLeadingTone: number;
   rayBrownBeatInBarSum: number;
@@ -90,7 +91,6 @@ interface GrooveStats extends ReturnType<typeof rhythmStats> {
   jazzWalk4Bars: number;
   jazzWalkConsecutiveDup: number;
   jazzWalkLeap8Plus: number;
-  jazzWalkContourCounts: [number, number, number, number];
   jazzWalkChromaticToNextExact1: number;
   jazzWalkChromaticTotal: number;
   // Harmony & approach safety
@@ -131,8 +131,6 @@ interface GrooveStats extends ReturnType<typeof rhythmStats> {
   compPickupVacuumGeHalfBeat: number;
   bigFillNonStopBars: number;
   bigFillNonStopNotesInBeat4: number;
-  drumDropOverrun: number;
-  stopBarOverrun: number;
   // Hardware / SAM5504
   velMin: number;
   velMax: number;
@@ -158,11 +156,11 @@ function makeGrooveStats(): GrooveStats {
     maxIdenticalPitchStreak: 0, maxIdenticalPitchSeed: 0,
     intervalsTotal: 0, intUnison: 0, intStep: 0, intThird: 0, intFourthFifth: 0, intTritone: 0, intLeap8Plus: 0, intOctavePlus: 0,
     bars7PlusNotes: 0,
-    ...rhythmStats(), followKicksTotal: 0, followKicksAligned: 0,
+    ...rhythmStats(),
     nonFollowKitKicksTotal: 0, nonFollowKitKicksMatched: 0,
     oddBarsActive: 0, oddBarsPureRoot: 0, evenBarsActive: 0, evenBarsPureRoot: 0,
-    deadGhostNotes: 0, rayBrownSkips: 0, rayBrownBreaksLeadingTone: 0, rayBrownBeatInBarSum: 0,
-    jazzWalk4Bars: 0, jazzWalkConsecutiveDup: 0, jazzWalkLeap8Plus: 0, jazzWalkContourCounts: [0, 0, 0, 0],
+    pocketGhosts: 0, rayBrownSkips: 0, rayBrownBreaksLeadingTone: 0, rayBrownBeatInBarSum: 0,
+    jazzWalk4Bars: 0, jazzWalkConsecutiveDup: 0, jazzWalkLeap8Plus: 0,
     jazzWalkChromaticToNextExact1: 0, jazzWalkChromaticTotal: 0,
     outOfScaleTotal: 0, outOfScaleNonChromatic: 0, h44AvoidHits: 0, bassAvoidHits: 0, jazzPassingSeconds: 0,
     alteredChords: 0, alteredBadP5Hits: 0, sus4BadM3Hits: 0,
@@ -172,7 +170,7 @@ function makeGrooveStats(): GrooveStats {
     compB9Entry: 0, compB9WalkTail: 0, compB9Second: 0,
     padBadGap: 0, padB9Clash: 0, padParallel5or8: 0,
     compPickupSlotsWithBass: 0, compPickupVacuumSumBeats: 0, compPickupVacuumGeHalfBeat: 0,
-    bigFillNonStopBars: 0, bigFillNonStopNotesInBeat4: 0, drumDropOverrun: 0, stopBarOverrun: 0,
+    bigFillNonStopBars: 0, bigFillNonStopNotesInBeat4: 0,
     velMin: 127, velMax: 0, velSum: 0, velBelow40: 0, shortGateBelow65ms: 0, shortGateBelow45ms: 0,
     secActive: {}, m3Slots: 0, m3MonotonicOk: 0, m3Broken: 0,
   };
@@ -184,8 +182,9 @@ const simpleByGroove = Object.fromEntries(GROOVE_MODES.map(g => [g, {
 }]));
 
 const examples: Record<string, Example[]> = {
-  soloKick: [], missingLock: [], fillIn: [], popBeat4: [], outOfRegister: [],
-  fillInBeat1: [],
+  soloKick: [], missingAnchor: [], missingLock: [], fillIn: [], popBeat4: [], outOfRegister: [],
+  dropAttack: [], dropOverrun: [], stopOverrun: [], soloOverrun: [],
+  fillInBeat1: [], phrase: [],
   rayBrownBroken: [],
   jazzWalkLeap: [],
   jazzWalkDup: [],
@@ -209,7 +208,10 @@ const examples: Record<string, Example[]> = {
   above50: [],
 };
 
+const fillCounts: Record<string, Partial<Record<BassFillId, number>>> = { simple: {}, complex: {} };
+let invalidPhrases = 0;
 let monoOverlapsSmf = 0;
+let monoOverlaps = 0, brokenTargets = 0;
 let jazzApproachViolations = 0;
 const pianoAutoStats = {
   cantabileSongs: 0, cantabileForcedOnNotes: 0, cantabileAutoNotes: 0, cantabileForcedOnCompGapsGe1b: 0, cantabileAutoCompGapsGe1b: 0,
@@ -248,93 +250,211 @@ function auditRhythm(cfg: ProgressionResult['config']) {
   const playedKicks = new Map(song.drums.filter(d => d.piece === 'kick').map(d => [d.id, tick(d.startBeat)]));
   const bassTicks = song.bassNotes.map(n => tick(n.startBeat));
   const playedBass = new Map(song.bassNotes.map((n, i) => [n.id, bassTicks[i]]));
+  const landings = bassLandings(song);
+  for (const { state } of landings.values()) {
+    if (state === 'changed' || state === 'interrupted') ++brokenTargets;
+  }
+  for (let i = 1; i < bassTicks.length; ++i) {
+    const prev = song.bassNotes[i - 1];
+    if (tick(prev.startBeat + prev.durationBeats) >= bassTicks[i]) ++monoOverlaps;
+  }
   const entries = new Map(plan.slots.map(s => [s.harmony.id, s.timing.bassGridStart]));
-  const regular = new Map<number, number>();
+  const bassAt = new Map(score.bassScore.bassNotes.map(n => [n.startBeat, n]));
+  const project = (beat: number) => tick(warpBeatByGrooveContract(beat, 'HARMONY', contract, false, cfg.tempoBpm));
+  const sounds = (notes: readonly Pick<BassNoteEvent, 'startBeat' | 'durationBeats'>[], from: number, until: number) =>
+    notes.some(n => tick(n.startBeat + n.durationBeats) > from && tick(n.startBeat) < until);
+  const kicks = new Map<number, number>();
   for (const hit of score.drumScore.hits) {
-    if (hit.piece !== 'kick' || hit.isFill) continue;
+    if (hit.piece !== 'kick') continue;
     const kt = playedKicks.get(hit.id);
     if (kt === undefined) continue;
-    const b = plan.bars[hit.bar - 1], even = !simple && hit.bar % 2 === 0;
-    const bit = 1 << (hit.straightBeatInBar * 4);
+    const b = plan.bars[hit.bar - 1], even = b.kickGrid.even;
+    const step = hit.straightBeatInBar * 4, bit = Number.isInteger(step) ? 1 << step : 0;
     const at = (hit.bar - 1) * 4 + hit.straightBeatInBar;
-    regular.set(at, kt);
-    if ((even ? kit.drum_only_kick_mask_b : kit.drum_only_kick_mask_a) & bit) {
+    kicks.set(at, kt);
+    // A replacement fill can supply an anchor. Only the surviving regular
+    // row owes the original kit its authored follow and drummer-only masks.
+    const solo = even ? kit.drum_only_kick_mask_b : kit.drum_only_kick_mask_a;
+    if ((b.kickGrid.solo | (hit.isFill ? 0 : solo)) & bit) {
       // Every groove reserves these attacks, including pedal bass and split chords.
       ++stats.soloKicksTotal;
-      if (bassTicks.some(bt => Math.abs(bt - kt) < 24) || score.bassScore.bassNotes.some(n => n.startBeat === at)) {
+      if (bassTicks.some(bt => Math.abs(bt - kt) < 24) || bassAt.has(at)) {
         ++stats.soloKicksViolated;
-        report('soloKick', hit.bar, `drummer-only step ${hit.straightBeatInBar * 4} doubled by bass`);
+        report('soloKick', hit.bar, `drummer-only step ${step} doubled by bass`);
       }
-    } else if (!simple && !b.fill && (b.drum === 'groove' || b.drum === 'drive') &&
+    } else if (contract.bassFeel !== 'kick_lock' && !hit.isFill && !simple && !b.fill &&
+        (b.drum === 'groove' || b.drum === 'drive') &&
         ((even ? kit.bass_follow_mask_b : kit.bass_follow_mask_a) & bit)) {
-      // Keep the original complex-tier D2 denominator for normal groove/drive bars.
-      if (contract.bassFeel === 'kick_lock') {
-        ++st.followKicksTotal;
-        if (bassTicks.some(bt => Math.abs(bt - kt) <= 5)) ++st.followKicksAligned;
-        else {
-          ++stats.missingLocks;
-          report('missingLock', hit.bar, `regular kick at step ${hit.straightBeatInBar * 4} has no aligned bass`);
-        }
-      } else {
-        ++st.nonFollowKitKicksTotal;
-        if (bassTicks.some(bt => Math.abs(bt - kt) <= 24)) ++st.nonFollowKitKicksMatched;
-      }
+      ++st.nonFollowKitKicksTotal;
+      if (bassTicks.some(bt => Math.abs(bt - kt) <= 24)) ++st.nonFollowKitKicksMatched;
     }
   }
   for (const b of plan.bars) {
-    if (b.drum !== 'fill_in') continue;
-    const start = (b.bar - 1) * 4;
-    const piano = g.startsWith('pianosong');
-    const end = start + (piano ? 4 : 3);
-    if (score.bassScore.bassNotes.some(n => n.startBeat >= start && n.startBeat < end) ||
-        song.bassNotes.some(n => tick(n.startBeat + n.durationBeats) > tick(start) && tick(n.startBeat) < tick(end))) {
-      ++stats.fillInViolations;
-      report('fillIn', b.bar, piano ? 'bass in solo piano bar' : 'bass before beat four');
+    const start = (b.bar - 1) * 4, end = start + 4;
+    const grid = b.kickGrid;
+    const followBar = b.audible && contract.bassFeel === 'kick_lock' && (b.drum === 'groove' || b.drum === 'drive');
+    if (followBar) {
+      // A fill replaces only the tail. Also check the plan against the original
+      // kit so dropping a pulse from both score and grid cannot hide a miss.
+      const kept = (1 << b.drumFill.cutStep) - 1;
+      const pulse = kept & (grid.even ? kit.bass_follow_mask_b : kit.bass_follow_mask_a) &
+        ~(grid.even ? kit.drum_only_kick_mask_b : kit.drum_only_kick_mask_a);
+      if (grid.pulse !== pulse || grid.anchors !== (pulse & (grid.even ? kit.kickMaskB : kit.kickMaskA))) {
+        ++stats.missingLocks;
+        report('missingLock', b.bar, 'kick grid lost the authored follow mask before fill takeover');
+      }
+    }
+    // An anchor guarantees a kick. A sparse or walking Bass may rest there.
+    for (let step = 0; step < 16; ++step) {
+      const bit = 1 << step;
+      const at = start + step / 4;
+      if ((grid.solo & bit) && !kicks.has(at)) {
+        ++stats.soloKicksViolated;
+        report('soloKick', b.bar, `drummer-only step ${step} has no kick`);
+      }
+      if (grid.anchors & bit) {
+        ++stats.anchors;
+        if (!(grid.kicks & bit) || (grid.solo & bit) || kicks.get(at) !== project(at)) {
+          ++stats.missingAnchors;
+          report('missingAnchor', b.bar, `${b.drum} step ${step}: planned ${project(at)} kick ${kicks.get(at)}`);
+        }
+      }
+      if (!followBar || !(grid.pulse & bit)) continue;
+      const slot = plan.slots.find(s => s.timing.scoreStart <= at && at < s.timing.scoreStart + s.timing.scoreDuration);
+      if (!slot?.bass || slot.bassSparse) continue;
+      const bass = bassAt.get(at), target = project(at);
+      const aligned = grid.anchors & bit ? bass?.lockKick && kicks.get(at) === target :
+        bass?.independentPulse && !kicks.has(at);
+      if (bass && aligned && playedBass.get(bass.id) === target) {
+        ++stats.followHits;
+        continue;
+      }
+      const held = song.bassNotes.find(n => tick(n.startBeat) < target && tick(n.startBeat + n.durationBeats) > target);
+      if (held) ++stats.followHolds;
+      else ++stats.followGaps;
+      // Only the planned bridge pedal can replace a fresh attack.
+      const ch = slot.harmony;
+      if (!(ch.directive?.bridgeBar && ch.directive.approach && held?.role === 'pedal' &&
+          held.chordId === ch.id && pc(held.midi) === ch.bassPc)) {
+        ++stats.missingLocks;
+        report('missingLock', b.bar, `step ${step}: ${held ? 'unexpected sustain' : 'missing attack'}`);
+      }
+    }
+    if (b.drum === 'fill_in') {
+      const entry = !g.startsWith('pianosong') && b.audible && cfg.drumFillEnabled !== false ? start + 3 : undefined;
+      const until = entry ?? end;
+      if (b.bassEntryBeat !== entry || (entry !== undefined && !bassAt.get(entry)?.lockKick) ||
+          score.bassScore.bassNotes.some(n => n.startBeat >= start && n.startBeat < until) ||
+          sounds(song.bassNotes, tick(start), tick(until))) {
+        ++stats.fillInViolations;
+        report('fillIn', b.bar, entry === undefined ? 'bass in silent pickup' : 'expected a beat-four entrance with kick');
+      }
+    }
+    // D6. Compare actual sounding intervals, including ties from a previous
+    // bar. The bridge attack is shared, but the piano may retain RH layback.
+    if (b.drum === 'drum_drop') {
+      const at = start + 2;
+      const attack = project(at), endTick = tick(end);
+      const slot = plan.slots.find(s => s.timing.scoreStart === at);
+      const bass = bassAt.get(at);
+      const comp = song.notes.filter(n => n.chordId === slot?.harmony.id);
+      if (b.attackBeat !== at || !slot?.attackOnce || !bass?.lockKick || bass.chordId !== slot.harmony.id ||
+          pc(bass.midi) !== slot.harmony.bassPc || playedBass.get(bass.id) !== attack ||
+          bassTicks.some(t => t > attack && t < endTick) ||
+          new Set(comp.map(n => n.groupId)).size !== 1 || comp.some(n => n.gridTick !== tick(at))) {
+        ++stats.dropAttackViolations;
+        report('dropAttack', b.bar, 'expected one beat-three bridge attack with kick, bass and comp');
+      }
+      const cut = b.releaseBeat === undefined ? undefined : project(b.releaseBeat);
+      if (cut === undefined || cut <= attack || cut >= tick(start + 3) ||
+          [song.bassNotes, song.notes, song.padNotes].some(track => sounds(track, cut, endTick)) ||
+          song.pedals.some(p => tick(p.startBeat) < endTick && tick(p.endBeat) > cut)) {
+        ++stats.drumDropOverrun;
+        report('dropOverrun', b.bar, `invalid drop release or backing still sounding past tick ${cut}`);
+      }
+    } else if (b.stop && sounds(song.bassNotes, tick(start + 2.98), tick(end))) {
+      ++stats.stopBarOverrun;
+      report('stopOverrun', b.bar, 'bass overran ordinary stop');
+    } else if (b.transition === 'solo' && sounds(song.bassNotes, tick(start + 3), tick(end))) {
+      ++stats.soloOverrun;
+      report('soloOverrun', b.bar, 'bass sounding during beat-four piano solo');
     }
   }
+  const [lo, hi] = contract.bassRegisterMidi;
+  const tails = new Map<number, typeof score.bassScore.bassNotes>();
   for (const n of score.bassScore.bassNotes) {
     const b = plan.bars[Math.floor(n.startBeat / 4)];
     const beat = n.startBeat % 4;
-    if (n.midi < 33 || n.midi > (g === 'jazz' ? 55 : 47)) {
+    if (n.fillId) {
+      const tail = tails.get(b.bar) ?? [];
+      tail.push(n);
+      tails.set(b.bar, tail);
+    }
+    if (!b.allowBassApproach && (n.targetSlot !== undefined || n.ghost)) {
+      ++invalidPhrases;
+      report('phrase', b.bar, 'lead-in or ghost in a reserved bar');
+    }
+    const walking = contract.bassFeel === 'walking_4' && n.intent !== 'anchor';
+    if (n.midi < lo || n.midi > (walking ? 55 : hi)) {
       ++stats.outOfRegister;
       report('outOfRegister', b.bar, `${n.role} MIDI ${n.midi} at ${beat}`);
     }
+    const step = beat * 4, bit = Number.isInteger(step) ? 1 << step : 0;
+    const kt = kicks.get(n.startBeat), bt = playedBass.get(n.id);
+    const anchor = !!(b.kickGrid.anchors & bit);
+    if (n.lockKick) ++stats.locks;
+    if (anchor !== n.lockKick || (n.lockKick && (kt === undefined || kt !== bt))) {
+      ++stats.missingLocks;
+      report('missingLock', b.bar, `${b.drum} step ${step}: anchor=${anchor} lock=${n.lockKick} kick=${kt} bass=${bt}`);
+    }
+    const independent = contract.bassFeel === 'kick_lock' && !!(b.kickGrid.pulse & ~b.kickGrid.kicks & bit);
+    if (independent !== n.independentPulse || (independent && (n.lockKick || kt !== undefined || bt !== project(n.startBeat)))) {
+      ++stats.missingLocks;
+      report('missingLock', b.bar, `inconsistent independent pulse at step ${step}`);
+    }
+    if (n.independentPulse) ++stats.independentPulses;
     if (b.drum !== 'groove' && b.drum !== 'drive') continue;
     const entry = entries.get(n.chordId) === n.startBeat;
     if (!simple && g === 'pop' && b.fill === 2 && !b.stop && !entry && beat === 3) {
       ++stats.popFillDownbeats;
       report('popBeat4', b.bar, 'bass reattack on beat four of a section fill');
     }
-    if (contract.bassFeel !== 'kick_lock') continue;
-    const even = !simple && b.bar % 2 === 0;
-    const step = beat * 4, bit = Number.isInteger(step) ? 1 << step : 0;
+    // Compare L1 with the original kit up to the takeover. After that point
+    // the drummer's old mask no longer describes the surviving attacks.
+    if (contract.bassFeel !== 'kick_lock' || step >= b.drumFill.cutStep) continue;
+    const even = b.kickGrid.even;
     const follow = even ? kit.bass_follow_mask_b : kit.bass_follow_mask_a;
     const writtenKicks = even ? kit.kickMaskB : kit.kickMaskA;
-    const independent = !!(follow & ~writtenKicks & bit) && (!b.fill || step < b.drumFill.cutStep);
-    if (independent !== n.independentPulse || (independent && n.lockKick)) {
+    const kitPulse = !!(follow & ~writtenKicks & bit);
+    if (kitPulse !== independent || (!entry && n.targetSlot === undefined && (follow & bit) && !kitPulse && !n.lockKick)) {
       ++stats.missingLocks;
-      report('missingLock', b.bar, `inconsistent independent pulse at step ${step}`);
-      continue;
-    }
-    if (independent) { ++stats.independentPulses; continue; }
-    // Reverse direction: even if the drummer dropped a kick, its old lock must disappear.
-    const anchor = !entry && n.targetSlot === undefined && (follow & bit);
-    if (!n.lockKick && !anchor) continue;
-    const kt = regular.get(n.startBeat), bt = playedBass.get(n.id);
-    if (!n.lockKick || kt === undefined || bt === undefined || Math.abs(kt - bt) > 5) {
-      ++stats.missingLocks;
-      report('missingLock', b.bar, `bass at step ${step} has no aligned regular kick`);
+      report('missingLock', b.bar, `lost authored follow pulse at step ${step}`);
     }
   }
-  return song;
+  for (const [bar, tail] of tails) {
+    const fill = tail[0].fillId!;
+    const b = plan.bars[bar - 1];
+    const counts = fillCounts[simple ? 'simple' : 'complex'];
+    counts[fill] = (counts[fill] ?? 0) + 1;
+    const recipe = bassFillStrokes(fill, g === 'jazz');
+    if ((b.barInSection + 1) % 4 || !b.allowBassApproach || tail.length !== recipe.length ||
+        tail.at(-1)?.targetSlot === undefined || tail.some((n, i) =>
+          n.fillId !== fill || n.startBeat % 4 !== recipe[i].beat || !playedBass.has(n.id))) {
+      ++invalidPhrases;
+      report('phrase', bar, fill + ' outside a phrase boundary or missing a performed stroke');
+    }
+  }
+  return { song, landings, written: score.bassScore.bassNotes };
 }
 
-function analyzeSong(seed: number, song: ProgressionResult, checkPad: boolean, checkSmf: boolean) {
+function analyzeSong(seed: number, { song, landings, written }: ReturnType<typeof auditRhythm>, checkPad: boolean, checkSmf: boolean) {
   const cfg = song.config;
   const g = cfg.groove;
   const st = byGroove[g];
   const plan = song.arrangementPlan!;
-  const landings = bassLandings(song);
+  const ghosts = new Set(written.filter(n => n.ghost).map(n => n.id));
+  const quarters = new Map(written.filter(n => Number.isInteger(n.startBeat) && !n.ghost)
+    .map(n => [n.id, Math.floor(n.startBeat / 4) + 1]));
   const bpm = cfg.tempoBpm;
   const msPerBeat = 60000 / bpm;
   st.songs++;
@@ -457,15 +577,7 @@ function analyzeSong(seed: number, song: ProgressionResult, checkPad: boolean, c
       }
     }
 
-    // D6: drum_drop & stop & non-stop big fill checks
-    if (dm === 'drum_drop') {
-      const barEndDrop = bIdx * 4 + 2.005;
-      if (bNotes.some(n => n.startBeat + n.durationBeats > barEndDrop)) st.drumDropOverrun++;
-    }
-    if (barPlan.stop) {
-      const barStopLimit = bIdx * 4 + 2.98;
-      if (bNotes.some(n => n.startBeat + n.durationBeats > barStopLimit)) st.stopBarOverrun++;
-    }
+    // D6: non-stop big fills. The shared rhythm audit checks both tiers' stops.
     if (barPlan.fill === 2 && !barPlan.stop && !barPlan.rhythmRest && (dm === 'groove' || dm === 'drive')) {
       st.bigFillNonStopBars++;
       const beat4Notes = bNotes.filter(n => n.startBeat >= bIdx * 4 + 3.0 - 0.02);
@@ -473,8 +585,9 @@ function analyzeSong(seed: number, song: ProgressionResult, checkPad: boolean, c
     }
   }
 
-  // Track consecutive identical-pitch streak across entire song
+  // Omit ghosts from melodic intervals. Walking quarters also have their own check.
   let streak = 1;
+  let previousMain: BassNoteEvent | undefined;
   for (let i = 0; i < song.bassNotes.length; i++) {
     const n = song.bassNotes[i];
     st.notes++;
@@ -522,27 +635,27 @@ function analyzeSong(seed: number, song: ProgressionResult, checkPad: boolean, c
         });
       }
     }
-    // Detect dead ghost (rnb/boombap dur ~0.11, vel very low) & Ray Brown skip (jazz dur ~0.15 near beat 3.67+)
-    if ((g === 'rnb' || g === 'boombap') && n.durationBeats <= 0.13 && n.velocity <= 58) {
-      st.deadGhostNotes++;
-    }
-    if (g === 'jazz' && n.durationBeats <= 0.17 && (n.startBeat % 4) > 3.55 && n.velocity <= 60) {
+    // Ghost is a written gesture. Gate, velocity and placement can change in L4.
+    if (ghosts.has(n.id)) {
+      if (g !== 'jazz') {
+        ++st.pocketGhosts;
+        continue;
+      }
       st.rayBrownSkips++;
       st.rayBrownBeatInBarSum += (n.startBeat % 4);
-      // Check if previous note was chromatic leading tone to next note!
       const prevN = song.bassNotes[i - 1];
-      const nextN = song.bassNotes[i + 1];
-      if (prevN && nextN && Math.abs(prevN.midi - nextN.midi) === 1 && Math.abs(n.midi - nextN.midi) > 1) {
+      if (prevN && landings.get(prevN.id)?.state === 'interrupted') {
         st.rayBrownBreaksLeadingTone++;
         pushSample(examples.rayBrownBroken, {
           seed, groove: g, bar: Math.floor(n.startBeat / 4) + 1,
-          detail: `Beat ${(n.startBeat % 4).toFixed(3)}: ${midiToNoteName(prevN.midi)} -> [${midiToNoteName(n.midi)} ghost vel=${n.velocity}] -> ${midiToNoteName(nextN.midi)} (breaks ${midiToNoteName(prevN.midi)}->${midiToNoteName(nextN.midi)} semitone!)`,
+          detail: `Beat ${(n.startBeat % 4).toFixed(3)}: ghost interrupted ${midiToNoteName(prevN.midi)} ${prevN.intent}`,
         });
       }
+      continue;
     }
 
-    if (i > 0) {
-      const prev = song.bassNotes[i - 1];
+    if (previousMain) {
+      const prev = previousMain;
       const gap = n.startBeat - (prev.startBeat + prev.durationBeats);
       if (gap < 4.0) {
         const diff = Math.abs(n.midi - prev.midi);
@@ -569,6 +682,7 @@ function analyzeSong(seed: number, song: ProgressionResult, checkPad: boolean, c
         streak = 1;
       }
     }
+    previousMain = n;
   }
 
   // Per-chord audit (D3, D4, D5, D6)
@@ -613,28 +727,28 @@ function analyzeSong(seed: number, song: ProgressionResult, checkPad: boolean, c
       if (cBass.some(n => pc(n.midi - ch.rootPc) === 7 && n.midi >= 48)) st.slashHighFifth++;
     }
 
-    // Jazz 4-feel walking bar check
-    const scoreDur = ch.timing?.scoreDuration ?? ch.durationBeats;
-    if (g === 'jazz' && scoreDur >= 4 && ch.bassPc === ch.rootPc && (ch.directive?.drum === 'groove' || ch.directive?.drum === 'drive') && cBass.length >= 4) {
+    // Count complete four-beat walks by written bar even for multi-bar chords.
+    const scoreDur = slotPlan.timing.scoreDuration;
+    for (let offset = 0; g === 'jazz' && offset + 4 <= scoreDur; offset += 4) {
+      const bar = ch.bar + offset / 4, dm = plan.bars[bar - 1].drum;
+      if (ch.bassPc !== ch.rootPc || slotPlan.bassSparse || (dm !== 'groove' && dm !== 'drive')) continue;
+      const main4 = cBass.filter(n => quarters.get(n.id) === bar);
+      if (main4.length !== 4) continue;
       st.jazzWalk4Bars++;
-      const contour = (((ch.bar + ((cfg.seed ^ 0x42415353) & 7)) % 4 + 4) % 4) as 0 | 1 | 2 | 3;
-      st.jazzWalkContourCounts[contour]++;
-      // Main 4 quarter beats (exclude Ray Brown skip ghost if 5 notes)
-      const main4 = cBass.filter(n => !(n.durationBeats <= 0.17 && (n.startBeat % 4) > 3.55 && n.velocity <= 60));
       for (let k = 1; k < main4.length; k++) {
         const diff = Math.abs(main4[k].midi - main4[k - 1].midi);
         if (diff === 0) {
           st.jazzWalkConsecutiveDup++;
           pushSample(examples.jazzWalkDup, {
-            seed, groove: g, bar: ch.bar,
-            detail: `${ch.symbol} contour=${contour}: ${main4.map(x => midiToNoteName(x.midi)).join(' -> ')}`,
+            seed, groove: g, bar,
+            detail: `${ch.symbol}: ${main4.map(x => midiToNoteName(x.midi)).join(' -> ')}`,
           });
         }
         if (diff >= 8) {
           st.jazzWalkLeap8Plus++;
           pushSample(examples.jazzWalkLeap, {
-            seed, groove: g, bar: ch.bar,
-            detail: `${ch.symbol} contour=${contour} leap=${diff}st: ${main4.map(x => midiToNoteName(x.midi)).join(' -> ')}`,
+            seed, groove: g, bar,
+            detail: `${ch.symbol} leap=${diff}st: ${main4.map(x => midiToNoteName(x.midi)).join(' -> ')}`,
           });
         }
       }
@@ -652,7 +766,7 @@ function analyzeSong(seed: number, song: ProgressionResult, checkPad: boolean, c
     const bAvoid = bassApproachAvoidMask(ch.rootPc, ch.bassPc, ch.intervals);
     const h44Avoid = slotPlan.avoidMask & ~(1 << ch.bassPc);
     const hasP5 = ch.intervals.some(iv => iv % 12 === 7);
-    const hasDim5 = ch.intervals.some(iv => iv % 12 === 6);
+    const hasDim5 = ch.intervals.includes(6); // #11 (18) does not imply b5 when the fifth is omitted.
     const hasAug5 = ch.intervals.some(iv => iv % 12 === 8);
     const hasMaj3 = ch.intervals.some(iv => iv % 12 === 4);
     const hasMin3 = ch.intervals.some(iv => iv % 12 === 3);
@@ -852,11 +966,12 @@ console.log('Baseline uses complex texture and forced Bass on. Each comparison c
 // 1. Main complex corpus + Simple contrast + PAD-on check + PianoSong auto comparison
 for (let seed = 1; seed <= count; seed++) {
   const cfg = { ...resolveSeedToConfig(seed), textureComplexity: 'complex', bassMode: 'on' } as const;
-  const song = auditRhythm(cfg);
-  analyzeSong(seed, song, true, seed <= 200);
+  const baseline = auditRhythm(cfg);
+  const { song } = baseline;
+  analyzeSong(seed, baseline, true, seed <= 200);
 
   // Simple contrast
-  const sim = auditRhythm({ ...cfg, textureComplexity: 'simple' });
+  const { song: sim } = auditRhythm({ ...cfg, textureComplexity: 'simple' });
   const sg = simpleByGroove[cfg.groove];
   sg.songs++;
   const simBars = new Map<number, Set<number>>();
@@ -957,27 +1072,40 @@ console.table(GROOVE_MODES.map(g => {
   return {
     groove: g,
     feel: GROOVE_MODE_META[g].contract.bassFeel,
-    followAlign: s.followKicksTotal ? `${s.followKicksAligned}/${s.followKicksTotal} (${pct(s.followKicksAligned, s.followKicksTotal)})` : '—',
     soloKickViol: s.soloKicksTotal ? `${s.soloKicksViolated}/${s.soloKicksTotal}` : '—',
     nonLockKickMatch: s.nonFollowKitKicksTotal ? `${pct(s.nonFollowKitKicksMatched, s.nonFollowKitKicksTotal)}` : '—',
     oddPureRoot: pct(s.oddBarsPureRoot, s.oddBarsActive),
     evenPureRoot: pct(s.evenBarsPureRoot, s.evenBarsActive),
     bars7PlusN: pct(s.bars7PlusNotes, s.activeBars),
-    deadGhosts: s.deadGhostNotes,
-    rayBrownSkips: s.rayBrownSkips ? `${s.rayBrownSkips} (breaks1st=${s.rayBrownBreaksLeadingTone}, avgBeat=${avg(s.rayBrownBeatInBarSum, s.rayBrownSkips)})` : '0',
+    pocketGhosts: s.pocketGhosts,
+    rayBrownSkips: s.rayBrownSkips,
     approaches: s.intents.approach,
   };
 }));
 
 console.log('\n--- D2b: Rhythm contract checks across both tiers, including fills ---');
-let rhythmErrors = 0;
+console.log('Performed bass fills by tier', fillCounts);
+console.log('Invalid bass phrases or disallowed pickups', invalidPhrases);
+let rhythmErrors = invalidPhrases;
+let anchors = 0, locks = 0, independent = 0, hits = 0, holds = 0, gaps = 0;
 console.table(GROOVE_MODES.flatMap(groove => (['complex', 'simple'] as const).map(tier => {
   const s = tier === 'simple' ? simpleByGroove[groove] : byGroove[groove];
-  rhythmErrors += s.soloKicksViolated + s.missingLocks + s.fillInViolations + s.popFillDownbeats + s.outOfRegister;
-  return { groove, tier, soloKicks: s.soloKicksTotal, soloDoubled: s.soloKicksViolated,
+  anchors += s.anchors;
+  locks += s.locks;
+  independent += s.independentPulses;
+  hits += s.followHits;
+  holds += s.followHolds;
+  gaps += s.followGaps;
+  rhythmErrors += s.soloKicksViolated + s.missingAnchors + s.missingLocks + s.fillInViolations + s.popFillDownbeats +
+    s.outOfRegister + s.dropAttackViolations + s.drumDropOverrun + s.stopBarOverrun + s.soloOverrun;
+  return { groove, tier, soloKicks: s.soloKicksTotal, badSolo: s.soloKicksViolated,
+    anchors: s.anchors, missingAnchors: s.missingAnchors, locks: s.locks,
+    followHits: s.followHits, held: s.followHolds, gaps: s.followGaps,
     missingLocks: s.missingLocks, independent: s.independentPulses, badFillIn: s.fillInViolations,
     popBeat4: s.popFillDownbeats, outOfRegister: s.outOfRegister };
 })));
+console.log(`Both tiers checked ${anchors} kick anchors, ${locks} Bass locks and ${independent} independent pulses.`);
+console.log(`Active non-sparse kick_lock pulses in groove/drive: ${hits} attacks, ${holds} sustained, ${gaps} gaps.`);
 
 console.log('\n--- D3: Register, Melodic Contour, Diversity & Slash/M3 ---');
 console.table(GROOVE_MODES.map(g => {
@@ -1004,14 +1132,19 @@ console.table(GROOVE_MODES.map(g => {
 }));
 
 const jz = byGroove.jazz;
+const nonWalking = GROOVE_MODES.filter(g => GROOVE_MODE_META[g].contract.bassFeel !== 'walking_4').map(g => byGroove[g]);
+console.log('Non-walking main line, excluding ghosts and rests of 4+ beats (complex):', {
+  intervals: nonWalking.reduce((n, s) => n + s.intervalsTotal, 0),
+  leapsGe8st: nonWalking.reduce((n, s) => n + s.intLeap8Plus, 0),
+  leapsGe12st: nonWalking.reduce((n, s) => n + s.intOctavePlus, 0),
+});
 console.log('Jazz 4-Feel Walking Audit:', {
   bars: jz.jazzWalk4Bars,
-  contours: jz.jazzWalkContourCounts,
-  consecutiveDups: `${jz.jazzWalkConsecutiveDup} (${pct(jz.jazzWalkConsecutiveDup, jz.jazzWalk4Bars)})`,
-  leapsGe8st: `${jz.jazzWalkLeap8Plus} (${pct(jz.jazzWalkLeap8Plus, jz.jazzWalk4Bars)})`,
+  consecutiveDups: `${jz.jazzWalkConsecutiveDup} (${pct(jz.jazzWalkConsecutiveDup, jz.jazzWalk4Bars * 3)})`,
+  leapsGe8st: `${jz.jazzWalkLeap8Plus} (${pct(jz.jazzWalkLeap8Plus, jz.jazzWalk4Bars * 3)})`,
   chromaticExact1stToNext: `${jz.jazzWalkChromaticToNextExact1}/${jz.jazzWalkChromaticTotal} (${pct(jz.jazzWalkChromaticToNextExact1, jz.jazzWalkChromaticTotal)})`,
   rayBrownTotal: jz.rayBrownSkips,
-  rayBrownBreaksSemitone: `${jz.rayBrownBreaksLeadingTone} (${pct(jz.rayBrownBreaksLeadingTone, jz.rayBrownSkips)})`,
+  rayBrownInterruptions: jz.rayBrownBreaksLeadingTone,
   rayBrownAvgPerformedBeat: avg(jz.rayBrownBeatInBarSum, jz.rayBrownSkips),
 });
 
@@ -1074,8 +1207,10 @@ console.table(GROOVE_MODES.map(g => {
     vacGeHalfB: pct(s.compPickupVacuumGeHalfBeat, s.compPickupSlotsWithBass),
     bigFillNonStop: s.bigFillNonStopBars,
     bigFillBeat4N: avg(s.bigFillNonStopNotesInBeat4, s.bigFillNonStopBars),
-    dropOverrun: s.drumDropOverrun,
-    stopOverrun: s.stopBarOverrun,
+    badDropAttackBothTiers: s.dropAttackViolations + simpleByGroove[g].dropAttackViolations,
+    dropOverrunBothTiers: s.drumDropOverrun + simpleByGroove[g].drumDropOverrun,
+    stopOverrunBothTiers: s.stopBarOverrun + simpleByGroove[g].stopBarOverrun,
+    soloOverrunBothTiers: s.soloOverrun + simpleByGroove[g].soloOverrun,
   };
 }));
 
@@ -1116,6 +1251,12 @@ for (const [k, list] of Object.entries(examples)) {
   console.log(`\n[${k}] (${list.length} shown):`);
   for (const ex of list) console.log(`  #${ex.seed} ${ex.groove} bar ${ex.bar}: ${ex.detail}`);
 }
+const harmonyErrors = GROOVE_MODES.reduce((sum, g) => {
+  const s = byGroove[g];
+  return sum + s.h44AvoidHits + (s.slashChords - s.slashFirstMatch);
+}, 0);
 console.log(`Rhythm contract violations: ${rhythmErrors}`);
+console.log(`Unresolved H44 avoids or wrong slash entries (complex): ${harmonyErrors}`);
+console.log(`Both tiers: ${monoOverlaps} overlapping or touching bass notes, ${brokenTargets} changed or interrupted targets.`);
 console.log(`Jazz walking approach avoid violations: ${jazzApproachViolations}`);
-if (rhythmErrors || jazzApproachViolations) process.exitCode = 1;
+if (rhythmErrors || harmonyErrors || jazzApproachViolations || monoOverlaps || monoOverlapsSmf || brokenTargets) process.exitCode = 1;

@@ -11,7 +11,8 @@ import { STYLES } from './sectionArrangement';
 import { getRoleHarmonyPool } from './songAssembler';
 import { assertAfeFillRoles } from '../../tests/assertFill';
 
-const song = (seed: number) => generateProgression(resolveSeedToConfig(seed));
+const song = (seed: number, ov: Partial<ReturnType<typeof resolveSeedToConfig>> = {}) =>
+  generateProgression({ ...resolveSeedToConfig(seed), ...ov });
 
 test('every selectable role lock reaches the actual assembled section or returns an explicit failure', () => {
   for (const style of STYLES) for (const songMinor of [false, true]) {
@@ -54,15 +55,18 @@ test('minor choruses keep multiple templates across 10,000 deterministic draws',
 });
 
 test('final harmony stamps describe resolved local chains, with immutable earlier landings', () => {
-  const iiV = song(62).chords.filter(c => c.bar === 24 || c.bar === 25);
+  const iiV = song(6).chords.filter(c => c.bar === 36 || c.bar === 37);
   assert.deepEqual(iiV.slice(0,3).map(c => c.tsdFunction), ['S','D','T']);
   assert.deepEqual(iiV.slice(0,2).map(c => [c.localTonalCenterPc, c.appliedTargetMinor, c.mustResolve, c.appliedLength]),
-    [[10,true,true,0], [10,true,true,3]]);
-  const intro = generateProgression({ ...resolveSeedToConfig(151), songAssembly: 'rondo' }).chords.find(c => c.bar === 2)!;
-  assert.deepEqual([intro.tsdFunction, intro.localTonalCenterPc, intro.mustResolve, intro.appliedLength], ['D',11,true,2]);
-  const seam = song(109).chords.filter(c => c.bar >= 35);
-  assert.deepEqual(seam.slice(0,2).map(c => [c.harmonyStep, c.localTonalCenterPc]), [[2,8],[2,8]]);
-  assert.equal(seam[2].rootPc, 8);
+    [[undefined,false,false,0], [undefined,false,true,0]]);
+  assert.deepEqual(iiV.slice(0,3).map(c => [c.symbol, c.harmonyStep]),
+    [['F#m9',1], ['B7(b9)',1], ['Emaj9',1]]);
+  const intro = generateProgression({ ...resolveSeedToConfig(41), songAssembly: 'rondo' }).chords.find(c => c.bar === 2)!;
+  assert.deepEqual([intro.tsdFunction, intro.localTonalCenterPc, intro.mustResolve, intro.appliedLength], ['D',10,true,2]);
+  const seam = song(9).chords.filter(c => c.bar >= 32);
+  assert.deepEqual(seam.slice(0,2).map(c => [c.harmonyStep, c.localTonalCenterPc]), [[2,7],[2,7]]);
+  assert.equal(seam[2].rootPc, 7);
+  assert.deepEqual(seam.slice(0,2).map(c => [c.mustResolve, c.appliedLength]), [[true,0], [true,3]]);
   for (const seed of [26,62,79,109,151,157,485,1533]) {
     const { chords } = song(seed);
     for (const [i,c] of chords.entries()) {
@@ -195,7 +199,8 @@ test('Web playback follows the SMF tempo map and restores open keys on seek', ()
 });
 
 test('seeking under CC64 distinguishes released fingers from held keys and honors the lift', () => {
-  const t = performanceTimeline(song(5));
+  const ov5 = { templateA: 'jazz_8_minor_line_cliche', templateB: 'pop_8_minor_prechorus_bridge', templateC: 'acg_piano_minor_harmonic_cadence_4' } as const;
+  const t = performanceTimeline(song(5, ov5));
   const cursor = t.seek(3);
   assert.deepEqual(cursor.restore.filter(d => d[0] === 0x92).map(d => d[1]), [37, 52, 59]);
   assert.deepEqual(cursor.sustained, [[0x92, 63, 61]]);
@@ -205,9 +210,10 @@ test('seeking under CC64 distinguishes released fingers from held keys and honor
 });
 
 test('Web seek restores pedal and released notes in time order before held notes', () => {
+  const ov5 = { templateA: 'jazz_8_minor_line_cliche', templateB: 'pop_8_minor_prechorus_bridge', templateC: 'acg_piano_minor_harmonic_cadence_4' } as const;
   const sent: { data: number[]; time: number }[] = [];
   const engine = Object.assign(Object.create(Object.getPrototypeOf(pianoAudio)), {
-    timeline: performanceTimeline(song(5)), ctx: { currentTime: 2 }, synth: {},
+    timeline: performanceTimeline(song(5, ov5)), ctx: { currentTime: 2 }, synth: {},
     dispatch(data: number[], time: number) { sent.push({ data, time }); },
   });
   engine.beginAt(3);

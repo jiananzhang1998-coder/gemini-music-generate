@@ -6,17 +6,18 @@ import { createArrangementPlan, generateArrangementScore, generateProgression, p
 import { afeAbsoluteChordScale } from '../src/engine/kb/afeKb';
 import { resolveSeedToConfig } from '../src/engine/seedFunnel';
 import { activeTonicization } from '../src/engine/tonalContext';
+import type { GeneratorConfig } from '../src/engine/types';
 
 // #341 blocks both semitones. #5042 has one safe neighbour that would repeat
 // beat three. The other two should keep the safe chromatic approach.
-for (const [seed, bar, symbol, expectedIntent] of [
-  [341, 15, 'F9(#11)', 'approach'],
-  [5042, 15, 'Bmaj7(#11)', 'approach'],
-  [75, 39, 'Amaj7(#11)', 'chromatic'],
-  [208393, 31, 'Gmaj7(#11)', 'chromatic'],
-] as const) {
+for (const [seed, bar, symbol, expectedIntent, ov] of [
+  [226, 19, 'F9(#11)', 'approach', {}],
+  [5042, 15, 'Bmaj7(#11)', 'approach', { templateA: 'jazz_8_minor_diatonic', templateB: 'jazz_8_minor_diatonic', templateC: 'jazz_min_251_8' }],
+  [355, 27, 'Abmaj7(#11)', 'chromatic', { templateA: 'lofi_8_jazzhop_minor_circle', templateB: 'rnb_8_just_two_of_us', templateC: 'jazz_8_minor_line_cliche' }],
+  [208393, 31, 'Gmaj7(#11)', 'chromatic', {}],
+] as readonly [number, number, string, 'approach' | 'chromatic', Partial<GeneratorConfig>][]) {
   test(`#${seed} Jazz beat four protects the sounding Comp and keeps the written #11`, () => {
-    const song = generateProgression(resolveSeedToConfig(seed));
+    const song = generateProgression({ ...resolveSeedToConfig(seed), ...ov });
     const index = song.chords.findIndex(c => c.bar === bar && c.symbol === symbol);
     const chord = song.chords[index];
     assert.ok(chord?.tonalContext?.localBorrow);
@@ -89,11 +90,15 @@ test('#4 stripped pedal respects the energy window, simple texture, reserved kic
 });
 
 test('a quiet pedal can approach from above when the lower neighbours are blocked', () => {
-  for (const [seed, pitch, target] of [[203, 47, 45], [1066, 43, 46]]) {
-    const song = generateProgression(resolveSeedToConfig(seed));
+  for (const [seed, pitch, target, ov] of [
+    [2277, 47, 45, {}],
+    [17200, 43, 46, { templateA: 'pop_min_aeolian_8', templateB: 'acg_piano_minor_harmonic_cadence_4', templateC: 'pop_8_minor_prechorus_bridge' }],
+  ] as readonly [number, number, number, Partial<GeneratorConfig>][]) {
+    const song = generateProgression({ ...resolveSeedToConfig(seed), ...ov });
     const chord = song.chords.find(c => c.bar === 10)!;
+    assert.equal(chord.qualityId, 'dom7sus4');
     const n = song.bassNotes.find(b => b.chordId === chord.id && b.intent === 'approach')!;
-    // #1066 would need MIDI 48 for the same figure, outside the piano bass register.
+    // #17200 would need MIDI 48 for the same figure, outside the piano bass register.
     assert.deepEqual([n.midi, n.targetMidi], [pitch, target]);
     const safe = afeAbsoluteChordScale(chord) & ~bassApproachAvoidMask(chord.rootPc, chord.bassPc, chord.intervals);
     assert.ok(safe & (1 << (n.midi % 12)));

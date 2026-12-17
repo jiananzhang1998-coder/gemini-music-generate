@@ -6,20 +6,20 @@ import { afeRotateMask12, afeScaleMaskByName } from './kb/afeKb';
 import { resolveSeedToConfig } from './seedFunnel';
 import { BorrowScope } from './types';
 
-for (const [seed, bar, quality, scale] of [
-  [102, 26, 'h44_alt', 'Altered'],
-  [130, 26, 'dom7_sh5_sh9', 'Altered'],
-  [333, 24, 'dom7', 'Phrygian Dominant'],
-  [17, 28, 'dom7', 'Phrygian Dominant'],
-  [215, 24, 'dom7sus4', 'Phrygian Dominant'],
-  [213, 22, 'dom7sus4', 'Mixolydian'],
-  [1, 22, 'm7', 'Phrygian'],
-  [505, 19, 'min', 'Aeolian'],
-  [37, 33, 'm9', 'Dorian'], // M2 phrase
-  [2, 33, 'add9', 'Mixolydian'],
+for (const [seed, bar, quality, scale, ov] of [
+  [289, 26, 'h44_alt', 'Altered', { templateA: 'jazz_8_minor_diatonic', templateB: 'jazz_12_minor_blues', templateC: 'jazz_min_251_8' }],
+  [26, 18, 'dom7_sh5_sh9', 'Altered', { templateA: 'jazz_8_modal_so_what', templateB: 'lofi_8_jazzhop_minor_circle', templateC: 'rnb_8_just_two_of_us' }],
+  [5, 35, 'dom7', 'Phrygian Dominant', { templateA: 'jazz_8_minor_line_cliche', templateB: 'pop_8_minor_prechorus_bridge', templateC: 'acg_piano_minor_harmonic_cadence_4' }],
+  [107, 22, 'dom7sus4', 'Phrygian Dominant', {}],
+  [3, 10, 'dom9sus4', 'Mixolydian', {}],
+  [3, 11, 'm7', 'Phrygian', {}],
+  [673, 35, 'min', 'Aeolian', { templateA: 'jazz_8_dorian_vamp_cadence', templateB: 'rnb_8_just_two_of_us', templateC: 'lofi_minor_aeolian_ebb_8' }],
+  [36, 15, 'm9', 'Dorian', {}], // M2 phrase
+  [78, 22, 'add9', 'Mixolydian', {}],
+  [26, 24, 'm7b5', 'Locrian', { templateA: 'jazz_8_modal_so_what', templateB: 'lofi_8_jazzhop_minor_circle', templateC: 'rnb_8_just_two_of_us' }],
 ] as const) {
   test('M2 transposes the frozen ' + quality + ' contract at #' + seed + ' bar ' + bar, () => {
-    const config = resolveSeedToConfig(seed);
+    const config = { ...resolveSeedToConfig(seed), ...ov };
     const plan = createArrangementPlan(config);
     const reference = createArrangementPlan({ ...config, harmonyL2Mask: 0 });
     const index = plan.slots.findIndex(s => s.harmony.bar === bar && s.harmony.qualityId === quality);
@@ -57,10 +57,13 @@ for (const [seed, bar, quality, scale] of [
 }
 
 test('M2 retains written H44 forced scales across successive changes of mode', () => {
-  const plan = createArrangementPlan(resolveSeedToConfig(419));
-  const template = 'acg_suspended_arrival_8';
+  const plan = createArrangementPlan({
+    ...resolveSeedToConfig(223),
+    templateA: 'pop_8_minor_andalusian', templateB: 'acg_piano_minor_harmonic_cadence_4', templateC: 'acg_minor_circle_8',
+  });
+  const template = 'acg_minor_circle_8';
   const source = h44Score(template).slots;
-  for (const bar of [22, 23, 24, 25]) {
+  for (const bar of [22, 23, 24, 25, 26, 27, 28]) {
     const ch = plan.slots.find(s => s.harmony.bar === bar)!.harmony;
     assert.equal(plan.songPalette!.sections[ch.cycleIndex].template, template);
     assert.ok(ch.modalShiftSemitones);
@@ -71,30 +74,34 @@ test('M2 retains written H44 forced scales across successive changes of mode', (
 });
 
 test('the original Aeolian bVII survives transposition and PAD uses the written mode', () => {
-  for (const [seed, bar] of [[2, 33], [19, 13], [737, 33], [3048, 25]]) {
-    const song = generateProgression(resolveSeedToConfig(seed));
+  for (const [seed, bar, templates] of [
+    [2, 33, { templateA: 'piano_8_minor_line_bass', templateB: 'acg_piano_minor_harmonic_cadence_4', templateC: 'pop_min_modal_cad_8' }],
+    [17, 33, { templateA: 'pop_8_minor_velvet_verse', templateB: 'pop_8_minor_prechorus_bridge', templateC: 'pop_min_modal_cad_8' }],
+    [77, 13, {}],
+    [3048, 25, { templateA: 'acg_piano_minor_aeolian_cell_4', templateC: 'pop_min_modal_cad_8' }],
+  ] as const) {
+    const song = generateProgression({ ...resolveSeedToConfig(seed), ...templates });
     const ch = song.chords.find(c => c.bar === bar && c.qualityId === 'add9')!;
     assert.equal(ch.borrowedFrom, 'Aeolian modal cadence');
     const pool = afeRotateMask12(afeScaleMaskByName('Aeolian'), ch.tonalDomainPc!);
     assert.equal(afeRotateMask12(ch.chordScaleIntervals!, ch.rootPc), pool);
     const pitches = song.padNotes.filter(n => n.chordId === ch.id).map(n => n.midi);
-    if (seed === 737 || seed === 3048) {
-      assert.ok(pitches.includes(53), 'F natural resolves the written Aeolian color');
-      assert.ok(!pitches.includes(54));
+    if (seed === 3048) {
+      assert.ok(pitches.length > 0 && !pitches.includes(54), 'A-minor Aeolian PAD never raises b6 to F#');
     }
     for (const midi of pitches) assert.ok(pool & (1 << (midi % 12)));
   }
 });
 
 test('local M2 color uses its Lydian Dominant recipe over the home key', () => {
-  const plan = createArrangementPlan(resolveSeedToConfig(130));
-  const ch = plan.slots.find(s => s.harmony.bar === 22)!.harmony;
+  const plan = createArrangementPlan(resolveSeedToConfig(13));
+  const ch = plan.slots.find(s => s.harmony.bar === 19)!.harmony;
   assert.equal(ch.borrowScope, BorrowScope.Local);
   assert.equal(ch.tonalDomainPc, plan.config.keyRootPc);
   assert.equal(ch.chordScaleIntervals, afeScaleMaskByName('Lydian Dominant'));
 });
 
-for (const [seed, bar, scope] of [[8, 27, BorrowScope.Section], [100, 24, BorrowScope.Phrase]] as const) {
+for (const [seed, bar, scope] of [[8, 27, BorrowScope.Section], [39, 32, BorrowScope.Phrase]] as const) {
   test('M1 retains its minor-target scale inside M2 and releases each tonal center in order at #' + seed, () => {
     const config = resolveSeedToConfig(seed);
     // Pitch class zero is a valid tonic in any of the three layers.

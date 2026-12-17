@@ -115,3 +115,25 @@ test('drum score respects planned simple fills and tacet bars', () => {
   assert.ok(score.hits.every(h => plan.bars[h.bar - 1].audible));
   assert.equal(generateDrumScore(createArrangementPlan({ ...config, drumsEnabled: false })).hits.length, 0);
 });
+
+test('V2 swings ordinary responses once and retains native triplet subdivisions', () => {
+  const lofi = generateDrumScore(createArrangementPlan(resolveSeedToConfig(403)));
+  const response = lofi.hits.find(h => h.bar === 28 && h.isFill && h.piece === 'snare')!;
+  assert.equal(response.straightBeatInBar, 2.5);
+  assert.ok(!response.unwarpedBeatInBar);
+  const at = performDrums(lofi, warp).find(d => d.id === response.id)!.beatInBar;
+  assert.equal(at, warp(2.5, 'DRUM_SNARE', lofi.contract, true, lofi.tempoBpm));
+
+  const bossa = generateDrumScore(createArrangementPlan(resolveSeedToConfig(20)));
+  const taps = bossa.hits.filter(h => h.bar === 4 && h.isFill && h.piece === 'brush_tap');
+  assert.deepEqual(taps.map(h => [Math.round(h.straightBeatInBar * 480), !!h.unwarpedBeatInBar]),
+    [[1120, true], [1680, false]]);
+
+  const boom = generateDrumScore(createArrangementPlan(resolveSeedToConfig(6)));
+  const roll = boom.hits.filter(h => h.bar === 28 && h.piece === 'side_stick' && h.unwarpedBeatInBar);
+  assert.deepEqual(roll.map(h => Math.round(h.straightBeatInBar * 480)), [1600, 1760]);
+  const performed = performDrums(boom, warp);
+  const base = warp(3, 'DRUM_SNARE', boom.contract, true, boom.tempoBpm);
+  assert.deepEqual(roll.map(h => Math.round((performed.find(d => d.id === h.id)!.beatInBar - base) * 480)),
+    [160, 320]);
+});

@@ -36,6 +36,13 @@ const allFields: [string, string, (slot: Slot, modulation?: Modulation) => numbe
   ['cycleIndex', 's->cycle_index', s => s.harmony.cycleIndex],
   ['rootPc', 'root', s => s.harmony.rootPc],
   ['bassPc', 'pc12(o.key_root_pc + s->rel_bass)', s => s.harmony.bassPc],
+  ['bassDirection', 's->bass_direction', s => s.harmony.bassDirection ?? 0],
+  ['intervalMask', 'intervals', s => s.harmony.intervals.reduce((bits, n) => bits | (1 << n), 0)],
+  ['durationTicks', 'duration', s => Math.round(480 * (s.harmony.timing?.scoreDuration ?? s.harmony.durationBeats))],
+  ['approach', 's->directive.approach', s => Number(!!s.harmony.directive?.approach)],
+  ['bridgeBar', 's->directive.bridge_bar', s => Number(!!s.harmony.directive?.bridgeBar)],
+  ['splitSeam', 's->split_seam', s => Number(s.splitSeam)],
+  ['energyPct', 'energy_pct', s => Math.round(100 * s.harmony.sectionEnergy!)],
   ['harmonyStep', 's->harmony_step', s => s.harmony.harmonyStep],
   ['step2Module', 's->l2_module', s => Number(s.harmony.step2Module?.[1] ?? 0)],
   ['category', 's->category', s => categories.indexOf(s.harmony.category)],
@@ -72,6 +79,7 @@ const allFields: [string, string, (slot: Slot, modulation?: Modulation) => numbe
 
 const fields = single ? allFields.filter(([name]) => !name.startsWith('modulation.')) : allFields;
 const fixture = `
+#define HARMONY_FIXED_STORAGE 1
 #include "harmony_engine.h"
 int main(int argc, char **argv) {
     if (argc != 4) return 1;
@@ -86,17 +94,30 @@ int main(int argc, char **argv) {
         ChordSpec slots[sizeof(plan.slots) / sizeof(plan.slots[0])];
         ChordArray score = {slots, 0, sizeof(slots) / sizeof(slots[0]), true};
         MasterClockBus clock = init_master_clock_bus(o.tempo_bpm, arrangement_contract(&o));
-        if (!build_and_mutate_progression(&o, &score) ||
+        if (!build_and_mutate_progression(&o, &score) || !score.count ||
             (is_assembled_song(&o) && !build_planned_sections(&o, &score, &clock, &plan))) {
             fprintf(stderr, "C17 plan failed seed=%d mask=%d\\n", seed, mask);
             return 2;
         }
         printf("%d", seed);
+        unsigned tick = 0;
+        for (size_t i = 0; i < score.count; ++i)
+            tick += (unsigned)lroundf((float)slots[i].duration_beats * 480);
+        const int bars = (tick + 1919u) / 1920u;
+        const int cycles = slots[score.count - 1].cycle_index + 1;
+        tick = 0;
         for (size_t i = 0; i < score.count; ++i) {
             const ChordSpec *s = &slots[i];
             const SlotTonalCtxC *ctx = &s->tonal_ctx;
             ${single ? '' : 'const SectionModulation *m = &plan.modulation[s->cycle_index];'}
             const int root = pc12(o.key_root_pc + s->rel_root);
+            unsigned intervals = 0;
+            for (size_t k = 0; k < s->interval_count; ++k) intervals |= 1u << s->intervals[k];
+            const unsigned duration = (unsigned)lroundf((float)s->duration_beats * 480);
+            /* Single templates can leave dynamics to the host phrase envelope. */
+            const int energy_pct = (int)lround(100 * (s->section_energy > 0 ? s->section_energy :
+                phrase_energy(tick / 480.0f, s->cycle_index, cycles, bars)));
+            tick += duration;
             printf(" ${fields.map(() => '%d').join(',')}",
                 ${fields.map(([, expr]) => '(int)(' + expr + ')').join(',\n                ')});
         }

@@ -1,5 +1,6 @@
 import type { ArrangementPlan } from './arrangementPlan';
-import { COMP_HEAD, COMP_ROLL, COMP_GRACE, transportStepTicks } from './midiNotes';
+import { isSplitSeam } from './arrangementSeam';
+import { COMP_HEAD, COMP_ROLL, COMP_GRACE, COMP_RELEASE, transportStepTicks } from './midiNotes';
 import binary from './afeComp.wasm.b64?raw';
 import { resolveChordKbContract } from './harmonyEngine';
 import { arrangementContract, GROOVE_MODE_META } from './corpus100';
@@ -100,12 +101,24 @@ export function performComp(notes: PianoNoteEvent[], warp: Warp, bpm: number) {
     const gridTick = Math.round(anchor.startBeat * 480);
     const rh = anchor.groupId && anchor.hand === 'RH' ? 1 : 0;
     const head = Math.round(warp(gridTick / 480, rh) * 480) + (anchor.jitterTicks ?? 0);
+    // Move a free release with the hand, never with each rolled finger.
+    // Keep the 24-tick breath used by comp_phrase.h before the next attack
+    // or the window end. A phrase edit or retrigger already sets a hard gate.
+    const shift = rh ? head - Math.round(warp(gridTick / 480, 0) * 480) : 0;
+    const next = notes[end];
+    const nextTick = next?.groupId && next.chordId === anchor.chordId ? Math.round(next.startBeat * 480) : Infinity;
+    const limit = Math.min(anchor.compEndTick ?? Infinity, nextTick) - 24;
     for (; i < end; ++i) {
       const n = notes[i];
       if (!n.velocity) continue;
       const on = head + Math.round((n.rollOffsetMs ?? 0) * bpm * 480 / 60000);
       const gate = Math.round((n.startBeat + n.durationBeats) * 480);
-      const off = (n.compFlags ?? 0) & COMP_GRACE ? head : Math.floor(warp(gate / 480, 0) * 480 + 1e-7);
+      const flags = n.compFlags ?? 0;
+      let off = flags & COMP_GRACE ? head : Math.floor(warp(gate / 480, 0) * 480 + 1e-7);
+      if (shift && !(flags & (COMP_GRACE | COMP_RELEASE)) && (n.compGateTick ?? gate) === gate && gate < limit) {
+        off += shift;
+        if (shift > 0 && Number.isFinite(limit)) off = Math.min(off, Math.floor(warp(limit / 480, 0) * 480 + 1e-7));
+      }
       if (off - on < minGate) continue;
       result.push({ ...n, gridTick, startBeat: on / 480, durationBeats: (off - on) / 480 });
     }
@@ -121,11 +134,13 @@ export function createCompVoicer(config: GeneratorConfig, chords: ChordEvent[], 
   const patterns = new Set<string>();
   let prevVoices: number[] = [], distances = 0, voiceCount = 0;
   let current: ChordEvent, bassIndex = 0;
+  let windowEnd = 0, writtenTick = 0;
   const engine = createCompModule((midi, lh, velocity, on, off, compFlags, jitterTicks, rollOffsetMs, groupId) => {
     const chordId = current.id;
     if (lh && !current.lhNotes.length) current.lhNotes.push(midi);
     if (current.directive?.hold && !lh) current.rhNotes.push(midi);
     notes.push({ id: `afe-${chordId}-${lh}-${on}-${midi}`, chordId, midi, velocity, hand: lh ? 'LH' : 'RH',
+      compGateTick: off, compEndTick: on < writtenTick ? writtenTick : windowEnd,
       compFlags, jitterTicks, rollOffsetMs, groupId, startBeat: on / 480, durationBeats: (off - on) / 480 });
   });
   const groove = GROOVE_MODE_META[config.groove];
@@ -149,19 +164,22 @@ export function createCompVoicer(config: GeneratorConfig, chords: ChordEvent[], 
     if (next) setCompChord(engine, 1, next, config.keyRootPc, minor, index + 2 === chords.length, plan?.slots[index+1].avoidMask);
     const written = ch.timing?.scoreStart ?? ch.beatStart;
     if (ch.directive?.hold) {
+      writtenTick = windowEnd = 0;
       if (ch.directive.hold === 1) engine.play_button(groove.cIndex, Number(!!config.afeNarrow), Math.round(written * 480));
       return;
     }
+    const attackOnce = !!plan?.slots[index].attackOnce;
+    const splitSeam = plan?.slots[index].splitSeam ?? isSplitSeam(chords, index);
     const stop = written + (ch.timing?.scoreDuration ?? ch.durationBeats);
     for (let at = written; at < stop;) {
+      if (attackOnce && at !== written) break;
       const bar = Math.floor(at / 4);
       const until = Math.min(stop, (bar + 1) * 4);
       const entry = at === written ? ch.timing?.gridStart ?? at : at;
       const scheduled = plan?.bars[bar].comp;
       const isFillBar = fillBarsSet ? fillBarsSet.has(bar + 1) : (config.drumFillEnabled !== false && bar % 4 === 3);
       const end = Math.min(until === stop ? next?.timing?.gridStart ?? until : until,
-        scheduled?.endBeat ?? (isFillBar && contract.compFillAction === 'clear_beat4' ? bar * 4 + 3 : Infinity),
-        ch.directive?.drum === 'drum_drop' ? bar * 4 + 2.85 : Infinity);
+        scheduled?.endBeat ?? (isFillBar && contract.compFillAction === 'clear_beat4' ? bar * 4 + 3 : Infinity));
       if (entry >= end) { at = until; continue; }
       while (bassIndex < bass.length && bass[bassIndex].startBeat + bass[bassIndex].durationBeats <= entry) bassIndex++;
       let actualBass = 0, bassHigh = 0, bassAvoids = 0;
@@ -180,12 +198,19 @@ export function createCompVoicer(config: GeneratorConfig, chords: ChordEvent[], 
       const use = scheduled?.use ?? (lockPattern ? 0 : config.drumsEnabled === false || ch.directive?.drum === 'tacet' ? 2 : isFillBar ? 1 : 0);
       const energy = ch.sectionEnergy ?? 0.76;
       const seed = scheduled?.seed ?? (config.seed ^ 0x5049414e ^ Math.imul(ch.cycleIndex, 0x9e3779b9)) >>> 0;
-      const density = ch.compTexture && ch.directive ? ch.directive.tier : config.auditionTexture === 'groove_flow' ? 2 : config.auditionTexture === 'groove_pulse' ? 0 : 1;
-      const simpleMode = config.textureComplexity === 'simple' && !config.afePattern;
-      const densityArg = scheduled?.density ?? (simpleMode ? (density | 0x80) : density);
+      // Planned bars own the tier and the light-grip bit. Only a standalone
+      // audition needs to interpret the raw controls.
+      const densityArg = scheduled?.density ?? (
+        (ch.compTexture && ch.directive ? ch.directive.tier :
+          config.auditionTexture === 'groove_flow' ? 2 : config.auditionTexture === 'groove_pulse' ? 0 : 1) |
+        (config.textureComplexity === 'simple' && !config.afePattern ? 0x80 : 0)
+      );
+      writtenTick = Math.round(at * 480);
+      windowEnd = Math.round(Math.min(until, end) * 480);
       const id = engine.play_window(groove.cIndex, config.drumKitVariant ?? 0, seed, use, scheduled?.pattern ?? config.afePattern ?? 0,
         Number(!config.afePattern), +!!config.afeNarrow, actualBass, bassHigh, bassAvoids, densityArg, energy, 1,
-        at, until - at, entry, end, contract.humanizeMaxBeats ?? 0);
+        at, until - at, entry, end, contract.humanizeMaxBeats ?? 0, Number(attackOnce),
+        Number(splitSeam));
       if (id < 0) throw new Error('AFE COMP window exceeded its score buffer');
       const code = codeOf(engine, id);
       patterns.add(code);

@@ -710,6 +710,58 @@ static int test_bassless_group_heads(void) {
     return 0;
 }
 
+/* With a playable full bar, no Bass and no change of harmony, every written
+ * gesture has a place. A lighter part can change the grip at that place. */
+static int test_authored_rhythm(void) {
+    ga_comp_note_out_t notes[64];
+    unsigned thinned = 0u;
+    for (uint8_t gk = 0; gk < 10u; ++gk) {
+        for (size_t p = 0; p < ga_comp_pattern_count(gk); ++p) {
+            const ga_comp_pattern_t *pat = ga_comp_pattern_at(gk, p);
+            for (uint16_t bar = 0; bar < 2u; ++bar) {
+                ga_comp_window_req_t req = {
+                    .gk_index = gk, .song_bar = bar, .bar_use = pat->bar_use,
+                    .pattern_id = pat->pattern_id, .planned_pattern = 1u,
+                    .window_dur_units = GA_COMP_UNITS_PER_BAR,
+                    .allow_lh_inner = 1u, .chord = make_dm9(0u)
+                };
+                unsigned base = bar * GA_COMP_UNITS_PER_BAR;
+                int full = 0;
+                for (int light = 0; light <= 1; ++light) {
+                    req.density_hint = 1u | (light ? GA_DENSITY_SIMPLE_FLAG : 0u);
+                    ga_comp_render_result_t meta;
+                    int n = ga_comp_render_window(&req, NULL, notes, 64u, &meta);
+                    CHECK(n > 0 && (size_t)n == meta.total_generated, "incomplete pattern %u", pat->pattern_id);
+                    int cursor = 0;
+                    for (uint16_t e = 0; e < pat->event_count; ++e) {
+                        const unsigned at = pat->events[e].at_units;
+                        if (at < base || at >= base + GA_COMP_UNITS_PER_BAR) continue;
+                        CHECK(cursor < n && notes[cursor].start_units == at - base,
+                              "pattern %u lost or inserted a gesture before %u", pat->pattern_id, at);
+                        const ga_comp_gesture_t *gesture = ga_comp_gesture_for_event(pat->pattern_id, e);
+                        while (cursor < n && notes[cursor].start_units == at - base) {
+                            if (notes[cursor].flags & GA_NOTE_GRACE) {
+                                CHECK(!light && gesture && gesture->gesture == GA_GEST_CRUSHED_GRACE,
+                                      "unauthorized grace in pattern %u at %u", pat->pattern_id, at);
+                            }
+                            ++cursor;
+                        }
+                    }
+                    CHECK(cursor == n, "pattern %u gained an unwritten tail", pat->pattern_id);
+                    if (!light) full = n;
+                    else {
+                        CHECK(n <= full, "light pattern %u gained fingers", pat->pattern_id);
+                        if (n < full) ++thinned;
+                    }
+                }
+            }
+        }
+    }
+    CHECK(thinned > 0u, "light backing never thinned any grips");
+    puts("[PASS] Both grip weights preserve the authored attacks of every pattern on both bar phases");
+    return 0;
+}
+
 static int test_53_afe_textures_and_5paths_realization(void) {
     const ga_comp_chord_t chords[4] = {
         make_dm9(0u), make_g13(0u), make_cmaj9(0u), make_a7b9_over_cs(0u)
@@ -1110,6 +1162,83 @@ static int test_bass_window_inputs(void) {
           probe.calls == 1u && probe.at == 78000u && grip.lh_inner_midi == 38,
           "standalone solver must use the same absolute straight position");
     puts("[PASS] Bass point queries override the scalar, including rests, and preserve window summaries");
+    return 0;
+}
+
+static int test_split_fill_support(void) {
+    /* Same authored 3a, with and without a beat-three backbeat. */
+    const uint16_t patterns[] = { 1073u, 1053u };
+    for (size_t k = 0; k < sizeof(patterns) / sizeof(patterns[0]); ++k) {
+        ga_comp_window_req_t req = {
+            .gk_index = ga_comp_pattern_by_id(patterns[k])->gk_index, .pattern_id = patterns[k],
+            .bar_use = GA_DRUM_FILL, .drum_row = GA_ROW_A, .song_bar = 7u,
+            .bar_offset_units = 6000u, .window_dur_units = 6000u,
+            .chord = make_dm9(0u), .actual_bass_midi = 38u, .planned_pattern = 1u
+        };
+        ga_comp_note_out_t notes[8], before[8];
+        ga_comp_render_result_t meta;
+        int n = ga_comp_render_window(&req, NULL, notes, 8u, &meta);
+        CHECK(n >= 2 && (size_t)n == meta.total_generated && notes[0].start_units == 2250u,
+              "expected a single late fill answer");
+        memcpy(before, notes, (size_t)n * sizeof(*notes));
+        req.planned_pattern = 0u;
+        ga_comp_support_fill(&req, notes, (size_t)n);
+        CHECK(!memcmp(before, notes, (size_t)n * sizeof(*notes)), "moved locked fill");
+        req.planned_pattern = 1u;
+        ga_comp_support_fill(&req, notes, (size_t)n);
+        CHECK(!verify_rendered_notes_safety(&req, &meta, notes, n), "split fill safety");
+        for (int i = 0; i < n; ++i) {
+            CHECK(notes[i].start_units == (k ? 1500u : 0u) &&
+                  notes[i].start_units + notes[i].dur_units == before[i].start_units + before[i].dur_units &&
+                  notes[i].midi == before[i].midi && notes[i].roll_offset_ms == before[i].roll_offset_ms &&
+                  notes[i].group_id == before[i].group_id, "changed grip or lost the fill release");
+        }
+    }
+    puts("[PASS] Split fills advance one short grip, respect beat-three snare and retain finger releases");
+    return 0;
+}
+
+static int test_ensemble_attack(void) {
+    /* The ordinary halftime answer avoids beat three. A planned attack must
+     * use the same grip there, including when a short window has no hits. */
+    ga_comp_window_req_t req = {
+        .gk_index = 5u, .pattern_id = 1053u, .song_bar = 7u, .drum_row = GA_ROW_A,
+        .bar_offset_units = 6000u, .window_dur_units = 2250u,
+        .chord = make_dm9(0u), .actual_bass_midi = 38u
+    };
+    ga_comp_note_out_t notes[8];
+    ga_comp_render_result_t regular, hit;
+    int n = ga_comp_render_window(&req, NULL, notes, 8u, &regular);
+    CHECK(n > 0 && notes[0].start_units > 0u, "ordinary halftime must keep beat three clear");
+    req.attack_once = 1u;
+    ga_comp_state_t st;
+    ga_comp_state_init(&st);
+    n = ga_comp_render_window(&req, &st, notes, 8u, &hit);
+    CHECK(!verify_rendered_notes_safety(&req, &hit, notes, n), "ensemble grip safety");
+    CHECK(n >= 2 && n == regular.voicing.phase1_count && st.prev_count == n &&
+          hit.used_pattern_id == regular.used_pattern_id && hit.fallback_level != GA_FALLBACK_MINIMAL_PATTERN,
+          "ensemble attack changed the selected grip");
+    for (int i = 0; i < n; ++i) {
+        const ga_comp_note_out_t *k = &notes[i];
+        CHECK(!k->start_units && k->group_id == notes[0].group_id && k->dur_units == 2100u &&
+              k->roll_offset_ms == i * 6 && (k->flags & GA_NOTE_RELEASE_BEFORE_SNARE) &&
+              k->midi == regular.voicing.phase1_midis[i] && st.prev_midis[i] == k->midi,
+              "lost ensemble attack or voice-leading memory at finger %d", i);
+    }
+    /* Simple mode, no bassist, narrow register and a shorter release. */
+    req.density_hint = GA_DENSITY_SIMPLE_FLAG;
+    req.actual_bass_midi = 0u;
+    req.allow_lh_inner = 1u;
+    req.reg_hi = 60u;
+    req.window_dur_units = 1500u;
+    n = ga_comp_render_window(&req, &st, notes, 8u, &hit);
+    CHECK(n > 1 && notes[0].hand == GA_HAND_LH_ONLY && notes[0].midi == 38u &&
+          (notes[0].flags & GA_NOTE_GROUP_HEAD), "solo attack missing D2 anchor");
+    for (int i = 0; i < n; ++i)
+        CHECK(!notes[i].start_units && !notes[i].roll_offset_ms && notes[i].midi <= 60u &&
+              notes[i].dur_units == 1500u && notes[i].group_id == notes[0].group_id &&
+              !!(notes[i].flags & GA_NOTE_GROUP_HEAD) == (i == 0), "invalid solo attack finger %d", i);
+    puts("[PASS] One planned grip at window entry, with unchanged voicing and a dry release");
     return 0;
 }
 
@@ -1529,11 +1658,14 @@ int main(int argc, char **argv) {
     if (test_transposition_narrow_and_lofi_floor() != 0) return 1;
     if (test_parity_intrabar_chord_polyphony_roll_and_drumsoff() != 0) return 1;
     if (test_bassless_group_heads() != 0) return 1;
+    if (test_authored_rhythm() != 0) return 1;
     if (test_53_afe_textures_and_5paths_realization() != 0) return 1;
     if (test_planned_backing() != 0) return 1;
     if (test_lead_floor_routing() != 0) return 1;
     if (test_adopted_rhythms_and_bass_callback() != 0) return 1;
     if (test_bass_window_inputs() != 0) return 1;
+    if (test_split_fill_support() != 0) return 1;
+    if (test_ensemble_attack() != 0) return 1;
     if (test_split_response_and_lh_waves() != 0) return 1;
     if (test_piano_fill_in_simple_mode() != 0) return 1;
     if (run_e2e_song_walkthrough(false) != 0) return 1;

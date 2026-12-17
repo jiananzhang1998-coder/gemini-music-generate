@@ -11,15 +11,28 @@ import {
   type AuthoredBlueprintSnapshot,
   type SlotTonalWriteRecord,
 } from '../src/engine/tonalContext';
-import type { TemplateId } from '../src/engine/types';
+import type { GeneratorConfig, TemplateId } from '../src/engine/types';
+import { acrossDomains, toward, writtenScore } from './tonalFixtures';
 
-function score(seed: number) {
-  return createArrangementPlan(resolveSeedToConfig(seed)).slots.map(slot => slot.harmony);
+function score(seed: number, overrides: Partial<GeneratorConfig> = {}) {
+  return createArrangementPlan({ ...resolveSeedToConfig(seed), ...overrides }).slots.map(slot => slot.harmony);
 }
 
-test('#18 replacing the authored ii with C9 shortens the surviving F13sus4 cadence', () => {
-  const chords = score(18);
-  const i = chords.findIndex(ch => ch.bar === 15);
+test('#4 Em9 receives the M1 approach and keeps its authored ii–V to Dmaj9', () => {
+  const [ii, v, land] = score(4).filter(ch => ch.bar >= 25 && ch.bar <= 27);
+  assert.deepEqual([ii.symbol, v.symbol, land.symbol], ['Em9', 'A7sus4', 'Dmaj9']);
+  assert.equal(ii.tonalContext!.arrival?.fromSource, 'M1_tonicize');
+  assert.equal(ii.tonalContext!.departure?.source, 'authored');
+  assert.equal(ii.tonalContext!.departure?.role, 'prep_ii');
+  assert.equal(land.tonalContext!.arrival?.fromChainLen, 3);
+});
+
+test('a supplied score with Emaj9 in place of ii still shortens the surviving A7sus4 cadence', () => {
+  const chords = writtenScore(11, true, [
+    [5, 'maj9', 0, { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' }],
+    [10, 'dom7sus4', 0, toward(3, false, 'dom_v')], [3, 'maj9'],
+  ]);
+  const i = 1;
   const [borrow, v, land] = chords.slice(i - 1, i + 2).map(ch => ch.tonalContext!);
   assert.equal(borrow.localBorrow, true);
   assert.equal(borrow.departure, undefined);
@@ -31,9 +44,14 @@ test('#18 replacing the authored ii with C9 shortens the surviving F13sus4 caden
   assert.equal(land.arrival?.fromChainLen, 2);
 });
 
-test('#41 Cm7 before F9sus4–F7alt does not create a nonadjacent ii–V–I', () => {
-  const chords = score(41);
-  const i = chords.findIndex(ch => ch.bar === 10);
+const heldDominant = () => writtenScore(8, false, [
+  [4, 'm7'], [9, 'dom9sus4', 0, toward(2, true, 'dom_v', 2)],
+  [9, 'h44_alt', 0, toward(2, true, 'dom_v')], [2, 'm9'],
+]);
+
+test('Cm7 before F9sus4–F7alt does not create a nonadjacent ii–V–I', () => {
+  const chords = heldDominant();
+  const i = 1;
   assert.equal(chords[i - 1].tonalContext!.departure, undefined);
   for (const ch of chords.slice(i, i + 2)) {
     const layer = activeTonicization(ch.tonalContext!)!;
@@ -46,7 +64,7 @@ test('#41 Cm7 before F9sus4–F7alt does not create a nonadjacent ii–V–I', (
 });
 
 test('a repeated dominant requires both slots, and only single-template playback wraps', () => {
-  const [sus, alt, target] = score(41).filter(ch => ch.bar === 10 || ch.bar === 11);
+  const [, sus, alt, target] = heldDominant();
   const repeated = (targetOffset: number): SlotTonalWriteRecord => ({
     opTag: { kind: 'tonicization', source: 'connector', phase: 'dom_v',
       relTarget: target.rootPc, targetMinor: true, chainLen: 2, targetOffset },
@@ -65,10 +83,8 @@ test('a repeated dominant requires both slots, and only single-template playback
   assert.equal(orphan[1].arrival, undefined);
 });
 
-test('#51 a semitone connector into Bbm7(b5) retains its target without establishing a key', () => {
-  const chords = score(51);
-  const i = chords.findIndex(ch => ch.bar === 21);
-  const [sub, target] = chords.slice(i - 1, i + 1);
+test('a written semitone approach into Bbm7(b5) retains its target without establishing a key', () => {
+  const [sub, target] = writtenScore(8, true, [[3, 'full_dom13', 0, toward(2, true, 'sub_v')], [2, 'm7b5']]);
   assert.equal(target.qualityId, 'm7b5');
   assert.equal(sub.localTonalCenterPc, target.rootPc);
   assert.equal(sub.appliedLength, 0);
@@ -77,28 +93,37 @@ test('#51 a semitone connector into Bbm7(b5) retains its target without establis
   assert.equal(target.tonalContext!.arrival, undefined);
 });
 
-test('#1740 an external ii–V can straddle two domains while #1091 returns to the home tonic', () => {
-  const [fm, bb, eb] = score(1740).filter(ch => ch.bar === 17 || ch.bar === 18).map(ch => ch.tonalContext!);
-  assert.equal(activeEnvLayer(fm).tonicPc, 5);
-  assert.equal(activeEnvLayer(bb).tonicPc, 7);
-  assert.equal(fm.departure?.role, 'prep_ii');
-  assert.equal(bb.departure?.role, 'dom_v');
-  for (const ctx of [fm, bb]) {
-    assert.equal(activeTonicization(ctx)?.tonicPc, 3);
+test('#109 M3 leaves the half-diminished opening and its preceding tonic unaltered', () => {
+  const chords = score(109, { templateA: 'jazz_8_minor_diatonic', templateB: 'jazz_autumn_leaves_8', templateC: 'jazz_min_251_8' });
+  const i = chords.findIndex(ch => ch.bar === 21);
+  const [prev, head] = chords.slice(i - 1, i + 1);
+  assert.deepEqual([prev.qualityId, prev.rootPc, prev.durationBeats, head.qualityId], ['m9', 1, 4, 'm7b5']);
+  assert.equal(prev.localTonalCenterPc, undefined);
+  assert.equal(head.tonalContext!.arrival, undefined);
+});
+
+test('a written external ii–V can straddle two domains while a return to the home tonic stays local', () => {
+  const [em, a, d] = acrossDomains(4, false).map(ch => ch.tonalContext!);
+  assert.equal(activeEnvLayer(em).tonicPc, 4);
+  assert.equal(activeEnvLayer(a).tonicPc, 6);
+  assert.equal(em.departure?.role, 'prep_ii');
+  assert.equal(a.departure?.role, 'dom_v');
+  for (const ctx of [em, a]) {
+    assert.equal(activeTonicization(ctx)?.tonicPc, 2);
     assert.equal(activeTonicization(ctx)?.chainLen, 3);
   }
-  assert.equal(eb.arrival?.fromChainLen, 3);
-  const [csm, fs] = score(1091).filter(ch => ch.bar === 28).map(ch => ch.tonalContext!);
+  assert.equal(d.arrival?.fromChainLen, 3);
+  const [csm, fs] = acrossDomains(11, true).map(ch => ch.tonalContext!);
   assert.equal(activeEnvLayer(csm).tonicPc, 1);
   assert.equal(activeEnvLayer(fs).tonicPc, 11);
   assert.equal(csm.departure, undefined);
   assert.equal(fs.departure, undefined);
 });
 
-test('#1060 frozen shared contexts protect the pivot, its environment and both directions', () => {
-  const chords = score(1060);
-  const pivot = chords.find(ch => ch.bar === 22)!.tonalContext!;
-  const v = chords.find(ch => ch.bar === 23)!.tonalContext!;
+test('#163 frozen shared contexts protect the pivot, its environment and both directions', () => {
+  const chords = score(163, { templateA: 'jazz_8_dorian_vamp_cadence', templateB: 'lofi_minor_aeolian_ebb_8', templateC: 'lofi_8_jazzhop_minor_circle' });
+  const pivot = chords.find(ch => ch.bar === 30)!.tonalContext!;
+  const v = chords.find(ch => ch.bar === 31)!.tonalContext!;
   assert.equal(pivot.tempDepth, 2);
   assert.ok(pivot.arrival && pivot.departure);
   assert.equal(activeEnvLayer(pivot), activeEnvLayer(v));
@@ -106,7 +131,7 @@ test('#1060 frozen shared contexts protect the pivot, its environment and both d
     assert.ok(Object.isFrozen(value));
   }
   assert.equal(Reflect.set(activeEnvLayer(pivot), 'tonicPc', 10), false);
-  assert.equal(activeEnvLayer(v).tonicPc, 2);
+  assert.equal(activeEnvLayer(v).tonicPc, 9);
   assert.ok(Object.isFrozen(buildScoreTonalContexts(chords, 0, false, true)));
 });
 

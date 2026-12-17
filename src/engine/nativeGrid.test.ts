@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
             opts.tpl = (TemplateKind)(i / GROOVE_FORM_COUNT);
             opts.groove_form = (GrooveFormId)(i % GROOVE_FORM_COUNT);
         }
-        opts.simple_texture = false; /* The simple tier suppresses PAD. */
+        opts.simple_texture = false; /* Exercise the full PAD choreography. */
         opts.bass_mode = BASS_ON;
         opts.pad_mode = 1u; /* Exercise the manually enabled Jazz path as well. */
         MasterClockBus clock = init_master_clock_bus(opts.tempo_bpm, arrangement_contract(&opts));

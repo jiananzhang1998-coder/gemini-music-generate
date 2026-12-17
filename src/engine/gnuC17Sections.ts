@@ -1,9 +1,20 @@
 import {
-  BODY_SOURCE_BARS, bodySectionLabel, BRIDGES, bridgeCategory, bridgeChoices, bridgePair,
+  arrangeParts, autoBassStart, BODY_SOURCE_BARS, bodySectionLabel,
   DRUM_IDS, FORM_IDS, INTRO_IDS, INTRO_WEIGHTS, OUTRO_IDS, OUTRO_WEIGHTS,
-  roleSectionLength, sectionBars, SONG_FORM_SKELETONS, STYLES, type LocalChord,
+  roleSectionLength, sectionBars, SONG_FORM_SKELETONS, SPLIT_DROP_PERCENT, STYLES, type LocalChord,
 } from './sectionArrangement';
-import type { ChordQualityId } from './types';
+import { GROOVE_MODES } from './corpus100';
+import type { BarParts, ChordQualityId } from './types';
+
+// Keep the common orchestration in the spare byte of native BarDirective.
+const flags = { DRUM_SPARSE: 1, BASS_OFF: 2, BASS_SPARSE: 4, COMP_SOLO: 8,
+  COMP_SPARSE: 16, CONNECT: 32 } as const;
+function encodeParts(parts: BarParts) {
+  return (parts.drumSparse ? flags.DRUM_SPARSE : 0) |
+    (parts.bass === 'off' ? flags.BASS_OFF : parts.bass === 'support' ? flags.BASS_SPARSE : 0) |
+    (parts.compSolo ? flags.COMP_SOLO : 0) | (parts.compSparse ? flags.COMP_SPARSE : 0) |
+    (parts.allowPassing ? flags.CONNECT : 0);
+}
 
 // Index order defines the SP_* enum and every generated table keyed by section.
 export const SECTION_PROFILES = [...new Set<string>(FORM_IDS.flatMap(id => [...SONG_FORM_SKELETONS[id]])),
@@ -38,17 +49,34 @@ export function sectionTables(qualityEnum: (id: ChordQualityId) => string) {
     return rows.length - 1;
   }
   function chordIndex(ch: LocalChord | null) {
-    return ch ? intern(chordRows, `{${ch.root},${ch.bass},${qualityEnum(ch.quality)},${ch.scale},CAT_${bridgeCategory(ch).toUpperCase()},${JSON.stringify(ch.roman)}}`) : 0;
+    return ch ? intern(chordRows, `{${ch.root},${ch.bass},${qualityEnum(ch.quality)},${ch.scale},${JSON.stringify(ch.roman)}}`) : 0;
   }
   const indexRows = profiles.map(profile => {
     const indexes: number[] = [];
     for (const arc of ['progressive', 'dramatic'] as const) for (const minor of [false, true]) for (const style of STYLES) {
       const bars = sectionBars(profile, arc, minor, style);
       maxBars = Math.max(maxBars, bars.length);
-      const indices = bars.map(b => {
+      const indices = bars.map((b, i) => {
         const [a, c] = b.chords?.map(chordIndex) ?? [];
         const d = b.directive;
-        return intern(programs, `{${b.source},${+!!b.pedal},${a ?? 0},${c ?? 0},{SD_${d.drum.toUpperCase()},${d.tier},${d.fill},${+d.entry},${d.hold ?? 0},0,0},${d.energy}}`);
+        const parts = (sub: number, last: boolean, simple: boolean) =>
+          arrangeParts(style, GROOVE_MODES[STYLES.indexOf(style)*2 + sub], profile,
+            arc, i, bars.length, last, simple, d, 'on', i);
+        const plain = encodeParts(parts(0, false, false));
+        const sparse = encodeParts(parts(0, false, true));
+        // Per subgroove / last reprise. Low 5 bits are the full PAD row.
+        // Bit 5 is its light tier. Bits 6 and 7 encode the auto Bass window.
+        const players = [0, 1].flatMap(sub => [false, true].map(last => {
+          const full = parts(sub, last, false), light = parts(sub, last, true);
+          if (encodeParts(full) !== plain || encodeParts(light) !== sparse ||
+              light.pad.tier > 1 || light.pad.swell !== full.pad.swell || light.pad.cutBeforeFill !== full.pad.cutBeforeFill)
+            throw new Error('Subgroove requires a separate native parts row: ' + profile);
+          const start = autoBassStart(GROOVE_MODES[STYLES.indexOf(style)*2 + sub], d.energy);
+          if (start !== -1 && start !== 0 && start !== 4) throw new Error('Unsupported auto Bass window');
+          return full.pad.tier | (full.pad.swell << 2) | (+full.pad.cutBeforeFill << 4) |
+            (light.pad.tier << 5) | (start < 0 ? 64 : start === 4 ? 128 : 0);
+        }));
+        return intern(programs, `{${b.source},${+!!b.pedal},${a ?? 0},${c ?? 0},{SD_${d.drum.toUpperCase()},${d.tier},${d.fill},${+d.entry},${d.hold ?? 0},0,0,${plain}},${sparse},{${players.join(",")}},${d.energy}}`);
       });
       indexes.push(intern(spans, `{${indices.length},{${indices.join(',') || 0}}}`));
     }
@@ -56,21 +84,14 @@ export function sectionTables(qualityEnum: (id: ChordQualityId) => string) {
   });
   const barIdxType = programs.length > 255 ? 'uint16_t' : 'uint8_t';
   const spanIdxType = spans.length > 255 ? 'uint16_t' : 'uint8_t';
-  const pairs = STYLES.map(style => '{' + [false, true].map(minor => '{' + BRIDGES.map(id =>
-    '{' + bridgePair(id, style, minor).map(chordIndex).join(',') + '}').join(',') + '}').join(',') + '}');
-  const choices = STYLES.map(style => '{' + (['major', 'minor', 'other'] as const).map(family => '{' + [0, 1].map(root => {
-    const ids = bridgeChoices(style, root, family).map(id => BRIDGES.indexOf(id));
-    return `{${ids.length},{${ids.join(',')}}}`;
-  }).join(',') + '}').join(',') + '}');
-
   return `
 enum { ${profiles.map(p => 'SP_' + p.toUpperCase()).join(', ')} };
 enum { ${DRUM_IDS.map(id => 'SD_' + id.toUpperCase()).join(', ')} };
-typedef struct { uint8_t root, bass, quality; uint16_t scale; uint8_t category; const char *roman; } LocalChord;
-typedef struct { int8_t source; uint8_t pedal, first, second; BarDirective dir; double energy; } SectionBar;
+typedef struct { uint8_t root, bass, quality; uint16_t scale; const char *roman; } LocalChord;
+enum { ${Object.entries(flags).map(([k,v]) => 'ARR_' + k + '=' + v).join(', ')} };
+typedef struct { int8_t source; uint8_t pedal, first, second; BarDirective dir; uint8_t sparse_parts, players[4]; double energy; } SectionBar;
 enum { MAX_SONG_SECTIONS = ${maxBodySections} + 2, MAX_SECTION_BARS = ${maxBars} };
 typedef struct { uint8_t count; ${barIdxType} ids[MAX_SECTION_BARS]; } SectionSpan;
-typedef struct { uint8_t count, ids[${BRIDGES.length}]; } BridgeChoices;
 /* Each role admits a source of N bars iff bit N is set. An absent role has mask zero. */
 typedef struct { uint8_t count, ids[${maxBodySections}]; uint16_t source_masks[3]; } BodyFormC;
 static const LocalChord ESP_RODATA SECTION_CHORDS[] = {${chordRows.join(',\n')}};
@@ -81,11 +102,9 @@ static const BodyFormC ESP_RODATA BODY_FORMS[SONG_FORM_COUNT] = {
 ${forms.join(',\n')}
 };
 static const char *const SECTION_NAMES[] = {${profiles.map(p => JSON.stringify(bodySectionLabel(p))).join(',')}};
+static const uint8_t SPLIT_DROP_PERCENT[5] = {${STYLES.map(style => SPLIT_DROP_PERCENT[style]).join(', ')}};
 static const uint8_t INTRO_WEIGHTS[5][6] = {${INTRO_WEIGHTS.map(w => '{' + w + '}').join(',')}};
 static const uint8_t OUTRO_WEIGHTS[5][6] = {${OUTRO_WEIGHTS.map(w => '{' + w + '}').join(',')}};
-enum { ${BRIDGES.map((b, i) => `BRIDGE_${b.toUpperCase()} = ${i}`).join(', ')} };
-static const uint8_t BRIDGE_PAIRS[5][2][7][2] = {${pairs.join(',')}};
-static const BridgeChoices ESP_RODATA BRIDGE_CHOICES[5][3][2] = {${choices.join(',')}};
 `;
 }
 
@@ -108,7 +127,7 @@ typedef struct {
     SectionInfo sections[14];
     SectionModulation modulation[14];
     PhraseInfo phrases[28];
-    SlotTiming slots[320]; /* index into ChordArray, straight 480 PPQN */
+    SlotTiming slots[HARMONY_PLAN_SLOT_CAP]; /* index into ChordArray, straight 480 PPQN */
 } SectionPlan;
 _Static_assert(MAX_SONG_SECTIONS <= 14, "SectionPlan section capacity");
 _Static_assert(MAX_SONG_SECTIONS * ((MAX_SECTION_BARS + 3) / 4) <= 28, "SectionPlan phrase capacity");
@@ -117,11 +136,11 @@ _Static_assert(MAX_SONG_SECTIONS * ((MAX_SECTION_BARS + 3) / 4) <= 28, "SectionP
  * may still rest when a player has no legal attacks in this section. */
 static inline bool build_planned_sections(const GeneratorOptions *o, const ChordArray *score,
                                           const MasterClockBus *clock, SectionPlan *plan) {
-    if (!plan || !is_assembled_song(o) || !score->count || score->count > 320) return false;
+    if (!plan || !is_assembled_song(o) || !score->count || score->count > HARMONY_PLAN_SLOT_CAP) return false;
     SongPaletteC p = song_palette_options(o,o->groove_form/2,effective_song_minor(o),o->song_assembly);
     PlannedSection source[MAX_SONG_SECTIONS];
-    int count = plan_sections(&p,source);
-    plan_song_modal_interchange_c(source,count,&p,o->seed,resolve_effective_l2_mask(o));
+    int count = plan_sections(&p,source,o->seed);
+    plan_song_modal_interchange_c(source,count,&p,o->seed,resolve_effective_l2_mask(o),o->key_root_pc,NULL);
     plan->section_count = (uint8_t)count;
     plan->phrase_count = 0;
     plan->slot_count = (uint16_t)score->count;

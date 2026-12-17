@@ -1,5 +1,5 @@
 /* Embedded in the generated workbench header after the four part writers.
- * The caller owns the workspace, options, clock and immutable L1 score.
+ * The caller owns the workspace, options, clock and immutable arrangement plan.
  * Bind the workspace to scratch memory, never the generation task stack.
  * One cursor per take. No event buffer depends on song duration. */
 enum {
@@ -226,7 +226,7 @@ ATTR_WARN_UNUSED static inline ArrangementStatus arrangement_stream_next(
     return arrangement_advance(work, out, NULL);
 }
 
-/* L2-only pull. The writer may deliver early Bass/Comp attacks and late PAD
+/* L3-only pull. The writer may deliver early Bass/Comp attacks and late PAD
  * holds. The bar range tracks progress, never ownership of an attack. Keep
  * every successful page until ARR_DONE; discard the whole job on failure.
  * The expression view expires on the next pull. Its grid_tick is authoritative. */
@@ -267,7 +267,7 @@ ATTR_WARN_UNUSED static inline ArrangementStatus arrangement_score_next(Arrangem
     return ARR_BLOCK;
 }
 
-/* L3 host adapter. Every committed harmony slot is visited once, including
+/* L4 host adapter. Every committed harmony slot is visited once, including
  * empty ones. Always send the initial light-pedal reset exactly once. */
 static inline void arrangement_block_pedal(const ArrangementStream *work, const ArrangementBlock *block,
                                             CompPedalSink emit, void *user) {

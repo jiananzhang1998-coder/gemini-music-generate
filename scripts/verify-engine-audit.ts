@@ -1,4 +1,4 @@
-// bun scripts/verify-engine-audit.ts [seeds per texture tier] [--pad-on]
+// bun scripts/verify-engine-audit.ts [seeds per texture tier] [--pad-on] [--bpm=N] [--fills-off]
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,7 +19,10 @@ import { assertAfeFillRoles } from '../tests/assertFill';
 
 const args = process.argv.slice(2);
 const forcePad = args.includes('--pad-on');
-const count = Number(args.find(arg => arg !== '--pad-on') ?? 2000);
+const bpm = Number(args.find(arg => arg.startsWith('--bpm='))?.slice(6) ?? 0);
+assert.ok(!bpm && !args.some(arg => arg.startsWith('--bpm=')) || Number.isInteger(bpm) && bpm >= 40 && bpm <= 200);
+const fillsOff = args.includes('--fills-off');
+const count = Number(args.find(arg => !arg.startsWith('--')) ?? 2000);
 assert.ok(Number.isInteger(count) && count > 0 && count <= 999999);
 const temp = mkdtempSync(join(tmpdir(), 'engine-audit-'));
 const bin = join(temp, 'audit');
@@ -31,13 +34,15 @@ function audit(textureComplexity: 'simple' | 'complex') {
   for (let start = 1; start <= count; start += 100) {
     const end = Math.min(count, start + 99);
     const batch = execFileSync(bin, [String(start), String(end), textureComplexity === 'simple' ? '1' : '0',
-      ...(forcePad ? ['--pad-on'] : [])],
+      String(+forcePad), String(bpm), String(+fillsOff)],
       { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }).trim().split('\n');
     assert.equal(batch.length, end-start+1);
     for (let seed = start; seed <= end; ++seed) {
       const label = textureComplexity + ' #' + seed;
       const config = { ...resolveSeedToConfig(seed), textureComplexity };
       if (forcePad) config.padEnabled = true;
+      if (bpm) config.tempoBpm = bpm;
+      if (fillsOff) config.drumFillEnabled = false;
       const score = generateArrangementScore(createArrangementPlan(config));
       const p = performArrangement(score);
       const [id, hash, pedals, contour, intents, ...slots] = batch[seed-start].split(' ');
@@ -75,7 +80,7 @@ function audit(textureComplexity: 'simple' | 'complex') {
       for (const [i,c] of p.chords.entries()) {
         const planned = p.arrangementPlan!;
         const part = planned.bars[c.bar-1].comp, release = planned.slots[i].release;
-        const pad = planned.bars[c.bar-1].pad;
+        const bar = planned.bars[c.bar-1], { pad, kickGrid } = bar;
         const row = [c.cycleIndex,c.tonalDomainPc,' TSD'.indexOf(c.tsdFunction!),Number(c.mustResolve),
           c.localTonalCenterPc ?? -1,c.appliedLength,Number(c.appliedTargetMinor),sources.indexOf(c.borrowedSource!),
           c.modalShiftSemitones ?? 0,c.harmonyStep,c.chordScaleIntervals,DRUM_IDS.indexOf(c.directive!.drum),
@@ -89,7 +94,13 @@ function audit(textureComplexity: 'simple' | 'complex') {
           pad.tier, pad.swell, ['pedal','line','bloom','block'].indexOf(pad.motion),
           Number(pad.barInSec % 4 === 0) | (Number(pad.lastBar) << 1) | (Number(pad.cutBeforeFill) << 2),
           planned.slots[i].padCutTick, planned.slots[i].avoidMask,
-          planned.structure!.sections[c.cycleIndex].voiceMask, p.sectionPlan!.sections[c.cycleIndex].voiceMask];
+          planned.structure!.sections[c.cycleIndex].voiceMask, p.sectionPlan!.sections[c.cycleIndex].voiceMask,
+          Number(planned.slots[i].attackOnce), bar.fill, bar.drumFill.cutStep,
+          kickGrid.kicks, kickGrid.anchors, kickGrid.pulse, kickGrid.solo, bar.bassRestMask,
+          Number(bar.allowBassApproach), bar.drumPickupStep, Number(bar.allowMicroFill),
+          tick(bar.releaseBeat ?? 0), tick(bar.bassEntryBeat ?? 0), tick(part.endBeat),
+          Number(bar.drumSparse), Number(planned.slots[i].bassSparse), Number(!!(part.density & 0x80)),
+          Number(part.use === 2), Number(part.allowPassing)];
         assert.equal(slots[i], row.join(','), label + ' slot ' + i);
         if (c.timing!.gridStart < c.timing!.scoreStart) {
           ++total.pickups;
@@ -139,7 +150,7 @@ try {
   const fixture = fileURLToPath(new URL('../tests/c17_audit.c', import.meta.url));
   execFileSync('cc', ['-std=gnu17','-O2','-Wall','-Wextra','-Werror','-I',temp,fixture,'-lm','-o',bin]);
   audit('complex');
-  if (!forcePad) audit('simple'); // Simple texture always omits PAD.
+  audit('simple');
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

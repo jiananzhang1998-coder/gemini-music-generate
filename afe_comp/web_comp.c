@@ -26,9 +26,10 @@ void play_button(int groove, int narrow, int tick) {
     comp_play_button(&player, groove, narrow, tick, emit, NULL);
 }
 int play_window(int groove, int row, unsigned seed, int use, int pattern, int planned, int narrow, int bass, int bass_high, unsigned bass_avoids, int density,
-                float energy, int afe_clock, float written, float length, float entry, float end, float jitter) {
+                float energy, int afe_clock, float written, float length, float entry, float end, float jitter, int attack_once,
+                int support_fill) {
     return comp_play_window(&player, groove, row, seed, use, pattern, planned, narrow, bass, bass_high, bass_avoids, density, energy, afe_clock,
-                            written, length, entry, end, jitter, emit, NULL);
+                            written, length, entry, end, jitter, attack_once != 0, support_fill != 0, emit, NULL);
 }
 
 int regular_pattern(int groove, int ordinal) {

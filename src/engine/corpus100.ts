@@ -652,18 +652,25 @@ export function drumProgram(kit: GrooveDrumKitSpec, popBKitProgram?: 16 | 24): n
   return kit.program;
 }
 
-// Zero-based bar. Only regular hits before the fill takeover can anchor Bass.
+// L3 starts with the surviving regular row. Entry, feather and stop kicks are added below.
 // A declared pulse without a kick (e.g. GK-01B) still owns its straight grid.
-export function regularKickGrid(kit: GrooveDrumKitSpec, bar: number, simple: boolean,
+// The legacy third argument remains for callers sharing the Bass recipe API.
+// Sparse bars play the same two-bar kit skeleton, including drummer-only kicks.
+export function regularKickGrid(kit: GrooveDrumKitSpec, bar: number, _simple: boolean,
   mode: BarDirective['drum'] = 'groove', cutStep = 16) {
-  const even = !simple && bar % 2 === 1;
+  const even = bar % 2 === 1;
   const end = mode === 'tacet' || mode === 'stripped' || mode === 'fill_in' ? 0 :
-    mode === 'drum_drop' || (simple && kit.groove === 'pianosong_cinematic') ? Math.min(8, cutStep) : cutStep;
+    mode === 'drum_drop' ? Math.min(8, cutStep) : cutStep;
   const active = (1 << end) - 1;
-  const solo = simple ? 0 : active & (even ? kit.drum_only_kick_mask_b : kit.drum_only_kick_mask_a);
+  const solo = active & (even ? kit.drum_only_kick_mask_b : kit.drum_only_kick_mask_a);
   const pulse = active & ~solo & (even ? kit.bass_follow_mask_b : kit.bass_follow_mask_a);
-  const kicks = active & (even ? kit.kickMaskB : kit.kickMaskA) & (simple ? ~kit.drum_only_kick_mask_a : 0xffff);
-  return Object.freeze({ even, kicks, solo, pulse });
+  const kicks = active & (even ? kit.kickMaskB : kit.kickMaskA);
+  const g = kit.groove;
+  const quarter = g === 'jazz' ? 0x1111 :
+    g === 'jazz_bossa' || g === 'pianosong_cinematic' ? 0x101 : g === 'pop' ? 0x100 : 0;
+  const follow = GROOVE_MODE_META[g].contract.bassFeel === 'kick_lock' ? pulse : 0;
+  const anchors = kicks & ~solo & (follow | quarter);
+  return Object.freeze({ even, kicks, solo, pulse, anchors });
 }
 
 export function beatBit(beat: number): number {
@@ -1025,7 +1032,7 @@ export function planDrumFill(
   bar: number,
   kind: BarFillKind,
   seed: number,
-  simple: boolean,
+  drumSparse: boolean,
   fillIn: boolean,
   ctx?: {
     drum?: BarDirective['drum'];
@@ -1036,10 +1043,48 @@ export function planDrumFill(
     sectionEnd?: boolean;
   }
 ): PlannedDrumFillV2 {
-  return planDrumFillV2(kit, bar, kind, seed, simple, {
+  return planDrumFillV2(kit, bar, kind, seed, drumSparse, {
     ...ctx,
     drum: ctx?.drum ?? (fillIn ? 'fill_in' : 'groove'),
   });
+}
+
+// L3. Resolve the requested rhythm before intensity. The accompaniment follows only
+// guaranteed kicks. Optional pickup notes inside a fill stay with the drummer.
+export function planBarRhythm(kit: GrooveDrumKitSpec, b: number, drumSeed: number, drumSparse: boolean,
+  enabled: boolean, fillsEnabled: boolean, requested: BarFillKind,
+  ctx: NonNullable<Parameters<typeof planDrumFill>[6]> & { barInSection: number }) {
+  const drum = ctx.drum ?? 'groove';
+  const audible = enabled && drum !== 'tacet';
+  const entry = drum === 'fill_in';
+  const drop = drum === 'drum_drop';
+  const optional = audible && fillsEnabled;
+  const intensity: BarFillKind = !optional || drop ? 0 :
+    entry ? (drumSparse || ctx.nextDrum === 'stripped' || ctx.nextDrum === 'tacet' ? 1 : 2) :
+    ctx.sectionEnd && ctx.nextEntry ? (drumSparse ? 1 : 2) :
+    drumSparse ? (requested === 2 ? 1 : 0) : requested;
+  const drumFill = planDrumFill(kit, b, intensity, drumSeed, drumSparse, entry,
+    audible ? ctx : { drum: 'tacet' });
+  const quiet = drumFill.mode === 'quiet_taper';
+  const active = !quiet && drumFill.mode !== 'none';
+  const fill: BarFillKind = active && drumFill.mode !== 'micro_tail' ? intensity : 0;
+  const g = kit.groove;
+  const bandEntry = entry && optional && !g.startsWith('pianosong');
+  const regular = regularKickGrid(kit, b, drumSparse, audible ? drum : 'tacet', drumFill.cutStep);
+  const lift = (g === 'pop' || g === 'pop_16th_ballad' || g === 'rnb' || g === 'rnb_halftime') &&
+    !drumSparse && ctx.barInSection >= 4 && !active;
+  const structural = !audible ? 0 : drop ? 1 << 8 : bandEntry ? 1 << 12 :
+    drum === 'stripped' && g !== 'pianosong' ? (lift ? 0x101 : 1) : 0;
+  const kickGrid = Object.freeze({ ...regular, kicks: regular.kicks | structural,
+    anchors: regular.anchors | structural });
+  const handover = drumFill.mode === 'phrase_1beat' || drumFill.mode === 'section_2beat';
+  const allowBassApproach = !quiet && !drop && (!handover || g === 'jazz');
+  const bassRestMask = handover ? (drumFill.cutStep < 12 ? 0xf000 : 0x1000) : 0;
+  const allowMicroFill = optional && !drumSparse && !active && !quiet && (drum === 'groove' || drum === 'drive');
+  const drumPickupStep = optional && drop && ctx.nextDrum !== 'tacet' ? 14 : 0;
+  return { audible, drum, drumSparse, fill, drumFill, kickGrid, allowMicroFill, drumPickupStep, allowBassApproach,
+    barInSection: ctx.barInSection, allowSwell: ctx.nextDrum !== 'tacet',
+    bassRestMask, bassEntryBeat: bandEntry ? b*4+3 : undefined, releaseBeat: drop ? b*4+2.75 : undefined };
 }
 
 type CompletePlan = ReturnType<typeof import('./harmonyEngine').createArrangementPlan>;
@@ -1075,16 +1120,15 @@ function drumTempo(bpm?: number) {
 /** The generator owns one RNG and one open-hat latch for the whole take.
  * Calling next() writes just this phrase, including any choke from the last. */
 export function* drumScoreBlocks(plan: CompletePlan, blockBars: BlockBars = 4) {
-  const { kit, contract, config, bars, drumSeed } = plan;
-  const activeProg = drumProgram(kit, config.popBKitProgram);
+  const { kit, contract, config, bars, drumSeed, instruments } = plan;
   const writeBar = createDrumPerformerV2(
     kit,
     contract,
     bars,
     drumSeed,
     config.tempoBpm,
-    activeProg,
-    config.textureComplexity === 'simple'
+    instruments.drum.program,
+    instruments.drum.timbreFamily
   );
   for (const block of phraseBlocks(plan, blockBars)) {
     const hits: DrumScoreHit[] = [];
@@ -1106,9 +1150,18 @@ export function drumScoreFromHits(plan: CompletePlan, hits: DrumScoreHit[]): Dru
   return { hits, totalBars: plan.totalBars, contract: plan.contract, tempoBpm: drumTempo(plan.config.tempoBpm) };
 }
 
-/** L3 projects each attack once. Retrigger gates depend on the actual performed order. */
+/** L4 projects each attack once. Retrigger gates depend on the actual performed order. */
 export function performDrums(score: DrumScore, warp: DrumClock): DrumEvent[] {
   const { hits, totalBars, contract, tempoBpm } = score;
+  let lastBoundary: number | undefined, projected = 0;
+  const boundary = (beat: number) => {
+    if (Number.isInteger(beat)) return beat;
+    if (lastBoundary !== beat) {
+      lastBoundary = beat;
+      projected = warp(beat, 'HARMONY', contract, false, tempoBpm);
+    }
+    return projected;
+  };
   const drums = hits.map<DrumEvent>(hit => {
     const barStart = (hit.bar - 1) * 4;
     let warped: number;
@@ -1120,11 +1173,11 @@ export function performDrums(score: DrumScore, warp: DrumClock): DrumEvent[] {
       warped = warp(hit.straightBeatInBar, hit.role, contract, true, tempoBpm);
     }
     const raw = barStart + warped + hit.jitterBeats;
-    const startBeat = Math.max(hit.earliestBeat, Math.min(totalBars * 4 - 0.04, Math.round(raw * 10000) / 10000));
+    const startBeat = Math.max(boundary(hit.earliestBeat), Math.min(totalBars * 4 - 0.04, Math.round(raw * 10000) / 10000));
     const beatInBar = Math.max(0, Math.min(3.96, Math.round((startBeat - barStart) * 10000) / 10000));
     return {
       id: hit.id, bar: hit.bar, beatInBar, piece: hit.piece, startBeat,
-      durationBeats: hit.releaseBy === undefined ? hit.durationBeats : Math.min(hit.durationBeats, hit.releaseBy - startBeat),
+      durationBeats: hit.releaseBy === undefined ? hit.durationBeats : Math.min(hit.durationBeats, boundary(hit.releaseBy) - startBeat),
       velocity: hit.velocity, isFill: hit.isFill,
     };
   });
@@ -1149,34 +1202,20 @@ export function renderDrumTrackForGroove(
 ): { drums: DrumEvent[]; fillBars: number[]; barFillKinds: BarFillKind[] } {
   const kit = getGrooveDrumKit(groove, drumKitVariant);
   const fillBars: number[] = [];
-  const resolvedFillKinds: BarFillKind[] = plannedFills ?? Array.from({ length: totalBars }, (_, b) =>
-    (b + 1) % 8 === 0 ? (simpleTexture ? 1 : 2) : !simpleTexture && (b + 1) % 4 === 0 ? 1 : 0);
   const bars = Array.from({ length: totalBars }, (_, b) => {
-    const mode = directives?.[b]?.drum ?? 'groove';
-    const nextMode = directives?.[b + 1]?.drum;
-    const audible = mode !== 'tacet';
-    const fill = drumFillEnabled ? resolvedFillKinds[b] ?? 0 : 0;
-    if (audible && fill) fillBars.push(b + 1);
-    const drumFill = planDrumFill(kit, b, fill, drumSeed, simpleTexture, mode === 'fill_in', {
-      drum: mode,
-      nextDrum: nextMode,
-      nextEntry: directives?.[b + 1]?.entry,
-      energy: barEnergies?.[b] ?? 0.78,
-      sectionEnd: fill === 2,
+    const energy = barEnergies?.[b] ?? 0.78;
+    const requested = plannedFills?.[b] ?? ((b+1)%8 === 0 ? 2 : (b+1)%4 === 0 ? 1 : 0);
+    const drumSparse = directives?.[b]?.parts?.drumSparse ?? simpleTexture;
+    const rhythm = planBarRhythm(kit, b, drumSeed, drumSparse, true, drumFillEnabled, requested, {
+      drum: directives?.[b]?.drum, nextDrum: directives?.[b+1]?.drum, nextEntry: directives?.[b+1]?.entry,
+      energy, sectionEnd: requested === 2, barInSection: b % 8,
     });
-    const kickGrid = regularKickGrid(kit, b, simpleTexture, mode, fill ? drumFill.cutStep : 16);
-    return {
-      audible,
-      fill,
-      drum: mode,
-      entry: directives?.[b]?.entry,
-      energy: barEnergies?.[b] ?? 0.78,
-      drumFill,
-      kickGrid,
-    };
+    if (rhythm.fill) fillBars.push(b+1);
+    return { ...rhythm, entry: directives?.[b]?.entry, energy };
   });
+  const resolvedFillKinds = bars.map(b => b.fill);
   const activeProg = drumProgram(kit, popBKitProgram);
-  const writeBar = createDrumPerformerV2(kit, contract, bars, drumSeed, tempoBpm, activeProg, simpleTexture);
+  const writeBar = createDrumPerformerV2(kit, contract, bars, drumSeed, tempoBpm, activeProg);
   const hits: DrumScoreHit[] = [];
   for (let b = 0; b < totalBars; ++b) writeBar(b, hits);
   const score = { hits, totalBars, contract, tempoBpm: drumTempo(tempoBpm) };

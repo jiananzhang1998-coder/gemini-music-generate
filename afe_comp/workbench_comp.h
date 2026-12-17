@@ -54,7 +54,7 @@ static inline bool comp_play_button(CompWindowPlayer *p, int groove, int narrow,
 
 static inline int comp_play_window(CompWindowPlayer *p, int groove, int row, unsigned seed,
         int use, int pattern, int planned, int narrow, int bass, int bass_high, unsigned bass_avoids, int density, float energy, int afe_clock,
-        float written, float length, float entry, float end, float jitter,
+        float written, float length, float entry, float end, float jitter, bool attack_once, bool support_fill,
         CompEmit emit, void *ctx) {
     /* Fixed-point gain avoids a fused multiply-add rounding a half-step
      * velocity differently on WASM and native hosts. Energy is in [0,1]. */
@@ -69,6 +69,7 @@ static inline int comp_play_window(CompWindowPlayer *p, int groove, int row, uns
     ga_comp_window_req_t req = {
         .exclude_straight_bossa = afe_clock != 0,
         .planned_pattern = planned != 0,
+        .attack_once = attack_once,
         .pattern_id = selected && selected->gk_index == groove ? selected->pattern_id : 0,
         .gk_index = groove, .drum_row = row + 1, .song_bar = bar,
         .bar_offset_units = (uint16_t)lroundf((win_lo - bar * 4.0f) * GA_COMP_UNITS_PER_BEAT),
@@ -84,7 +85,7 @@ static inline int comp_play_window(CompWindowPlayer *p, int groove, int row, uns
     ga_comp_render_result_t meta;
     /* Offbeat-only patterns keep all their original attacks. The previous
      * pattern's own upbeat is read in its original phase using the new grip. */
-    if (entry < written && !comp_attack(req.pattern_id, bar, 0, bass)) {
+    if (!attack_once && entry < written && !comp_attack(req.pattern_id, bar, 0, bass)) {
         ga_comp_window_req_t pickup = req;
         pickup.song_bar = bar - 1;
         pickup.phrase_bar_pos = (bar - 1) % 4;
@@ -107,6 +108,7 @@ static inline int comp_play_window(CompWindowPlayer *p, int groove, int row, uns
     const int end_tick = (int)lroundf(end * 480);
     int count = ga_comp_render_window(&req, &p->state, p->notes, 128, &meta);
     if (count < 0 || meta.total_generated > 128) return -1;
+    if (support_fill) ga_comp_support_fill(&req, p->notes, (size_t)count);
     for (int i = 0; i < count; ++i) {
         ga_comp_note_out_t n = p->notes[i];
         /* Advance only an authored beat-one group. Its release remains tied
@@ -115,7 +117,7 @@ static inline int comp_play_window(CompWindowPlayer *p, int groove, int row, uns
         const int on = pushed ? entry_tick : base + (n.start_units * 4 + 12) / 25;
         if (on < entry_tick || on >= end_tick) continue;
         uint32_t h = (seed ^ ((uint32_t)bar * GA_COMP_UNITS_PER_BAR + req.bar_offset_units + n.start_units)) * 2654435761u;
-        int jitter_ticks = (int)lroundf(jitter * 480 * ((h >> 16) / 32768.0f - 1));
+        int jitter_ticks = attack_once ? 0 : (int)lroundf(jitter * 480 * ((h >> 16) / 32768.0f - 1));
         if (on == entry_tick) {
             if (n.roll_offset_ms < 0) continue;
             if (jitter_ticks < 0 || entry < written) jitter_ticks = 0;

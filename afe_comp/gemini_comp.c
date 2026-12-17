@@ -2941,11 +2941,38 @@ static int ga_lh_wave_pitch(const ga_comp_window_req_t *req, const ga_comp_voici
     return best;
 }
 
-/* The quiet drum beat at the end of a piano fill belongs to the pianist.
- * Even simple mode keeps its four turnaround fingers, including the 4&. */
-static bool ga_simple_keeps(const ga_comp_pattern_t *pat, uint16_t at) {
-    return (at % 6000u) == 0u ||
-        (pat->bar_use == GA_DRUM_FILL && pat->gk_index >= 8u && at % GA_COMP_UNITS_PER_BAR >= 9000u);
+/* An empty pattern window may wait for the offbeat or the next sixteenth.
+ * Reserve at least one sixteenth of gate after the chosen attack. */
+static int ga_empty_window_start(const ga_comp_window_req_t *req) {
+    const uint16_t avoid = k_gk_avoid_masks[req->gk_index];
+    const unsigned step = req->bar_offset_units / 750u;
+    if (!(avoid & (1u << (step & 15u)))) return 0;
+    if (req->window_dur_units >= 2250u && !(avoid & (1u << ((step + 2u) & 15u)))) return 1500;
+    if (req->window_dur_units >= 1500u && !(avoid & (1u << ((step + 1u) & 15u)))) return 750;
+    return -1;
+}
+
+/* A short 3& or 3a answer can be the entire statement of the new chord.
+ * Bring that one grip forward, retaining the written release and all finger
+ * offsets. The regular avoid mask reserves beat three on halftime and swing. */
+void ga_comp_support_fill(const ga_comp_window_req_t *req, ga_comp_note_out_t *notes, size_t count) {
+    if (!req || !notes || !count || !req->planned_pattern || req->attack_once ||
+        req->bar_use != GA_DRUM_FILL || req->gk_index >= 8u ||
+        (req->bar_offset_units != 6000u && req->bar_offset_units != 7500u)) return;
+    const unsigned start = notes[0].start_units;
+    const unsigned at = req->bar_offset_units + start;
+    if (at != 7500u && at != 8250u) return;
+    const int entry = ga_empty_window_start(req);
+    if (entry < 0 || (unsigned)entry >= start) return;
+    for (size_t i = 0; i < count; ++i) {
+        const ga_comp_note_out_t *n = &notes[i];
+        if (n->group_id != notes[0].group_id || n->start_units != start ||
+            at + n->dur_units > 9000u || (n->flags & (GA_NOTE_GRACE | GA_NOTE_TRANSITION))) return;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        notes[i].start_units = (uint16_t)entry;
+        notes[i].dur_units += (uint16_t)(start - (unsigned)entry);
+    }
 }
 
 int ga_comp_render_window(
@@ -3045,16 +3072,23 @@ int ga_comp_render_window(
     const bool need_solo_bass = (req->actual_bass_midi == 0u && req->allow_lh_inner != 0u &&
                                  meta.voicing.lh_inner_midi >= 0);
     const bool simple_mode = (req->density_hint & GA_DENSITY_SIMPLE_FLAG) != 0u;
-    const bool simple_thin_offbeats = simple_mode && (pat->event_count >= 7u) && (!req->pattern_id || req->planned_pattern);
-    const bool backing = req->planned_pattern && !simple_mode && req->bar_use == GA_REGULAR &&
+    const bool backing = req->planned_pattern && req->bar_use == GA_REGULAR &&
                          !(spec->spec_flags & GA_SPEC_NARROW_FALLBACK);
     bool emitted_lh_bass = false;
     bool first_rh = true;
 
     ga_comp_event_t response;
-    const int resumed = ga_split_hold(req, pat, win_start_abs, &response);
-    const ga_comp_gesture_t shell = { .gesture = GA_GEST_UPPER_DYAD, .voice_count = 2u };
-    for (uint16_t e_idx = 0u; e_idx < pat->event_count; ++e_idx) {
+    /* An ensemble attack keeps the selected hand shape and replaces its rhythm. */
+    const uint16_t event_count = req->attack_once ? 0u : pat->event_count;
+    const int resumed = req->attack_once ? -1 : ga_split_hold(req, pat, win_start_abs, &response);
+    /* A split sustain can be the only statement of a written alteration.
+     * Automatic backing keeps the solved colour. Locked scores keep their dyad. */
+    const ga_comp_gesture_t shell = {
+        .gesture = GA_GEST_UPPER_DYAD,
+        .voice_count = resumed >= 0 && req->planned_pattern && ga_altered_mask(&req->chord)
+                     ? meta.voicing.phase1_count : 2u
+    };
+    for (uint16_t e_idx = 0u; e_idx < event_count; ++e_idx) {
         const ga_comp_event_t *e = e_idx == resumed ? &response : &pat->events[e_idx];
         /* Match event inside [win_start_abs, win_end_abs), supporting 24000u 2-bar wrap */
         int32_t rel_start = -1;
@@ -3067,18 +3101,9 @@ int ga_comp_render_window(
             continue;
         }
 
-        /* In simple mode, calm busier patterns (>=7 events / 2 bars) to Beat 1 & Beat 3 swells
-         * while always keeping the window's first attack intact. */
-        if (simple_thin_offbeats && written > 0u && !ga_simple_keeps(pat, e->at_units)) {
-            continue;
-        }
-
         const ga_comp_gesture_t *g = e_idx == resumed ? &shell : ga_comp_gesture_for_event(pat_id, e_idx);
         const uint8_t hand = g ? g->hand : (uint8_t)GA_HAND_RH_ONLY;
         uint8_t gest = g ? g->gesture : (uint8_t)GA_GEST_FULL_BLOCK;
-        if (simple_mode && gest == GA_GEST_CRUSHED_GRACE) {
-            gest = (uint8_t)GA_GEST_FULL_BLOCK;
-        }
         const uint8_t g_gap_ms = g ? g->finger_gap_ms : 0u;
         const uint8_t g_flags = g ? g->flags : 0u;
         const uint8_t g_voices = g ? g->voice_count : spec->norm_attack_voices;
@@ -3091,43 +3116,7 @@ int ga_comp_render_window(
 
         const uint16_t start_u = (uint16_t)rel_start;
         uint32_t max_dur = win_dur - (uint32_t)start_u;
-        uint32_t want_dur = (uint32_t)e->dur_units;
-        if (simple_thin_offbeats) {
-            /* Sustain smoothly across skipped offbeats until the next Beat-1/Beat-3 anchor or window end. */
-            uint32_t next_kept = win_dur;
-            for (uint16_t k = (uint16_t)(e_idx + 1u); k < pat->event_count; ++k) {
-                const ga_comp_event_t *ne = &pat->events[k];
-                int32_t nrel = -1;
-                if ((uint32_t)ne->at_units >= win_start_abs && (uint32_t)ne->at_units < win_end_abs) {
-                    nrel = (int32_t)((uint32_t)ne->at_units - win_start_abs);
-                } else if (win_end_abs > 24000u && (uint32_t)ne->at_units < (win_end_abs - 24000u)) {
-                    nrel = (int32_t)((24000u - win_start_abs) + (uint32_t)ne->at_units);
-                }
-                if (nrel > rel_start && (uint32_t)nrel < next_kept && ga_simple_keeps(pat, ne->at_units)) {
-                    next_kept = (uint32_t)nrel;
-                    break;
-                }
-            }
-            if (req->bar_use == GA_DRUM_FILL && req->gk_index < 8u) {
-                uint32_t abs_in_bar = (uint32_t)req->bar_offset_units + (uint32_t)start_u;
-                if (abs_in_bar < 9000u) {
-                    uint32_t fill_cap = (uint32_t)start_u + (9000u - abs_in_bar);
-                    if (fill_cap < next_kept) {
-                        next_kept = fill_cap;
-                    }
-                }
-            }
-            uint32_t span_dur = (next_kept > (uint32_t)start_u + 180u)
-                ? (next_kept - (uint32_t)start_u - 120u)
-                : want_dur;
-            if (span_dur > want_dur) {
-                want_dur = span_dur;
-            }
-            if (want_dur > 12000u) {
-                want_dur = 12000u;
-            }
-        }
-        uint16_t clipped_dur = (want_dur > max_dur) ? (uint16_t)max_dur : (uint16_t)want_dur;
+        uint16_t clipped_dur = e->dur_units > max_dur ? (uint16_t)max_dur : e->dur_units;
         if (clipped_dur < 120u) {
             continue;
         }
@@ -3386,7 +3375,9 @@ int ga_comp_render_window(
             const bool lofi_reply = same && gest == GA_GEST_FULL_BLOCK &&
                 ((pat_id == 1000u && (phase == 4500u || phase == 7500u)) ||
                  (pat_id == 1012u && (phase == 7500u || phase == 10500u)));
-            if (lofi_reply && emit_n > 2u) emit_n = 2u;
+            /* A light bar keeps the written attacks and the full arrival.
+             * Thin only an unchanged repeated block to its guide pair. */
+            if ((lofi_reply || (simple_mode && same)) && emit_n > 2u) emit_n = 2u;
             if (lofi_reply && pat_id == 1000u && phase == 4500u && max_dur > GA_COMP_UNITS_PER_BEAT) {
                 /* PT-00A: warmer 2& in bar one, shorter before bar two's 3&.
                  * Keep the original cutoff when a new harmony arrives by
@@ -3400,17 +3391,8 @@ int ga_comp_render_window(
                 v_ptr = reduced;
             }
 
-            /* Optional diatonic crushed grace note before block (authored or tasteful mid-bar Neo-Soul/Ballad flick) */
-            const uint8_t d_tier = (uint8_t)(req->density_hint & 0x03u);
-            const bool style_mid_grace = (
-                !simple_mode &&
-                gest != GA_GEST_CRUSHED_GRACE &&
-                d_tier >= 1u &&
-                (req->gk_index == 4u || req->gk_index == 5u || req->gk_index == 7u) &&
-                rh_block_hits == 1u && start_u >= 3000u && emit_n >= 3u &&
-                ((req->song_bar + req->chord.root_pc) % 2u) == 0u
-            );
-            if ((gest == GA_GEST_CRUSHED_GRACE || style_mid_grace) && emit_n >= 1u) {
+            /* The score must explicitly request the ornament. */
+            if (!simple_mode && gest == GA_GEST_CRUSHED_GRACE && emit_n >= 1u) {
                 uint8_t anchor = v_ptr[emit_n - 1u];
                 int grace_m = ga_pick_diatonic_grace(
                     anchor, req, &meta.voicing, v_ptr, emit_n, out_notes, written, start_u
@@ -3418,13 +3400,13 @@ int ga_comp_render_window(
                 if (grace_m != GA_COMP_NO_MIDI) {
                     ga_comp_note_out_t g_out;
                     g_out.midi = (uint8_t)grace_m;
-                    g_out.velocity = ga_clamp_vel((int)base_vel - (gest == GA_GEST_CRUSHED_GRACE ? 14 : 16));
+                    g_out.velocity = ga_clamp_vel((int)base_vel - 14);
                     g_out.voice_slot = (uint8_t)(emit_n - 1u);
                     g_out.hand = GA_HAND_RH_ONLY;
                     g_out.start_units = start_u;
                     g_out.dur_units = (clipped_dur < 420u) ? clipped_dur : 420u;
                     g_out.group_id = gid;
-                    g_out.roll_offset_ms = (gest == GA_GEST_CRUSHED_GRACE) ? -28 : -22;
+                    g_out.roll_offset_ms = -28;
                     g_out.flags = (uint8_t)(GA_NOTE_GRACE | common_flags);
                     ga_push_note(out_notes, out_cap, &written, &total_gen, &g_out);
                 }
@@ -3502,112 +3484,45 @@ int ga_comp_render_window(
                 ga_push_note(out_notes, out_cap, &written, &total_gen, &n_out);
             }
             rh_block_hits++;
-            /* Lyrical Hisaishi/Sakamoto/Slow-Jam oblique inner-voice breath on long unbroken pads (>= 2.8 beats) */
-            if (!simple_mode && d_tier >= 1u && rh_block_hits == 1u &&
-                (req->gk_index >= 7u || req->gk_index == 5u) &&
-                !req->chord.is_final_chord && req->bar_use == GA_REGULAR &&
-                start_u < 1500u && clipped_dur >= 8400u && emit_n >= 3u) {
-                bool has_mid_event = false;
-                for (uint16_t k = (uint16_t)(e_idx + 1u); k < pat->event_count; ++k) {
-                    const ga_comp_event_t *ne = &pat->events[k];
-                    int32_t nrel = -1;
-                    if ((uint32_t)ne->at_units >= win_start_abs && (uint32_t)ne->at_units < win_end_abs) {
-                        nrel = (int32_t)((uint32_t)ne->at_units - win_start_abs);
-                    } else if (win_end_abs > 24000u && (uint32_t)ne->at_units < (win_end_abs - 24000u)) {
-                        nrel = (int32_t)((24000u - win_start_abs) + (uint32_t)ne->at_units);
-                    }
-                    if (nrel > (int32_t)start_u && nrel < (int32_t)(start_u + 7500u)) {
-                        has_mid_event = true;
-                        break;
-                    }
-                }
-                if (!has_mid_event) {
-                    uint16_t ob_start = (uint16_t)(start_u + 6000u);
-                    uint16_t ob_dur = (uint16_t)(clipped_dur - 6000u);
-                    int ob_midi = GA_COMP_NO_MIDI;
-                    for (uint8_t pi = 0u; pi < meta.voicing.phase2_count; ++pi) {
-                        uint8_t cand = meta.voicing.phase2_midis[pi];
-                        if (cand >= 48u && cand + 2u <= v_ptr[emit_n - 1u] &&
-                            ga_pc_in_mask(req->chord.chord_pc_mask, (uint8_t)(cand % 12u)) &&
-                            ga_is_grace_safe(cand, req, &meta.voicing, v_ptr, emit_n, out_notes, written, ob_start)) {
-                            ob_midi = (int)cand;
-                            break;
-                        }
-                    }
-                    if (ob_midi == GA_COMP_NO_MIDI && v_ptr[1] >= 48u && v_ptr[1] + 2u <= meta.voicing.eff_hi &&
-                        ga_pc_in_mask(req->chord.chord_pc_mask, (uint8_t)(v_ptr[1] % 12u))) {
-                        ob_midi = (int)v_ptr[1];
-                    }
-                    if (ob_midi != GA_COMP_NO_MIDI && ob_dur >= 900u) {
-                        ga_comp_note_out_t ob_out;
-                        ob_out.midi = (uint8_t)ob_midi;
-                        ob_out.velocity = ga_clamp_vel((int)base_vel - 15);
-                        ob_out.voice_slot = 1u;
-                        ob_out.hand = GA_HAND_RH_ONLY;
-                        ob_out.start_units = ob_start;
-                        ob_out.dur_units = ob_dur;
-                        ob_out.group_id = st->next_group_id++;
-                        ob_out.roll_offset_ms = 0;
-                        ob_out.flags = (uint8_t)(GA_NOTE_GROUP_HEAD | common_flags);
-                        ga_push_note(out_notes, out_cap, &written, &total_gen, &ob_out);
-                    }
-                }
-            }
         }
     }
 
-    /* 5. Level-3 Minimal Pattern Fallback when short intra-bar window had 0 pattern hits */
-    if (total_gen == 0u && req->window_dur_units >= 750u) {
-        uint16_t fb_start = 0u;
-        uint16_t abs_in_bar = (uint16_t)((req->bar_offset_units + fb_start) % 12000u);
-        uint16_t step_bit = (uint16_t)(1u << ((abs_in_bar / 750u) & 15u));
-        bool on_avoid = (k_gk_avoid_masks[req->gk_index] & step_bit) != 0u;
-        if (on_avoid && req->window_dur_units >= 2250u) {
-            fb_start = 1500u;
-            abs_in_bar = (uint16_t)((req->bar_offset_units + fb_start) % 12000u);
-            step_bit = (uint16_t)(1u << ((abs_in_bar / 750u) & 15u));
-            on_avoid = (k_gk_avoid_masks[req->gk_index] & step_bit) != 0u;
-        }
-        if (on_avoid && req->window_dur_units >= 1500u) {
-            fb_start = 750u;
-            abs_in_bar = (uint16_t)((req->bar_offset_units + fb_start) % 12000u);
-            step_bit = (uint16_t)(1u << ((abs_in_bar / 750u) & 15u));
-            on_avoid = (k_gk_avoid_masks[req->gk_index] & step_bit) != 0u;
-        }
-        if (!on_avoid) {
-            uint16_t fb_dur = (uint16_t)(req->window_dur_units - fb_start);
-            if (fb_dur > 3000u) fb_dur = 3000u;
-            uint16_t gid = st->next_group_id++;
-            uint8_t fb_vel = ga_scale_event_vel(k_style_default_vel[spec->style], spec->style, req->phrase_bar_pos);
+    /* 5. A planned attack and an empty-window fallback share the solved grip.
+     * Only the fallback may move away from the drummer's normal backbeat. */
+    if (total_gen == 0u) {
+        const int start = req->attack_once ? 0 : ga_empty_window_start(req);
+        if (start < 0) {
+            meta.fallback_level = GA_FALLBACK_REST;
+        } else {
+            const uint16_t max_gate = req->attack_once ? 2100u : GA_COMP_UNITS_PER_BEAT;
+            const uint16_t remaining = (uint16_t)(req->window_dur_units - start);
+            const uint8_t release = req->attack_once ? GA_NOTE_RELEASE_BEFORE_SNARE : 0u;
+            const int gap_ms = req->attack_once && !simple_mode ? 6 : 0;
+            const int vel = ga_scale_event_vel(k_style_default_vel[spec->style], spec->style, req->phrase_bar_pos)
+                            + (req->attack_once ? 6 : 0);
+            ga_comp_note_out_t key = {
+                .start_units = (uint16_t)start, .dur_units = remaining < max_gate ? remaining : max_gate,
+                .group_id = st->next_group_id++
+            };
             if (need_solo_bass) {
-                ga_comp_note_out_t lh_out;
-                lh_out.midi = (uint8_t)meta.voicing.lh_inner_midi;
-                lh_out.velocity = ga_clamp_vel((int)fb_vel - 6);
-                lh_out.voice_slot = 0u;
-                lh_out.hand = GA_HAND_LH_ONLY;
-                lh_out.start_units = fb_start;
-                lh_out.dur_units = fb_dur;
-                lh_out.group_id = gid;
-                lh_out.roll_offset_ms = 0;
-                lh_out.flags = GA_NOTE_GROUP_HEAD;
-                ga_push_note(out_notes, out_cap, &written, &total_gen, &lh_out);
+                key.midi = (uint8_t)meta.voicing.lh_inner_midi;
+                key.velocity = ga_clamp_vel(vel - 6);
+                key.hand = GA_HAND_LH_ONLY;
+                key.flags = GA_NOTE_GROUP_HEAD | release;
+                ga_push_note(out_notes, out_cap, &written, &total_gen, &key);
             }
             for (uint8_t i = 0u; i < meta.voicing.phase1_count; ++i) {
-                ga_comp_note_out_t n_out;
-                n_out.midi = meta.voicing.phase1_midis[i];
-                n_out.velocity = ga_clamp_vel((int)fb_vel + (i == (uint8_t)(meta.voicing.phase1_count - 1u) ? 2 : -3));
-                n_out.voice_slot = i;
-                n_out.hand = GA_HAND_RH_ONLY;
-                n_out.start_units = fb_start;
-                n_out.dur_units = fb_dur;
-                n_out.group_id = gid;
-                n_out.roll_offset_ms = 0;
-                n_out.flags = (!need_solo_bass && i == 0u) ? GA_NOTE_GROUP_HEAD : 0u;
-                ga_push_note(out_notes, out_cap, &written, &total_gen, &n_out);
+                key.midi = meta.voicing.phase1_midis[i];
+                key.velocity = ga_clamp_vel(vel + (i + 1u == meta.voicing.phase1_count ? 2 : -3));
+                key.voice_slot = i;
+                key.hand = GA_HAND_RH_ONLY;
+                key.roll_offset_ms = (int16_t)(i * gap_ms);
+                key.flags = release;
+                if (!need_solo_bass && !i) key.flags |= GA_NOTE_GROUP_HEAD;
+                if (key.roll_offset_ms) key.flags |= GA_NOTE_ROLL_MEMBER;
+                ga_push_note(out_notes, out_cap, &written, &total_gen, &key);
             }
-            meta.fallback_level = GA_FALLBACK_MINIMAL_PATTERN;
-        } else {
-            meta.fallback_level = GA_FALLBACK_REST;
+            if (!req->attack_once) meta.fallback_level = GA_FALLBACK_MINIMAL_PATTERN;
         }
     }
 

@@ -9,7 +9,7 @@ export interface PlaybackEvent {
 
 /** Integrate the exact integer FF 51 tempi, including rounding at the SMF tick boundary. */
 export function performanceTimeline(song: ProgressionResult) {
-  const { events, ticksPerQuarter, endTick } = compileMidiScore(song);
+  const { events, ticksPerQuarter, endTick } = compileMidiScore(song, 0, { loop: true });
   const beats = endTick / ticksPerQuarter;
   const messages: PlaybackEvent[] = [];
   const segments: { beat: number; seconds: number; spb: number }[] = [];

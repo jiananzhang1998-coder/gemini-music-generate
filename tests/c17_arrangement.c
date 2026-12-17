@@ -54,10 +54,36 @@ static bool loop_contract_matches(void) {
            row[2].local_tonal_center_pc == 6 && row[2].borrowed_source == BS_SECONDARY_II_V;
 }
 
+/* Read the public straight-score stream exactly as an external clock would. */
+static bool print_written_drums(const GeneratorOptions *opts, const ChordArray *score,
+                                const MasterClockBus *clock, int width) {
+    enum { CAP = ARR_DRUM_CAP + ARR_BASS_CAP + ARR_COMP_CAP + ARR_PAD_CAP };
+    struct Fixture { ArrangementStream work; WrittenAttack storage[CAP]; };
+    struct Fixture *f = calloc(1, sizeof(*f));
+    if (!f) return false;
+    ArrangementStatus status = ARR_INVALID;
+    if (arrangement_score_begin(&f->work, score, opts, clock, width)) {
+        ArrangementWrittenBlock page;
+        while ((status = arrangement_score_next(&f->work, f->storage, CAP, &page)) == ARR_BLOCK) {
+            for (size_t i = 0; i < page.count; ++i) {
+                const WrittenAttack *a = &page.notes[i];
+                if (a->part == WR_DRUM)
+                    printf("%u %u %u %d\n", (unsigned)a->start, (unsigned)a->drum.onset,
+                           (unsigned)a->midi, !!(a->flags & WR_UNWARPED));
+            }
+        }
+    }
+    free(f);
+    return status == ARR_DONE;
+}
+
 int main(int argc, char **argv) {
     GeneratorOptions opts;
     bool print_plan = argc >= 3 && strcmp(argv[1], "--plan") == 0;
-    if (print_plan || (argc >= 3 && strcmp(argv[1], "--seed") == 0)) {
+    bool written_drums = argc == 4 && strcmp(argv[1], "--written-drums") == 0;
+    if (written_drums) {
+        opts = resolve_seed_options((uint32_t)strtoul(argv[2], NULL, 10), -1);
+    } else if (print_plan || (argc >= 3 && strcmp(argv[1], "--seed") == 0)) {
         uint32_t seed = (uint32_t)strtoul(argv[2], NULL, 10);
         int pinned_style = argc >= 4 ? atoi(argv[3]) : -1;
         opts = resolve_seed_options(seed, pinned_style);
@@ -106,6 +132,7 @@ int main(int argc, char **argv) {
     PadExpressionBuffer expression = {points, 0, 3*320};
     MasterClockBus clock = init_master_clock_bus(opts.tempo_bpm, arrangement_contract(&opts));
     if (!build_and_mutate_progression(&opts, &score)) return 2;
+    if (written_drums) return print_written_drums(&opts, &score, &clock, atoi(argv[3])) ? 0 : 7;
     if ((print_plan || argc >= 20) && (!fixed_score_matches(&opts, &score) || !loop_contract_matches())) return 4;
     double beats = 0;
     for (size_t i = 0; i < score.count; ++i) beats += score.items[i].duration_beats;

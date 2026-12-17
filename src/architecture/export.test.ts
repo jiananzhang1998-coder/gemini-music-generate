@@ -21,9 +21,9 @@ test('report separates current proposals from actual engine results, even for de
   board.nodes.push({ ...first, id: 'comment', kind: 'note', title: '额外记录' });
   board.edges.push({ id: 'proposal', from: 'comment', to: second.id, label: '建议', dashed: true });
   const md = exportMarkdown(removeItem(board, 'output'), trace);
-  for (const value of ['#345571', 'f597f566', '21–28', 'lofi_iv_start_float_8', '已听过，需复查<br>A &#124; B',
+  for (const value of ['#345571', trace.checksum, '21–28', 'lofi_iv_start_float_8', '已听过，需复查<br>A &#124; B',
     '名称', '审计状态', '已确认', '位置', '新增节点', '删除节点', '新增连线', '删除连线', '修改连线',
-    '虚线 · 初始化', '新名称', '额外记录', 'Ch4 PAD', '19 音', 'exportProgressionToMidiBytes']) {
+    '虚线 · 初始化', '新名称', '额外记录', 'Ch4 PAD', Object.fromEntries(trace.facts.output.rows)['Ch4 PAD'], 'exportProgressionToMidiBytes']) {
     assert.ok(md.includes(value), value);
   }
   assert.match(exportMarkdown(baseline, trace), /与初始架构一致/);
@@ -45,7 +45,7 @@ test('SVG reuses canvas geometry and treats user markup as literal text', () => 
   assert.ok(svg.includes(connection(a, b, board.nodes).path));
   assert.ok(svg.includes('&lt;a&gt;&amp;'));
   assert.ok(svg.includes('📝� &amp;'));
-  assert.ok(svg.includes('f597f566'));
+  assert.ok(svg.includes(trace.checksum));
   assert.equal(svg.match(/marker-end=/g)?.length, board.edges.length);
   const md = exportMarkdown(board, trace);
   assert.ok(md.includes('逐层下发') && md.includes('L2 和声器 → L3') && md.includes('L1a 用户条件、L1b 曲式编排器'));

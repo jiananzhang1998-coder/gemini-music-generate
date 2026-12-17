@@ -221,8 +221,8 @@ export const HARMONY_LAB_TECHNIQUES: HarmonyLabTechniqueMeta[] = [
     title: 'M3 经过和弦与段末连接',
     shortTitle: 'M3 经过与连接',
     tagline: '先听低音级进，再听最后一小节如何转入下一段。',
-    plainTheory: 'M3 在副属和借用确定后，寻找能连续上行或下行的三个低音。段末连接器在最后一小节工作，优先保留前一和弦已经指向的落点。',
-    recommendedStyles: 'Pop · R&B · 钢琴曲 · Jazz',
+    plainTheory: '整曲片段用相同的钢琴和贝斯重奏。A、B 都保留 M1 和 M2，仅切换 M3。第二小节是段尾，第三小节进入下一段。听听挂留解决、内声变化和低音级进怎样引出下一句。',
+    recommendedStyles: 'Pop · R&B · 钢琴曲 · Jazz · Lo-Fi',
   },
   {
     id: 'm2_borrow_major',
@@ -257,48 +257,49 @@ export const HARMONY_LAB_TECHNIQUES: HarmonyLabTechniqueMeta[] = [
     title: '段落借用与跨段延续',
     shortTitle: '整段与跨段借用',
     tagline: '听整段进入新调域、保留开头主和弦，以及借用延续到下一段的差别。',
-    plainTheory: 'M2.3 与乐句借用共用调域表。大调可平移 +3、+8、+10 半音，小调可平移 +9、+4、+2 半音。原谱已有平行借用时保留原色。整曲中 M1 可引向新调域，也可在域内连接。',
+    plainTheory: 'M2.3 与乐句借用共用桥段调域表（仅在桥段 C 触发，不破坏主副歌调性重心）。大调可平移 +3（同主小调）、+5（下属桥段）、+8（电影感降六）半音，小调可平移 +5（小下属桥段）、+9（同主大调）、+2（爵士专属）半音。原谱已有平行借用时保留原色，整曲中 M1 与 M3 负责平滑接入与回归。',
     recommendedStyles: 'Pop · R&B · 钢琴曲 · Jazz',
   },
 ];
 
 function songExcerpt(seed: number, firstBar: number, title: string, howItWorks: string,
-  techniqueId: 'v3_overlay' | 'm2_phrase' = 'v3_overlay'): HarmonyLabExample {
+  techniqueId: 'v3_overlay' | 'm2_phrase' | 'm3_passing_and_step3' = 'v3_overlay'): HarmonyLabExample {
   const phrase = techniqueId === 'm2_phrase';
+  const seam = techniqueId === 'm3_passing_and_step3';
   const bars = phrase ? 8 : 4;
   const cfg = resolveSeedToConfig(seed);
   return {
-    id: (phrase ? 'phrase-' : 'overlay-') + seed, techniqueId, title, howItWorks,
+    id: (phrase ? 'phrase-' : seam ? 'seam-' : 'overlay-') + seed, techniqueId, title, howItWorks,
     subtitle: `#${seed} · 第 ${firstBar}–${firstBar + bars - 1} 小节`,
     defaultKeyPc: cfg.keyRootPc, defaultBpm: cfg.tempoBpm, isMinorKey: !!cfg.songMinor,
     defaultTimbre: cfg.groove.startsWith('rnb') || cfg.groove.includes('lofi') ? 'rhodes_ep' : 'grand_piano',
-    suitableStyles: [cfg.groove], codeRef: phrase ? '原谱 → M2.2 乐句借用' : 'M2 → M2 + M1 + M3',
+    suitableStyles: [cfg.groove], codeRef: phrase ? '原谱 → M2.2 乐句借用' : seam ? 'M1 + M2 → M1 + M2 + M3' : 'M2 → M2 + M1 + M3',
     excerpt: { seed, firstBar, bars }, plainChords: [], coloredChords: [],
   };
 }
 
 export const HARMONY_LAB_EXAMPLES: HarmonyLabExample[] = [
-  songExcerpt(86, 14, '副属进入后门终止', '听第一小节后半的副属如何引向小四级。后面的两个借用和弦各占四拍。'),
-  songExcerpt(8, 17, '保留主和弦再进入借用调域', '听第一小节最后一拍半如何引向下一小节的小和弦。'),
-  songExcerpt(100, 23, '从桥段后半句进入新调域', '第二小节后半的属和弦为第三小节的新调域提前做准备。'),
-  songExcerpt(26, 25, '局部二五引出降二级', '第二小节用二五引导第三小节的降二级，观察两个引导和弦的局部中心。'),
-  songExcerpt(27, 23, '借用与副属共用一小节', '第三小节先保留两拍多利亚大四级，再用两拍挂四属和弦推向下一小节。'),
-  songExcerpt(14, 23, '借用调域内的挂四解决', '第二小节先听挂四，再听三音如何引向小主和弦。'),
-  songExcerpt(39, 13, '三和弦低音下行', '打开贝斯，比较后面三个和弦的低音方向。'),
+  songExcerpt(117, 24, '副属进入后门终止', '听第一小节后半的副属如何引向小四级。后面的两个借用和弦各占四拍。'),
+  songExcerpt(96, 21, '保留主和弦再进入借用调域', '听第一小节后半如何用三全音替代引向下一小节的新调域小和弦。'),
+  songExcerpt(34, 31, '从桥段后半句进入新调域', '第二小节后半的属和弦为第三小节的新调域提前做准备。'),
+  songExcerpt(277, 17, '局部二五引出降二级', '第二小节用二五引导第三小节的降二级，观察两个引导和弦的局部中心。'),
+  songExcerpt(8, 17, '借用与副属共用一小节', '第三小节先保留两拍借用和弦，再用两拍属和弦推向下一小节。'),
+  songExcerpt(49, 7, '小调五级挂四解决', '第二小节先听挂四，再听三音如何引向小主和弦。'),
+  songExcerpt(7, 13, '三和弦低音下行', '打开贝斯，比较后面三个和弦的低音方向。'),
 
   // ==================== TAB 1: V3 真实引擎 4536251 × 5 风格直出 ====================
   {
     id: 'live-4536251-pop',
     techniqueId: 'live_5style_4536251',
     title: 'Pop · V3 真实直出',
-    subtitle: '第 3 小节 E7 → Am9，第 8 小节 C7/E',
+    subtitle: '第 3 小节 E7 → Am9，第 5、6 小节 Abmaj9 → Bbadd9，第 8 小节 C7/E',
     defaultKeyPc: 0,
     isMinorKey: false,
     defaultBpm: 92,
     defaultTimbre: 'grand_piano',
     suitableStyles: ['Pop 引擎生成'],
-    codeRef: 'M1 · 整小节副属',
-    howItWorks: '听第 3 小节的 E7 怎样推向 Am9。第 5、6 小节保留 Dm9 和 G9sus4，最后用 C7/E 接回 Fmaj9。',
+    codeRef: 'M1 · 整小节副属 + M2 · 史诗降六降七',
+    howItWorks: '听第 3 小节的 E7 怎样推向 Am9。第 5、6 小节借用 Abmaj9 → Bbadd9 史诗感回主，最后用 C7/E 接回 Fmaj9。',
     liveEngineGroove: 'pop',
     liveEngineSeed: 202604,
     plainChords: SKELETON_4536251,
@@ -308,14 +309,14 @@ export const HARMONY_LAB_EXAMPLES: HarmonyLabExample[] = [
     id: 'live-4536251-rnb',
     techniqueId: 'live_5style_4536251',
     title: 'R&B · V3 真实直出',
-    subtitle: '第 4 小节后半 C7(#9) → Fm9 → Bb13',
+    subtitle: '第 4 小节后半 F#9(#11) → Fm9 → Bb13',
     defaultKeyPc: 0,
     isMinorKey: false,
     defaultBpm: 86,
     defaultTimbre: 'rhodes_ep',
     suitableStyles: ['R&B 引擎生成'],
-    codeRef: 'M1 → M2 · 后门终止',
-    howItWorks: '第 3 小节保留 Em7，第 4 小节从 Am9 转到 C7(#9)。接下来的 Fm9 和 Bb13 各占四拍，回到 Cmaj9。',
+    codeRef: 'M1 → M2 · 三全音替代接入后门终止',
+    howItWorks: '第 3 小节保留 Em7，第 4 小节后半用 F#9(#11) 半音滑向 Fm9，随后经 Bb13 回到 Cmaj9，第 8 小节用 C13 循环回 Fmaj9。',
     liveEngineGroove: 'rnb',
     liveEngineSeed: 202604,
     plainChords: SKELETON_4536251,
@@ -342,14 +343,14 @@ export const HARMONY_LAB_EXAMPLES: HarmonyLabExample[] = [
     id: 'live-4536251-jazz',
     techniqueId: 'live_5style_4536251',
     title: 'Jazz · V3 真实直出',
-    subtitle: '第 4 小节后半 C7alt → Fm9 → Bb9(#11)',
+    subtitle: '第 4 小节后半 F#13(#11) → Fm9 → Bb9(#11)',
     defaultKeyPc: 0,
     isMinorKey: false,
     defaultBpm: 102,
     defaultTimbre: 'rhodes_ep',
     suitableStyles: ['Jazz 引擎生成'],
-    codeRef: 'M1 → M2 · 变化属和弦',
-    howItWorks: '第 4 小节的 C7alt 引向 Fm9，随后用 Bb9(#11) 回到 Cmaj9。与 R&B 版对比第 4 和第 6 小节的色彩。',
+    codeRef: 'M1 → M2 · 利底亚属替代 + 后门终止',
+    howItWorks: '第 4 小节后半用 F#13(#11)（Lydian Dominant）半音滑入 Fm9，随后以 Bb9(#11) 回到 Cmaj9。对比 R&B 版的和声张力。',
     liveEngineGroove: 'jazz',
     liveEngineSeed: 202604,
     plainChords: SKELETON_4536251,
@@ -359,14 +360,14 @@ export const HARMONY_LAB_EXAMPLES: HarmonyLabExample[] = [
     id: 'live-4536251-lofi',
     techniqueId: 'live_5style_4536251',
     title: 'Lo-Fi · V3 真实直出',
-    subtitle: '第 3 小节 E7sus4，第 8 小节 C9sus4',
+    subtitle: '第 3 小节 E7(b13) → Am9，第 5、6 小节 Fm9 → Bb13，第 8 小节 C9',
     defaultKeyPc: 0,
     isMinorKey: false,
     defaultBpm: 78,
     defaultTimbre: 'rhodes_ep',
     suitableStyles: ['Lo-Fi 引擎生成'],
-    codeRef: 'M1 · 挂四属和弦',
-    howItWorks: '第 3 小节用 E7sus4 引向 Am9。再听结尾的 C9sus4，比较两次挂四带来的悬置感。',
+    codeRef: 'M1 · 温暖降十三副属 + M2 · Lo-Fi 后门终止',
+    howItWorks: '第 3 小节用温暖的 E7(b13) 整拍引向 Am9，第 5、6 小节顺滑接入 Fm9 → Bb13 后门终止，结尾以 C9 回到 Fmaj9。',
     liveEngineGroove: 'boombap',
     liveEngineSeed: 202604,
     plainChords: SKELETON_4536251,
@@ -374,9 +375,9 @@ export const HARMONY_LAB_EXAMPLES: HarmonyLabExample[] = [
   },
 
   // M2.2 · complete bridges, comparing the written score with borrowing alone
-  songExcerpt(100, 21, '大调 · +8 半音', '对比第 21 和 25 小节的起点。前四小节保持不变，后四小节移入弗里几亚对应的调域。', 'm2_phrase'),
-  songExcerpt(37, 29, '小调 · +9 半音', '两句保留相同的和弦功能，听后四小节换到新调域后，句尾属和弦如何落到小主和弦。', 'm2_phrase'),
-  songExcerpt(265, 29, '大调 · +3 半音', '第 33 小节开始借用同主自然小调的关系大调。比较前后两句的低音和末尾挂四。', 'm2_phrase'),
+  songExcerpt(126, 21, '大调 · +3 半音', '第 25 小节开始借用同主自然小调的关系大调（Aeolian）。比较前后两句的色彩反差。', 'm2_phrase'),
+  songExcerpt(34, 29, '大调 · +5 半音', '对比第 29 和 33 小节的起点。前四小节保持不变，后四小节移入柔和的下属调域（Mixolydian）。', 'm2_phrase'),
+  songExcerpt(1106, 11, '小调 · +9 半音', '听第 14 小节的 Dm7 如何用共同音 A、C 接入 Am7。后四小节转入 E 小调，与 G 大调共享音阶。', 'm2_phrase'),
 
   // M2.3 · section and cross-section examples
   {
@@ -621,7 +622,7 @@ export const HARMONY_LAB_EXAMPLES: HarmonyLabExample[] = [
     isMinorKey: false,
     defaultBpm: 88,
     defaultTimbre: 'grand_piano',
-    suitableStyles: ['Pop', '钢琴曲', 'R&B (E7#9)', 'Lo-Fi (E7sus4)'],
+    suitableStyles: ['Pop', '钢琴曲', 'R&B (E7alt)', 'Lo-Fi (E7(b13))'],
     codeRef: 'Step 2B · M1-A naturalFifth && placement === 0',
     howItWorks:
       'Em7 根音 E 本来就在 Am9 上方纯五度：直接整小节（4 拍）转为纯净 E7，既不破坏 4 拍一换的抒情呼吸，又让低音走出丝滑的 F → E → A，并自动贴上「局部调 → A (小调·链长 2)」。',
@@ -714,7 +715,21 @@ export const HARMONY_LAB_EXAMPLES: HarmonyLabExample[] = [
     ],
   },
 
-  // ==================== TAB 4: M3 独立经过和弦 + Step 3 自然段尾连接 ====================
+  // M3: the second bar is the seam, the last two bars belong to the next phrase.
+  songExcerpt(86, 17, '借调段回到副歌', '听第二小节的第三拍。B 保留原和弦两拍，再插入属十三副属和弦平稳引出下一段副歌。', 'm3_passing_and_step3'),
+  songExcerpt(42, 31, '钢琴曲的跨调域连接', '第二小节先保留原小九和弦两拍，后半加入纯净副属和弦引向关系小调。比较两版进入第三小节时的走向。', 'm3_passing_and_step3'),
+  songExcerpt(3, 7, '保留跨调域的共同音', '两版都保留原谱。听第二、三小节之间跨越调域的自然过渡。', 'm3_passing_and_step3'),
+  songExcerpt(101, 11, 'R&B 的后门终止', 'B 在第二小节用小四级九和弦起步，经降七级属十三进入副歌。', 'm3_passing_and_step3'),
+  songExcerpt(462, 3, 'R&B 前奏的属踏板', '听 B 的第二小节。贝斯保持五级，上方两个和弦各占两拍，再落到主歌的小主和弦。', 'm3_passing_and_step3'),
+  songExcerpt(60, 11, '钢琴曲的降六、降七上行', 'A 留在原和弦。B 从第二小节开始用降六级和降七级逐级上行，第三小节落到小主和弦。', 'm3_passing_and_step3'),
+  songExcerpt(9, 3, '属悬留解决', '留意第二小节的属低音。上方的挂四落到三音，再进入第三小节的主和弦。', 'm3_passing_and_step3'),
+  songExcerpt(223, 3, '小调属踏板', '比较第二小节的两半。低音保持在五级，上方由小四级转为带降九音的属七。', 'm3_passing_and_step3'),
+  songExcerpt(2749, 19, '后门进行回主', '第二小节借用小四级九和弦，再经降七级属十三回到大调主和弦。', 'm3_passing_and_step3'),
+  songExcerpt(71, 3, '降六、降七上行', '听第二小节的两个大和弦逐级抬升，第三小节落到小主和弦。', 'm3_passing_and_step3'),
+  songExcerpt(13, 11, '半音低音进入新段', '打开贝斯。第二小节的低音升高半音，下一小节再升半音。谱面上的减七和弦与前一个属十三和弦有三个共同音。', 'm3_passing_and_step3'),
+  songExcerpt(8, 7, '保留和弦，低音下行', '第二小节的和弦音保持不变。后两拍换成七音作低音，再向下走到下一段。', 'm3_passing_and_step3'),
+  songExcerpt(176, 23, '重复尾的整小节属化', '前两小节根音相同。第二小节改成属七，引出下一段四级和弦，整曲调性保持不变。', 'm3_passing_and_step3'),
+  songExcerpt(2, 43, '保留原谱的同根转色', '这里两版相同。前句与下一段同根衔接，直接保留原谱的色彩过渡。', 'm3_passing_and_step3'),
   {
     id: 'rule-m3-walkdown-safe',
     techniqueId: 'm3_passing_and_step3',
@@ -769,16 +784,16 @@ export const HARMONY_LAB_EXAMPLES: HarmonyLabExample[] = [
   {
     id: 'rule-step3-bar8-c7e',
     techniqueId: 'm3_passing_and_step3',
-    title: 'Step 3 · 4536251 末小节整拍属化（Cmaj9/E → C7/E 接 F）',
-    subtitle: 'Bar 7 Cmaj9 + Bar 8 整拍 [C7/E (4拍)] 自然拉回 Bar 1 Fmaj9（不乱劈 2+2！）',
+    title: '4536251 末小节保留转位',
+    subtitle: '第 8 小节 Cmaj9/E → C7/E，接回 Fmaj9',
     defaultKeyPc: 0,
     isMinorKey: false,
     defaultBpm: 88,
     defaultTimbre: 'grand_piano',
-    suitableStyles: ['Pop', '钢琴曲（R&B/Jazz 自动走 Gm9→C13）'],
-    codeRef: 'Step 3 · isRepeatedTailNatural5th (仅段落交界/循环尾)',
+    suitableStyles: ['Pop', '钢琴曲'],
+    codeRef: 'M3 · 同根属化',
     howItWorks:
-      '你之前特意指出的 4536251 末两小节双一级痛点：当第 7、8 小节同为 C 且下一段从 F(IV) 起步，Step 3 直接把整第 8 小节（4 拍）转为纯净 C7/E（低音 C→E→F），贴齐 V/IV + 局部中心 F！',
+      '第 8 小节沿用原谱的 E 低音，后两拍由 M1 提供 C7/E。循环时听 E 怎样上行半音回到 F。',
     plainChords: SKELETON_4536251,
     coloredChords: [
       SKELETON_4536251[0],
@@ -788,7 +803,8 @@ export const HARMONY_LAB_EXAMPLES: HarmonyLabExample[] = [
       SKELETON_4536251[4],
       SKELETON_4536251[5],
       SKELETON_4536251[6],
-      { durationBeats: 4, relRoot: 0, relBass: 4, qualityId: 'dom7', roman: 'V/IV (1转)', functionLabel: '段落整拍属化连接', category: 'secondary_dominant', highlight: true, harmonyStep: 3, note: 'Step 3 整 4 拍 C7/E，低音 E → F 从容拉进下一遍 Fmaj9！（贴局部中心 F，链长 2）' },
+      { ...SKELETON_4536251[7], durationBeats: 2 },
+      { durationBeats: 2, relRoot: 0, relBass: 4, qualityId: 'dom7', roman: 'V/IV (1转)', functionLabel: '同根属化', category: 'secondary_dominant', highlight: true, harmonyStep: 3, note: '后两拍由 C7/E 引向下一遍的 Fmaj9。' },
     ],
   },
 
@@ -1011,8 +1027,9 @@ export function buildHarmonyLabProgression(opts: BuildLabProgressionOptions): Pr
   if (example.excerpt) {
     const { seed, firstBar, bars } = example.excerpt;
     const phrase = example.techniqueId === 'm2_phrase';
+    const seam = example.techniqueId === 'm3_passing_and_step3';
     const live = generateProgression({ ...resolveSeedToConfig(seed), keyRootPc, tempoBpm,
-      harmonyL2Mask: phrase ? (variant === 'colored' ? 2 : 0) : (variant === 'colored' ? 7 : 2) });
+      harmonyL2Mask: phrase ? (variant === 'colored' ? 2 : 0) : (variant === 'colored' ? 7 : seam ? 3 : 2) });
     const start = (firstBar - 1) * 4;
     const first = live.chords.findIndex(c => c.bar >= firstBar);
     const excerpt = live.chords.filter(c => c.bar >= firstBar && c.bar < firstBar + bars).map(c => ({

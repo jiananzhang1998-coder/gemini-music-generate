@@ -1,15 +1,29 @@
+import { seamPlannerSource } from './gnuC17Seam';
+import { borrowPlannerSource } from './gnuC17Borrow';
+import { tonicizePlannerSource } from './gnuC17Tonicize';
 import { padExpressionSource } from './gnuC17PadExpression';
 import { BASS_INTENTS } from './types';
-import { BORROW_MODES, LOCAL_BORROW_MODE, OVERLAY_LIMIT } from './modalBorrowing';
+import {
+  OVERLAY_LIMIT,
+  FIRST_PASS_CLEAN_LIMIT, FIRST_PASS_SEMI_LIMIT, FIRST_PASS_TON_PREF
+} from './modalBorrowing';
 import { afeScaleMaskByName, afeWrittenBorrowMode } from './kb/afeKb';
 import { SECTION_PROFILES, sectionTables, sectionPlanSource, songFormEnum } from './gnuC17Sections';
-import { FORM_IDS, INTRO_IDS, OUTRO_IDS, LIGHT_PIECES, targetFamily, sectionTexture, STYLE_FORM_OPTIONS, STYLES } from './sectionArrangement';
+import { COMP_CONNECT_PATTERNS, FORM_IDS, INTRO_IDS, OUTRO_IDS, LIGHT_PIECES, STYLE_FORM_OPTIONS, STYLES } from './sectionArrangement';
 import { MIDI_PPQN } from './midiNotes';
 import streamSource from './arrangement_stream.h?raw';
 import compHeader from '../../afe_comp/gemini_comp.h?raw';
 import compSource from '../../afe_comp/gemini_comp.c?raw';
 import phraseSource from '../../afe_comp/comp_phrase.h?raw';
-import { bassBrightness, BASS_STYLE_PROFILES } from './bassPadEngine';
+import {
+  BASS_INSTRUMENT_CATALOG,
+  BASS_PROGRAM_ORDER,
+  defaultCompProgram,
+  GROOVE_PAD_WHITELIST,
+  PAD_PROGRAM_CATALOG,
+  PAD_PROGRAM_ORDER,
+  resolveBassInstrument,
+} from './instrumentWhitelist';
 import compPlan from '../../afe_comp/comp_plan.h?raw';
 import compHost from '../../afe_comp/workbench_comp.h?raw';
 import { H44_IDS } from './h44Catalog';
@@ -37,17 +51,25 @@ import {
   TEMPLATE_ORDER,
 } from './harmonyEngine';
 import {
-  GROOVE_PAD_POOLS,
   PAD_MAX_TIE_TICKS,
-  PAD_PROGRAM_CATALOG,
-  PAD_PROGRAM_ORDER,
   resolvePadMotion,
 } from './padEngine';
 import { GROOVE_BPM_MAX, GROOVE_BPM_MIN, SEED_TEXTURE_DOMAIN, STYLE_FORM_WEIGHTS, STYLE_MINOR_PCT, STYLE_PAD_PCT } from './seedFunnel';
 import { STYLE_BPM_RANGE } from './styleRoller';
 import { templateSongMetaByte, templateStyleMask } from './templateTags';
-import { bassPattern, bassPatternSimple, kickBassPattern, kickBassPatternSimple, type BassStroke } from './bassPattern';
+import {
+  BASS_FILL_ORDER,
+  bassFillStrokes,
+  bassPattern,
+  bassPatternSimple,
+  GROOVE_BASS_FILLS,
+  GROOVE_BASS_PATTERNS,
+  kickBassPattern,
+  kickBassPatternSimple,
+  type BassStroke,
+} from './bassPattern';
 import { DRUM_GM_NOTE } from './midiNotes';
+import { classifyKitTimbre, drumFillRecipe, FILL_BANKS, FILL_VARIANTS, KICK_VELOCITY_PERCENT } from './drumPerformer';
 
 const PIECE_TO_C_ENUM: Record<DrumPiece, string> = {
   side_stick: 'DRUM_SIDE_STICK',
@@ -176,23 +198,84 @@ function cDrumRows(hits: DrumStepHit[]): string[] {
   return hits.map(h => `{ ${h.step}, ${PIECE_TO_C_ENUM[h.piece]}, ${h.velocity}, ${Math.round((h.prob ?? 1) * 100)}, ${h.durBeats ?? 0.24} }`);
 }
 
+// Share identical banks and patterns across all reachable row/timbre pairs.
+// Each stroke indexes two small dictionaries to keep the tables under 8 KiB.
+function cDrumFillTable(): string {
+  const hits = new Map<string, number>(), accents = new Map<string, number>();
+  const banks = new Map<string, number>(), spans = new Map<string, number>();
+  const strokes: string[] = [];
+  function byteId(table: Map<string, number>, row: string) {
+    if (!table.has(row)) {
+      if (table.size >= 256) throw new Error('Drum fill dictionary exceeds byte index');
+      table.set(row, table.size);
+    }
+    return table.get(row)!;
+  }
+  const routes = drumKits.map(kit => {
+    const families = new Set(Array.from({ length: 128 }, (_, pc) => classifyKitTimbre(kit, pc)));
+    return [...families].map(timbre => {
+      const ids = FILL_BANKS.map(bank => {
+        const variants = Array.from({ length: FILL_VARIANTS }, (_, i) => {
+          const pattern = drumFillRecipe(kit, timbre, bank, i).map(s => {
+            const pos = Math.round(s.beat * 12) | (s.unwarped ? 128 : 0);
+            const hit = byteId(hits, `{ ${pos}, ${PIECE_TO_C_ENUM[s.piece]} }`);
+            const accent = byteId(accents, `{ ${s.vel}, ${Math.round(s.dur * 100)} }`);
+            return `{ ${hit}, ${accent} }`;
+          });
+          // Four bits for stroke count, twelve for the first stroke index.
+          const key = pattern.join(',');
+          if (!spans.has(key)) {
+            if (pattern.length > 15 || strokes.length > 4095) throw new Error('Drum fill span overflow');
+            spans.set(key, (strokes.length << 4) | pattern.length);
+            strokes.push(...pattern);
+          }
+          return spans.get(key)!;
+        });
+        return byteId(banks, `{ ${variants.join(', ')} }`);
+      });
+      return `[KTF_${timbre.toUpperCase()}] = { ${ids.join(', ')} }`;
+    }).join(', ');
+  });
+  return `static const uint8_t ESP_RODATA fill_hits[][2] = { ${[...hits.keys()].join(', ')} };
+static const uint8_t ESP_RODATA fill_accents[][2] = { ${[...accents.keys()].join(', ')} };
+static const uint8_t ESP_RODATA fill_rows[][2] = { ${strokes.join(', ')} };
+static const uint16_t ESP_RODATA fill_spans[][FILL_VARIANTS] = { ${[...banks.keys()].join(', ')} };
+static const uint8_t ESP_RODATA fill_routes[][KTF_FULL_ACOUSTIC + 1][FILL_ROW_COUNT] = {
+    { ${routes.join(' },\n    { ')} }
+};`;
+}
+
 // The native templates and passing ii–V mutations use these written chord lengths.
 const recipeBeats = [1, 2, 4, 8, 1.5, 2.5, 6, 16];
+const MAX_BASS_PATTERNS = 4;
 function cBassRow(p: BassStroke): string {
   return `{ ${Math.round(p.beat * 4)}, B_${p.degree.toUpperCase()}, ${p.accent}, ${Math.round(p.chance * 100)}, ${p.gate} }`;
 }
-const bassTable = cPatternTable('bass', 'BassStroke', GROOVE_MODES.flatMap(g =>
-  recipeBeats.map(beats => bassPattern(g, beats).map(cBassRow))));
+const bassTable = cPatternTable('bass', 'BassStroke', GROOVE_MODES.flatMap(g => {
+  const pool = GROOVE_BASS_PATTERNS[g];
+  return Array.from({ length: MAX_BASS_PATTERNS }, (_, pidx) =>
+    recipeBeats.map(beats => bassPattern(g, beats, pidx % pool.length).map(cBassRow))
+  ).flat();
+}));
 const bassSimpleTable = cPatternTable('bass_simple', 'BassStroke', GROOVE_MODES.flatMap(g =>
   recipeBeats.map(beats => bassPatternSimple(g, beats).map(cBassRow))));
+const bassFillTable = cPatternTable('bass_fill', 'BassStroke', BASS_FILL_ORDER.flatMap(fid =>
+  [false, true].map(jq => bassFillStrokes(fid, jq).map(cBassRow))));
 const kickBassGrooves = GROOVE_MODES.filter(g => GROOVE_MODE_META[g].contract.bassFeel === 'kick_lock');
 // A written chord can enter on any beat of an odd/even bar. Longer bass phrases repeat in 4-beat chunks.
 const kickBassRows: string[][] = [];
 const kickBassSimpleRows: string[][] = [];
 for (const g of kickBassGrooves) {
+  const pool = GROOVE_BASS_PATTERNS[g];
+  for (let pidx = 0; pidx < MAX_BASS_PATTERNS; pidx++) {
+    for (const variant of [0, 1] as const) {
+      for (let phase = 0; phase < 8; phase += 0.5) {
+        kickBassRows.push(kickBassPattern(g, variant, phase, false, pidx % pool.length).map(cBassRow));
+      }
+    }
+  }
   for (const variant of [0, 1] as const) {
     for (let phase = 0; phase < 8; phase += 0.5) {
-      kickBassRows.push(kickBassPattern(g, variant, phase).map(cBassRow));
       kickBassSimpleRows.push(kickBassPatternSimple(g, variant, phase).map(cBassRow));
     }
   }
@@ -317,6 +400,8 @@ typedef enum {
     COMP_FILL_SOLO_PIANO_TURNAROUND, COMP_FILL_CONTINUE_PHRASE
 } CompFillAction;
 
+typedef struct { uint8_t lo, hi; } BassRegister;
+
 typedef struct {
     GrooveGridMode grid;
     double swing_ratio;     /* AFE 2.0 8th/16th swing ratio */
@@ -325,6 +410,7 @@ typedef struct {
     double hat_offset_beats;
     double bass_pocket_offset_beats;
     uint8_t piano_program;  /* 0=Grand Piano, 4=Rhodes EP, 5=DX EP */
+    BassRegister bass_register;
     const char *label;
     BassFeelMode bass_feel;
     uint16_t bass_follow_mask;
@@ -547,7 +633,7 @@ _Static_assert(GROOVE_DRUM_KIT_COUNT  == 20, "Expected 20 authentic drummer kits
 _Static_assert(AUDITION_TEXTURE_COUNT == 3,  "Expected 3 Groove-audition piano textures");
 _Static_assert(sizeof(GrooveDrumKitEntry) <= 40, "GrooveDrumKitEntry (unified 20 kits + per-kit fills) must stay compact for ESP32-S3 Flash");
 
-typedef struct { uint8_t drum, tier, fill, entry, hold, approach, bridge_bar; } BarDirective;
+typedef struct { uint8_t drum, tier, fill, entry, hold, approach, bridge_bar, parts; } BarDirective;
 
 typedef enum { TSD_T = 1, TSD_S = 2, TSD_D = 3 } HarmonyTsdFunctionC;
 typedef enum {
@@ -605,6 +691,10 @@ static inline TonalTagC ttag_ton(int rel_tgt, bool tmin, uint8_t phase, uint8_t 
     int r = ((rel_tgt % 12) + 12) % 12;
     return (TonalTagC){ TTAG_TONICIZATION, (uint8_t)r, (uint8_t)((phase << 4) | (chain_len << 2) | (offset & 3u)), (uint8_t)(tmin ? 1u : 0u) };
 }
+static inline TonalTagC ttag_written_dom(int target, bool target_minor, bool minor, uint8_t offset) {
+    return target == 0 && target_minor == minor ? ttag_home_dom() :
+        ttag_ton(target, target_minor, TPHASE_DOM_V, 2, offset);
+}
 static inline TonalTagC ttag_shift(TonalTagC t, int shift) {
     if (t.kind == TTAG_MODE_SHIFT || t.kind == TTAG_TONICIZATION) {
         t.a = (uint8_t)(((int)t.a + shift % 12 + 12) % 12);
@@ -615,8 +705,19 @@ static inline bool lcolor_is_borrow(uint8_t c) {
     return c == LCOLOR_BORROWED || c == LCOLOR_BACKDOOR || c == LCOLOR_AEOLIAN;
 }
 
+/* Frozen L3 execution plan. Zero absolute ticks denote an unrestricted window. */
+typedef struct {
+    uint32_t release_tick, comp_end_tick, bass_entry_tick;
+    uint16_t kicks, solo, pulse, anchors, bass_rest_mask;
+    uint8_t kind, variation, cut, fill_mode, bar_in_sec, drum_pickup_step;
+    bool even:1, drum_sparse:1, band_stop:1, allow_micro_fill:1, allow_swell:1, allow_bass_approach:1;
+} RegularKickGrid;
+
 typedef struct {
     int cycle_index;
+    RegularKickGrid rhythm;
+    uint16_t planned_bar; /* 1-based, zero before planning */
+    uint8_t attack_once, split_seam;
     uint32_t pad_cut_tick;     /* absolute straight cut, zero for normal release */
     uint8_t pad_tier, pad_swell, pad_motion, pad_flags;
     uint8_t written_function;
@@ -629,7 +730,7 @@ typedef struct {
     uint8_t comp_stop_bar, backing_rest_bar;  /* 1-based, zero for no early release */
     uint8_t pedal_intent;       /* 0 dry, 1 sustain, 2 follow the last finger */
     uint16_t lift_by_100;       /* optional limit in hundredths of a beat */
-    uint16_t comp_pattern;      /* L1 base pattern, before authored companions */
+    uint16_t comp_pattern;      /* L3 base pattern, before authored companions */
     int16_t grid_shift_ticks;   /* signed 480 PPQN, shared by all renderers */
     int8_t bass_direction;
     uint8_t l2_module;             /* 1=approach, 2=borrowing, 3=passing */
@@ -753,8 +854,12 @@ typedef struct {
     uint16_t afe_pattern;
     uint8_t pop_b_kit_program; /* 0 = default (24 Electro), 16 = Power, 24 = Electro */
     enum { BASS_AUTO, BASS_ON, BASS_OFF } bass_mode;
-    uint8_t pad_mode; /* 0 = auto (complex + style-authentic sections, OFF in Jazz/simple), 1 = force ON, 2 = OFF */
-    uint8_t pad_program; /* 0 = auto by groove x major/minor, else native GM128 PC (16,42,48..53,88..92,94,95) */
+    uint8_t pad_mode; /* 0 = auto (section policy, off in Jazz), 1 = force ON, 2 = OFF */
+    uint8_t pad_program; /* 0 = auto from L1 whitelist, else native GM128 PC (16,42,48..53,88..92,94,95) */
+    /* Optional L1 instrument whitelist overrides (0 = auto from L1 groove whitelist). */
+    uint8_t comp_program_plus_one; /* 0 = auto, else GM128 program + 1 */
+    uint8_t bass_program; /* 0 = auto, else GM128 PC (32,33,34,35,38) */
+    uint8_t drum_program_plus_one; /* 0 = auto, else GM128 kit program + 1 */
     /* Zero selects the seeded style default. Explicit modes/templates are one-based. */
     uint8_t intro_mode, outro_mode, dynamic_arc;
     uint8_t tpl_a, tpl_b, tpl_c;
@@ -762,20 +867,29 @@ typedef struct {
     bool simple_texture; /* false = complex, true = simple (sparse COMP/Bass/Drum texture) */
 } GeneratorOptions;
 
-/* Suggested MIDI setup for the host on CH-MAP v3 BASS. */
+/* L1 Instrument Whitelist tables (const ESP_RODATA, single source for Comp/Bass/Drum/PAD). */
 typedef struct { uint8_t program, cc74, base_vel; } BassMidiProfile;
 static const BassMidiProfile ESP_RODATA BASS_MIDI_PROFILES[] = {
-    ${GROOVE_MODES.map(g => `{ ${BASS_STYLE_PROFILES[g].gmProgram}, ${bassBrightness(BASS_STYLE_PROFILES[g].timbre)}, ${BASS_STYLE_PROFILES[g].baseVelocity} }`).join(', ')}
+    ${GROOVE_MODES.map(g => {
+      const bass = resolveBassInstrument(g);
+      return `{ ${bass.program}, ${bass.cc74Cutoff}, ${bass.baseVelocity} }`;
+    }).join(', ')}
+};
+static const BassMidiProfile ESP_RODATA BASS_INSTRUMENT_CATALOG_C[${BASS_PROGRAM_ORDER.length}] = {
+${BASS_PROGRAM_ORDER.map(p => {
+  const s = BASS_INSTRUMENT_CATALOG[p];
+  return `    { ${s.program}u, ${s.cc74Cutoff}u, ${s.defaultBaseVelocity}u }`;
+}).join(',\n')}
 };
 
 typedef struct {
-    uint8_t program, max_voices, ceiling_midi, cc7, cc72, cc74, cc91, cc93, base_vel;
+    uint8_t program, max_voices, ceiling_midi, cc7, cc72, cc74, cc91, cc93, base_vel, solo_line;
 } PadProgramSpec;
 
 static const PadProgramSpec ESP_RODATA PAD_PROGRAMS[${PAD_PROGRAM_ORDER.length}] = {
 ${PAD_PROGRAM_ORDER.map(p => {
   const s = PAD_PROGRAM_CATALOG[p];
-  return `    { ${s.program}u, ${s.maxVoices}u, ${s.ceilingMidi}u, ${s.cc7Volume}u, ${s.cc72Release}u, ${s.cc74Cutoff}u, ${s.cc91Reverb}u, ${s.cc93Chorus}u, ${s.baseVelocity}u }`;
+  return `    { ${s.program}u, ${s.maxVoices}u, ${s.ceilingMidi}u, ${s.cc7Volume}u, ${s.cc72Release}u, ${s.cc74Cutoff}u, ${s.cc91Reverb}u, ${s.cc93Chorus}u, ${s.baseVelocity}u, ${s.soloLine ? 1 : 0}u }`;
 }).join(',\n')}
 };
 
@@ -784,15 +898,16 @@ typedef struct {
     uint8_t programs[4];
 } PadPoolSpan;
 
-static const PadPoolSpan ESP_RODATA GROOVE_PAD_POOLS[10][2] = {
+static const PadPoolSpan ESP_RODATA GROOVE_PAD_WHITELIST[10][2] = {
 ${GROOVE_MODES.map(g => {
-  const pair = GROOVE_PAD_POOLS[g];
+  const pair = GROOVE_PAD_WHITELIST[g];
   const fmt = (arr: readonly number[]) => `{ ${arr.length}u, { ${[0, 1, 2, 3].map(i => `${arr[i] ?? arr[0]}u`).join(', ')} } }`;
   return `    { ${fmt(pair[0])}, ${fmt(pair[1])} }`;
 }).join(',\n')}
 };
 
 /* ---- RAII-style Buffers using GNU __attribute__((cleanup)) ---- */
+enum { HARMONY_PLAN_SLOT_CAP = 320 };
 typedef struct {
     ChordSpec *items;
     size_t count;
@@ -847,19 +962,26 @@ static inline void drum_array_free(DrumArray *arr) {
     }
 }
 
-ATTR_WARN_UNUSED static inline bool chord_array_push(ChordArray *arr, ChordSpec item) {
-    if (unlikely(arr->count >= arr->capacity)) {
+ATTR_WARN_UNUSED static inline bool chord_array_reserve(ChordArray *arr, size_t need) {
+    if (need <= arr->capacity) return true;
 #ifdef HARMONY_FIXED_STORAGE
-        return false;
+    return false;
 #else
-        if (arr->fixed_capacity || arr->capacity > SIZE_MAX / (2 * sizeof(*arr->items))) return false;
-        size_t next_cap = arr->capacity == 0 ? 16 : arr->capacity * 2;
-        ChordSpec *next = (ChordSpec *)realloc(arr->items, next_cap * sizeof(ChordSpec));
-        if (unlikely(!next)) return false;
-        arr->items = next;
-        arr->capacity = next_cap;
+    if (arr->fixed_capacity || arr->capacity > SIZE_MAX / 2) return false;
+    size_t next_cap = arr->capacity == 0 ? 16 : arr->capacity * 2;
+    if (next_cap < need) next_cap = need;
+    if (next_cap > SIZE_MAX / sizeof(*arr->items)) return false;
+    ChordSpec *next = (ChordSpec *)realloc(arr->items, next_cap * sizeof(*arr->items));
+    if (unlikely(!next)) return false;
+    arr->items = next;
+    arr->capacity = next_cap;
+    return true;
 #endif
-    }
+}
+
+ATTR_WARN_UNUSED static inline bool chord_array_push(ChordArray *arr, ChordSpec item) {
+    if (unlikely(arr->count >= arr->capacity) &&
+        (arr->count == SIZE_MAX || !chord_array_reserve(arr, arr->count + 1u))) return false;
     arr->items[arr->count++] = item;
     return true;
 }
@@ -923,7 +1045,7 @@ ${GROOVE_MODES.map(g => {
   const meta = GROOVE_MODE_META[g], c = meta.contract;
   return `    [${meta.cEnumName}] = {
         GROOVE_${c.grid.toUpperCase()}, ${c.swingRatio}, ${c.rhLaybackBeats}, ${c.snareBackbeatLaybackBeats ?? 0}, ${c.hatOffsetBeats ?? 0}, ${c.bassPocketOffsetBeats},
-        ${c.pianoProgram ?? 0}, ${JSON.stringify(c.label)}, BASS_FEEL_${c.bassFeel.toUpperCase()},
+        ${defaultCompProgram(g, c.pianoProgram)}, {${c.bassRegisterMidi.join(', ')}}, ${JSON.stringify(c.label)}, BASS_FEEL_${c.bassFeel.toUpperCase()},
         ${c.bass_follow_mask}, ${c.bass_follow_mask_a}, ${c.bass_follow_mask_b}, ${c.drum_only_kick_mask}, ${c.drum_only_kick_mask_a}, ${c.drum_only_kick_mask_b},
         ${c.fillArchetype}, ${c.fillStartBeat}, COMP_FILL_${c.compFillAction.toUpperCase()}, ${cChordChangeRule(g)}
     }`;
@@ -1081,10 +1203,11 @@ fail:
 
 /* ---- Unified 3-Pillar Layer 2 Harmony Engine (Tonicization + Borrowing + Connectors) ----
  * Bit-exact C17 mirror of TS applyUnifiedLayer2Harmony():
- *   - Compact 24-byte slot descriptors keep ESP32-S3 stack frame well under 4KB (zero malloc/recursion)
+ *   - M2, M1 and M3 share fixed-size slot metadata and reuse the caller's score buffer.
  *   - Writes explicit 12-bit local chord_scale_intervals for downstream afe_comp / melody
  *   - Preserves authored non-diatonic slots & enforces zero dangling secondary-dominant obligations */
 #define L2_MAX_SLOTS 64u
+#define L2_SCALE_IONIAN        0xAB5u
 #define L2_SCALE_DORIAN        0x6ADu
 #define L2_SCALE_LYDIAN        0xAD5u
 #define L2_SCALE_MIXOLYDIAN    0x6B5u
@@ -1149,18 +1272,6 @@ static inline bool l2_allows_1st_inv_bass(bool want_1st, int dom_root, bool targ
     return step <= 2;
 }
 
-static inline int l2_eff_root(const ChordArray *base, const L2SlotPlan *plans, size_t idx) {
-    if (idx < L2_MAX_SLOTS && plans[idx].count > 0 && !plans[idx].keep_orig0)
-        return plans[idx].r0;
-    return base->items[idx].rel_root;
-}
-
-static inline ChordQualityId l2_eff_quality(const ChordArray *base, const L2SlotPlan *plans, size_t idx) {
-    if (idx < L2_MAX_SLOTS && plans[idx].count > 0 && !plans[idx].keep_orig0)
-        return (ChordQualityId)plans[idx].q0;
-    return base->items[idx].quality_id;
-}
-
 static inline bool quality_is_dim(ChordQualityId quality) {
     const ChordQualityContractSpec *ch = &CHORD_QUALITY_REGISTRY[quality];
     bool m3 = false, b5 = false;
@@ -1184,41 +1295,24 @@ static inline bool quality_is_dim7(ChordQualityId quality) {
     return m3 && b5 && d7;
 }
 
-static inline int l2_eff_bass(const ChordArray *base, const L2SlotPlan *plans, size_t idx, int key_root_pc) {
-    if (idx < L2_MAX_SLOTS && plans[idx].count > 0 && !plans[idx].keep_orig0)
-        return plans[idx].b0;
-    const ChordSpec *ch = &base->items[idx];
-    return ch->fixed_bass_plus_one
-        ? ((int)ch->fixed_bass_plus_one - 1 - key_root_pc + 12) % 12
-        : ch->rel_bass;
-}
-
-static inline bool l2_eff_is_root_pos(const ChordArray *base, const L2SlotPlan *plans, size_t idx, int key_root_pc) {
-    return l2_eff_bass(base, plans, idx, key_root_pc) == l2_eff_root(base, plans, idx);
-}
-
-static inline bool l2_eff_minor(const ChordArray *base, const L2SlotPlan *plans, size_t idx) {
-    return l2_is_minor_quality(l2_eff_quality(base, plans, idx));
-}
-
 static inline void l2_style_dom(int style, bool target_minor, bool use_subv, bool is_minor_key,
                                 ChordQualityId *out_q, uint16_t *out_sc, bool *out_3rd) {
     if (use_subv) {
-        *out_q = style == 1 ? QUAL_H44_ALT : QUAL_DOM9_SH11;
-        *out_sc = style == 1 ? L2_SCALE_ALTERED : L2_SCALE_LYDIAN_DOM;
+        *out_q = style == 1 ? QUAL_DOM13_SH11 : QUAL_DOM9_SH11;
+        *out_sc = L2_SCALE_LYDIAN_DOM;
         *out_3rd = false;
         return;
     }
     switch (style) {
     case 0:
-        *out_q = target_minor ? QUAL_DOM7SUS4 : QUAL_DOM9SUS4;
-        *out_sc = L2_SCALE_MIXOLYDIAN; *out_3rd = false; return;
+        *out_q = target_minor ? QUAL_DOM7_B13 : QUAL_DOM9;
+        *out_sc = target_minor ? L2_SCALE_MIXOLYDIAN_B6 : L2_SCALE_MIXOLYDIAN; *out_3rd = false; return;
     case 1:
         *out_q = target_minor ? QUAL_H44_ALT : QUAL_FULL_DOM13;
         *out_sc = target_minor ? L2_SCALE_ALTERED : L2_SCALE_MIXOLYDIAN; *out_3rd = false; return;
     case 2:
-        *out_q = target_minor ? QUAL_DOM7_SH9 : QUAL_FULL_DOM13;
-        *out_sc = target_minor ? L2_SCALE_HW_DIM : L2_SCALE_MIXOLYDIAN; *out_3rd = false; return;
+        *out_q = target_minor ? QUAL_DOM7_ALT : QUAL_FULL_DOM13;
+        *out_sc = target_minor ? L2_SCALE_ALTERED : L2_SCALE_MIXOLYDIAN; *out_3rd = false; return;
     case 3:
         *out_q = target_minor ? QUAL_DOM7 : QUAL_DOM9;
         *out_sc = target_minor ? L2_SCALE_MIXOLYDIAN_B6 : L2_SCALE_MIXOLYDIAN; *out_3rd = false; return;
@@ -1234,25 +1328,12 @@ static inline void l2_style_dom(int style, bool target_minor, bool use_subv, boo
     }
 }
 
-static inline void l2_sort_cands(L2Cand *cands, size_t cnt) {
-    for (size_t i = 1; i < cnt; ++i) {
-        L2Cand cur = cands[i];
-        size_t j = i;
-        while (j > 0 && (cands[j - 1].score < cur.score ||
-                         (cands[j - 1].score == cur.score && cands[j - 1].idx > cur.idx))) {
-            cands[j] = cands[j - 1];
-            --j;
-        }
-        cands[j] = cur;
-    }
-}
-
 static inline const char *l2_roman_str(uint8_t rk) {
     static const char *const ESP_RODATA tbl[] = {
         "V/X", "subV7", "V/X", "ii/X", "iv9", "iv6(9)", "bVII13", "bVII9#11",
         "bVImaj9", "bVIIadd9", "bVImaj7#11", "iim7b5", "IV13 (Dorian)", "IV9 (Dorian)",
         "V7sus4", "V7(#9)", "V7alt", "V7(b9)", "bIImaj7#11", "bVImaj9#11", "i6(9)", "#dim7->",
-        "V7", "IVmaj9", "V/3"
+        "V7", "IVmaj9", "V/3", "bIIImaj9", "Imaj9", "V7(b13)", "V7(#9,b13)"
     };
     return rk < (sizeof(tbl) / sizeof(tbl[0])) ? tbl[rk] : "V/X";
 }
@@ -1282,10 +1363,19 @@ static inline uint8_t resolve_effective_l2_mask(const GeneratorOptions *opts) {
                      ((sec > 0.0 || mod > 0.0) ? HARMONY_L2_CONNECTOR : 0u));
 }
 
+/* Preserve the host's source precision until each player quantizes the shared
+   energy. An early float cast rounds half-percent PAD velocities downward. */
+static inline void l2_set_energy(ChordSpec *dst, const ChordSpec *src, uint8_t lift_pct) {
+    static const double ESP_RODATA lift_tbl[] = {
+        0.0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, [8] = 0.08, [12] = 0.12
+    };
+    if (src->section_energy > 0 && lift_pct < sizeof(lift_tbl)/sizeof(lift_tbl[0]))
+        dst->section_energy = fmin(1.0, src->section_energy + lift_tbl[lift_pct]);
+}
+
 static inline ChordSpec l2_make_spec(const ChordSpec *src, double dur, uint8_t root, uint8_t bass,
                                      uint8_t qual, uint8_t cat, uint16_t scale, uint8_t lift_pct,
                                      uint8_t rk, uint8_t step, TonalTagC tonal_op) {
-    static const double ESP_RODATA lift_tbl[7] = { 0.0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06 };
     ChordSpec ch = make_chord_q(src->cycle_index, dur, root, bass, (ChordQualityId)qual,
                                 l2_roman_str(rk), (ChordCategory)cat, "L2");
     ch.harmony_step = step ? step : 2u;
@@ -1298,8 +1388,7 @@ static inline ChordSpec l2_make_spec(const ChordSpec *src, double dur, uint8_t r
     ch.section_label = src->section_label;
     ch.directive = src->directive;
     if (ch.harmony_step != 3u && src->modal_shift) ch.modal_shift = src->modal_shift;
-    if (src->section_energy > 0.0)
-        ch.section_energy = fmin(1.0, src->section_energy + lift_tbl[lift_pct < 7u ? lift_pct : 6u]);
+    l2_set_energy(&ch, src, lift_pct);
     return ch;
 }
 
@@ -1328,24 +1417,6 @@ static inline int l2_degree(const ChordSpec *ch) {
     return (ch->rel_root + 12 - ch->modal_shift) % 12;
 }
 
-static inline bool cz_is_diatonic(const ChordSpec *ch, bool is_minor) {
-    const uint16_t mask = is_minor ? 0x5ADu : 0xAB5u;
-    int degree = l2_degree(ch);
-    bool ok = (mask & (1u << degree)) != 0u;
-    if (ok) {
-        for (size_t k = 0; k < ch->interval_count; ++k) {
-            int pc = (degree + ch->intervals[k]) % 12;
-            if ((mask & (1u << pc)) == 0u) { ok = false; break; }
-        }
-    }
-    if (!ok && is_minor && degree == 7) {
-        if (ch->quality_id == QUAL_DOM7 || ch->quality_id == QUAL_DOM7SUS4 ||
-            ch->quality_id == QUAL_DOM9SUS4 || ch->quality_id == QUAL_DOM13SUS4)
-            return true;
-    }
-    return ok;
-}
-
 static inline bool quality_has_dom7(ChordQualityId quality) {
     const ChordQualityContractSpec *ch = &CHORD_QUALITY_REGISTRY[quality];
     bool m3 = false, b7 = false;
@@ -1359,14 +1430,31 @@ static inline bool quality_has_dom7(ChordQualityId quality) {
 
 static inline bool quality_has_dom7_sus(ChordQualityId quality) {
     const ChordQualityContractSpec *ch = &CHORD_QUALITY_REGISTRY[quality];
-    bool m3 = false, p4 = false, b7 = false;
+    bool p4 = false, b7 = false;
     for (size_t k = 0; k < ch->interval_count; ++k) {
         int iv = ch->intervals[k] % 12;
-        if (iv == 4) m3 = true;
+        if (iv == 3 || iv == 4) return false;
         if (iv == 5) p4 = true;
         if (iv == 10) b7 = true;
     }
-    return !m3 && p4 && b7;
+    return p4 && b7;
+}
+
+static inline bool cz_is_diatonic(const ChordSpec *ch, bool is_minor) {
+    const uint16_t mask = is_minor ? 0x5ADu : 0xAB5u;
+    int degree = l2_degree(ch);
+    bool ok = (mask & (1u << degree)) != 0u;
+    if (ok) {
+        for (size_t k = 0; k < ch->interval_count; ++k) {
+            int pc = (degree + ch->intervals[k]) % 12;
+            if ((mask & (1u << pc)) == 0u) { ok = false; break; }
+        }
+    }
+    if (!ok && is_minor && degree == 7) {
+        if (quality_has_dom7(ch->quality_id) || quality_has_dom7_sus(ch->quality_id))
+            return true;
+    }
+    return ok;
 }
 
 static inline bool l2_is_cadence_landing(const ChordArray *base, size_t idx, bool is_minor) {
@@ -1409,7 +1497,8 @@ static inline bool slot_is_authored_parallel_borrow_c(int rel_root, int rel_bass
     if (category == CAT_PASSING_CHROMATIC) {
         bool is_dim = quality_is_dim(quality);
         bool is_min_ii = l2_has_iv(quality, 3) && !has_m3;
-        if (is_dim || is_min_ii || all_tones_in) return false;
+        bool is_pass_dom = has_m3 && has_b7;
+        if (is_dim || is_min_ii || is_pass_dom || all_tones_in) return false;
     }
     return true;
 }
@@ -1441,7 +1530,13 @@ static inline void analyze_clean_zones_c(const ChordArray *base, size_t n, int k
                                          bool is_minor, int seam_target_root, CleanZoneAnalysisC *out) {
     memset(out, 0, sizeof(*out));
     uint8_t is_color[L2_MAX_SLOTS];
+    uint8_t slot_bar[L2_MAX_SLOTS];
     memset(is_color, 0, n);
+    double beat_cursor = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+        slot_bar[i] = (uint8_t)((int)((beat_cursor + 1e-6) / 4.0));
+        beat_cursor += base->items[i].duration_beats;
+    }
 
     for (size_t i = 0; i < n; ++i) {
         const ChordSpec *bp = &base->items[i];
@@ -1449,9 +1544,17 @@ static inline void analyze_clean_zones_c(const ChordArray *base, size_t n, int k
             is_color[i] = 1u;
             out->zones[i] = CLEAN_ZONE_FROZEN;
             ++out->authored_color;
-            if (bp->category == CAT_SECONDARY_DOMINANT) ++out->authored_tonicize;
-            else if (bp->category == CAT_PASSING_CHROMATIC) ++out->authored_chromatic;
+            if (bp->category == CAT_SECONDARY_DOMINANT || bp->l2_module == 1u) ++out->authored_tonicize;
+            else if (bp->category == CAT_PASSING_CHROMATIC || bp->l2_module == 3u) ++out->authored_chromatic;
             else ++out->authored_borrow;
+        } else if (bp->l2_module == 1u) {
+            is_color[i] = 1u;
+            out->zones[i] = CLEAN_ZONE_FROZEN;
+            ++out->authored_color;
+            ++out->authored_tonicize;
+        } else if (bp->l2_module == 3u) {
+            out->zones[i] = CLEAN_ZONE_FROZEN;
+            ++out->authored_chromatic;
         }
     }
 
@@ -1460,6 +1563,7 @@ static inline void analyze_clean_zones_c(const ChordArray *base, size_t n, int k
         const ChordSpec *cur = &base->items[i];
         if (i + 1u < n) {
             if (cur->category == CAT_SECONDARY_DOMINANT || cur->category == CAT_PASSING_CHROMATIC ||
+                cur->l2_module == 1u ||
                 l2_degree(cur) == 10 || l2_degree(cur) == 1 ||
                 (!is_minor && (l2_degree(cur) == 5 || l2_degree(cur) == 2))) {
                 out->zones[i + 1u] = CLEAN_ZONE_FROZEN;
@@ -1469,6 +1573,8 @@ static inline void analyze_clean_zones_c(const ChordArray *base, size_t n, int k
             const ChordSpec *prev = &base->items[i - 1u];
             bool cur_min = l2_is_minor_quality(cur->quality_id);
             bool prev_min = l2_is_minor_quality(prev->quality_id);
+            if (slot_bar[i] == slot_bar[i - 1u])
+                out->zones[i - 1u] = CLEAN_ZONE_FROZEN;
             if (!is_minor && l2_degree(cur) == 5 && cur_min && l2_degree(prev) == 5 && !prev_min)
                 out->zones[i - 1u] = CLEAN_ZONE_FROZEN;
             if (cur->category == CAT_SECONDARY_DOMINANT && prev->rel_root == (cur->rel_root + 7) % 12 && prev_min)
@@ -1518,15 +1624,192 @@ static inline void analyze_clean_zones_c(const ChordArray *base, size_t n, int k
     else out->tier = PURITY_RICH_COLORED;
 }
 
+static inline int pc12(int n) { return (n % 12 + 12) % 12; }
+
+/* Plan and render a complete M3 line from its lowest pitch class. */
+static inline int m3_line_low_midi(BassRegister reg, int low_pc, int span) {
+    int low = reg.lo + pc12(low_pc - reg.lo);
+    return low + span <= reg.hi ? low : -1;
+}
+
+static inline bool m3_apply_loop(ChordArray *out, size_t first, const GeneratorOptions *o, uint8_t mask);
+enum { REPRISE_SINGLE_VERSE = 4 }; /* Shared Step 2 budget, no first-pass draw or saved reprise. */
+
+static inline uint16_t l2_duration_h(const uint16_t *ends, size_t i) {
+    return (uint16_t)(ends[i] - (i ? ends[i - 1u] : 0u));
+}
+
+${borrowPlannerSource}
+${tonicizePlannerSource}
+
+/* The score is a view into the current section. Only uncommitted edits live in
+   plans. Original clean zones and per-slot permissions follow each split. */
+typedef struct {
+    ChordArray score;
+    L2SlotPlan plans[L2_MAX_SLOTS];
+    uint16_t beat_ends_h[L2_MAX_SLOTS];
+    uint8_t protect_target[L2_MAX_SLOTS], touched[L2_MAX_SLOTS];
+    uint8_t split_borrow[L2_MAX_SLOTS], m2_kind[L2_MAX_SLOTS];
+    uint8_t lift_pct[L2_MAX_SLOTS];
+    size_t first, used;
+    int seam_mode, seam_root, key_root_pc;
+    uint16_t last_bar_h;
+    bool entry_pickup;
+} L2SectionC;
+
+static inline bool l2_commit_stage(L2SectionC *s, CleanZoneAnalysisC *cz, ChordArray *out) {
+    const size_t n = s->score.count;
+    L2SlotPlan *plans = s->plans;
+    if (s->seam_mode >= 0) {
+        if (!s->entry_pickup || !plans[0].keep_orig0) plans[0].count = 0;
+        for (size_t i = 1; i < n; ++i) {
+            if ((s->seam_mode == SEAM_BUILDUP && s->beat_ends_h[i] > s->last_bar_h) ||
+                (s->seam_mode == SEAM_NONE && i + 1u == n)) plans[i].count = 0;
+        }
+    }
+
+    /* A two-bar cadence is one operation. Removing either slot can invalidate
+       a preceding obligation, so resolve all such dependencies before writing. */
+    bool changed;
+    do {
+        changed = false;
+        for (size_t i = 0; i < n; ++i) {
+            L2SlotPlan *p = &plans[i];
+            if (p->count && p->resolve_tgt >= 0) {
+                size_t j = (i + 1u) % n;
+                int root = !j && s->seam_root >= 0 ? s->seam_root :
+                    (plans[j].count && !plans[j].keep_orig0 ? plans[j].r0 : s->score.items[j].rel_root);
+                if (root != p->resolve_tgt) {
+                    p->count = 0;
+                    changed = true;
+                }
+            }
+            if (i && m2_is_pair(s->m2_kind[i]) && !!p->count != !!plans[i - 1u].count) {
+                p->count = plans[i - 1u].count = 0;
+                changed = true;
+            }
+        }
+    } while (changed);
+
+    size_t expanded = n, used = 0;
+    for (size_t i = 0; i < n; ++i) {
+        const L2SlotPlan *p = &plans[i];
+        if (!p->count) continue;
+        expanded += p->count == 2u;
+        if (i + 1u < n && m2_is_pair(s->m2_kind[i + 1u])) continue;
+        ++used;
+        if (s->m2_kind[i] == BK_IV_TO_IV_FULL && i) s->protect_target[i - 1u] = 1u;
+        if (p->resolve_tgt >= 0) s->protect_target[(i + 1u) % n] = 1u;
+    }
+    if (expanded > L2_MAX_SLOTS || s->first > SIZE_MAX - expanded) return false;
+    if (used || out->count == s->first) {
+        /* Rebind after reserve. The caller may already hold this section in
+           its output buffer, so shift it by just the number of new slots. */
+        const bool alias = out->items && s->score.items == out->items + s->first;
+        if (!chord_array_reserve(out, s->first + expanded)) return false;
+        ChordSpec *dst = out->items + s->first;
+        const ChordSpec *src = alias ? dst + (expanded - n) : s->score.items;
+        if (alias && expanded != n) memmove(dst + (expanded - n), dst, n * sizeof(*dst));
+        size_t j = 0;
+        for (size_t i = 0; i < n; ++i) {
+            const L2SlotPlan *p = &plans[i];
+            ChordSpec orig = src[i];
+            orig.rel_bass = cz_eff_bass(&orig, s->key_root_pc);
+            if (!p->count) {
+                dst[j++] = orig;
+                continue;
+            }
+            uint16_t duration = l2_duration_h(s->beat_ends_h, i);
+            uint16_t head = p->count == 2u ? p->split_half0 : duration;
+            /* Each lift is relative to the written chord. A second stage
+               adds only the increment beyond the color already heard. */
+            uint8_t prior = s->lift_pct[i];
+            uint8_t add0 = p->lift0 > prior ? (uint8_t)(p->lift0 - prior) : 0u;
+            uint8_t add1 = p->lift1 > prior ? (uint8_t)(p->lift1 - prior) : 0u;
+            if (p->keep_orig0) {
+                dst[j] = orig;
+                dst[j++].duration_beats = head * 0.5f;
+            } else {
+                dst[j++] = l2_make_spec(&orig, head * 0.5f, p->r0, p->b0, p->q0, p->cat0,
+                                         p->sc0, add0, p->roman_kind0, p->step0, p->ton0);
+            }
+            if (p->count == 2u) {
+                ChordSpec tail = l2_make_spec(&orig, (duration - head) * 0.5f, p->r1, p->b1, p->q1, p->cat1,
+                                              p->sc1, add1, p->roman_kind1, p->step1, p->ton1);
+                if (tail.l2_module == 1u && i + 1u < n && src[i + 1u].modal_shift)
+                    tail.modal_shift = src[i + 1u].modal_shift;
+                dst[j++] = tail;
+            }
+        }
+        out->count = s->first + expanded;
+        s->score = (ChordArray){dst, expanded, expanded, true};
+        s->used += used;
+
+        /* Expand in reverse so no unread source metadata gets overwritten. */
+        for (size_t i = n; i-- > 0;) {
+            const L2SlotPlan *p = &plans[i];
+            const bool split = p->count == 2u;
+            const size_t last = --j;
+            const uint16_t end_h = s->beat_ends_h[i];
+            const uint8_t prior = s->lift_pct[i];
+            const uint8_t lift0 = p->count && !p->keep_orig0 && p->lift0 > prior ? p->lift0 : prior;
+            s->lift_pct[last] = split ? (p->lift1 > prior ? p->lift1 : prior) : lift0;
+            cz->zones[last] = cz->zones[i];
+            s->protect_target[last] = s->protect_target[i];
+            s->touched[last] = s->touched[i] || p->count;
+            s->split_borrow[last] = !split && s->split_borrow[i] && s->touched[last];
+            s->beat_ends_h[last] = end_h;
+            if (split) {
+                --j;
+                cz->zones[j] = cz->zones[last];
+                s->protect_target[j] = s->protect_target[last];
+                s->touched[j] = 1u;
+                s->split_borrow[j] = 0u;
+                s->lift_pct[j] = lift0;
+                s->beat_ends_h[j] = (uint16_t)((i ? s->beat_ends_h[i - 1u] : 0u) + p->split_half0);
+            }
+        }
+    }
+    memset(s->plans, 0, expanded * sizeof(*plans));
+    memset(s->m2_kind, 0, expanded);
+    return true;
+}
+
+/* Prevent writes to a tagged chain while allowing a pivot into its unchanged ii. */
+static inline void protect_tonicizations_c(const ChordArray *base, uint8_t *protect_target,
+                                           bool loop, int seam_root) {
+    const size_t n = base->count;
+    for (size_t i = 0; i < n; ++i) {
+        const ChordSpec *ch = &base->items[i];
+        const TonalTagC tag = ch->tonal_op.kind ? ch->tonal_op : ch->authored_tag;
+        if (tag.kind != TTAG_TONICIZATION || (tag.b & 3u) != 1u) continue;
+        const size_t next = i + 1u == n && loop ? 0u : i + 1u;
+        const ChordSpec *target = next < n ? &base->items[next] : NULL;
+        if ((target ? target->rel_root : seam_root) != tag.a ||
+            (target && quality_is_dim(target->quality_id))) continue;
+        protect_target[i] = 1u;
+        if (target) protect_target[next] = 1u;
+        if (!i && !loop) continue;
+        const size_t prev = i ? i - 1u : n - 1u;
+        const ChordSpec *p = &base->items[prev];
+        const TonalTagC head = p->tonal_op.kind ? p->tonal_op : p->authored_tag;
+        if (head.kind == TTAG_TONICIZATION && (head.b & 3u) == 2u && head.a == tag.a)
+            protect_target[prev] = 1u;
+    }
+}
+
 static inline bool apply_section_layer2_harmony(const ChordArray *base, const GeneratorOptions *opts,
                                                    Mulberry32 *rng, uint8_t l2_mask,
                                                    bool is_minor_override, bool has_seam_target,
-                                                   int seam_root, int seam_bass, bool seam_minor,
-                                                   int seam_mode, bool intro_gentle_only,
-                                                   bool seam_is_dom7, bool is_domain_transition,
-                                                   bool next_is_outro, bool seam_only, ChordArray *out) {
+                                                   int seam_root, int seam_mode, bool seam_only,
+                                                   uint8_t reprise_stage, size_t inherited_used,
+                                                   size_t base_max_override, bool has_base_max_override,
+                                                   size_t *out_step2_used, size_t *out_base_max,
+                                                   ChordArray *out) {
     const size_t first = out->count;
-    const size_t n = base->count < L2_MAX_SLOTS ? base->count : L2_MAX_SLOTS;
+    size_t n = base->count;
+    if (out_step2_used) *out_step2_used = 0u;
+    if (out_base_max) *out_base_max = 0u;
     if (n == 0 || l2_mask == 0u) {
         for (size_t i = 0; i < base->count; ++i) {
             ChordSpec ch = base->items[i];
@@ -1537,26 +1820,31 @@ static inline bool apply_section_layer2_harmony(const ChordArray *base, const Ge
         return true;
     }
 
+    if (n > L2_MAX_SLOTS) goto fail;
+    L2SectionC stage = {
+        .score = *base, .first = first, .seam_mode = seam_mode,
+        .seam_root = has_seam_target ? seam_root : -1, .key_root_pc = opts->key_root_pc
+    };
+    base = &stage.score;
     const int style = (int)opts->groove_form / 2; /* 0=boombap, 1=jazz, 2=rnb, 3=pop, 4=pianosong */
     const bool is_minor = is_minor_override;
     CleanZoneAnalysisC cz;
     analyze_clean_zones_c(base, n, opts->key_root_pc, is_minor, has_seam_target ? seam_root : -1, &cz);
+    protect_tonicizations_c(base, stage.protect_target, seam_mode < 0, stage.seam_root);
 
     const bool shifted = base->items[n-1].modal_shift != 0;
     const bool entry_pickup = shifted && n > 1 && !base->items[0].modal_shift && base->items[1].modal_shift &&
                               cz.zones[0] == CLEAN_ZONE_ANCHOR && base->items[0].duration_beats == 4;
     if (seam_mode >= 0 && !entry_pickup) cz.zones[0] = CLEAN_ZONE_FROZEN;
-    uint16_t beat_ends_h[L2_MAX_SLOTS]; /* half-beats */
-    uint8_t protect_target[L2_MAX_SLOTS];
-    L2SlotPlan plans[L2_MAX_SLOTS];
-    memset(protect_target, 0, n);
-    memset(plans, 0, n * sizeof(L2SlotPlan));
-
-    double total_beats = 0.0;
+    stage.entry_pickup = entry_pickup;
+    uint16_t *beat_ends_h = stage.beat_ends_h;
+    uint8_t *protect_target = stage.protect_target;
+    const uint8_t *touched = stage.touched;
+    L2SlotPlan *plans = stage.plans;
+    uint16_t total_h = 0;
     for (size_t i = 0; i < n; ++i) {
-        total_beats += base->items[i].duration_beats;
-        beat_ends_h[i] = (uint16_t)lround(total_beats * 2.0);
-        plans[i].resolve_tgt = -1;
+        total_h += (uint16_t)((float)base->items[i].duration_beats * 2.0f + 0.5f);
+        beat_ends_h[i] = total_h;
         if (i && is_minor && l2_degree(&base->items[i-1]) == 7 && !l2_degree(&base->items[i]) &&
             quality_has_dom7(base->items[i-1].quality_id)) protect_target[i] = 1;
         if (i > 0 && base->items[i - 1].category == CAT_SECONDARY_DOMINANT) {
@@ -1565,15 +1853,13 @@ static inline bool apply_section_layer2_harmony(const ChordArray *base, const Ge
                 protect_target[i] = 1u;
         }
     }
-    int total_bars = (int)lround(total_beats / 4.0);
+    int total_bars = (total_h + 4u) / 8u;
     if (total_bars < 1) total_bars = 1;
-
-    L2Cand cands[L2_MAX_SLOTS];
-    uint8_t chosen[8];
-    size_t step2_used = 0u;
+    const uint16_t seam_last_bar_h = total_h > 8u ? (uint16_t)(total_h - 8u) : 0u;
+    stage.last_bar_h = seam_last_bar_h;
 
     /* ---- V3: M2 borrow, M1 tonicize, M3 passing and seams ---- */
-    const size_t max_step2_total =
+    const size_t raw_max_step2_total =
         cz.tier == PURITY_RICH_COLORED ? 0u
         : cz.tier == PURITY_SEMI_CLEAN ? 1u
         : style == 0 ? (total_bars >= 12 ? 2u : 1u)
@@ -1581,156 +1867,124 @@ static inline bool apply_section_layer2_harmony(const ChordArray *base, const Ge
         : style == 3 ? (total_bars >= 8 ? 2u : 1u)
         : (total_bars >= 12 ? 3u : total_bars >= 8 ? 2u : 1u);
 
+    static const uint16_t first_clean_limit[] = { ${FIRST_PASS_CLEAN_LIMIT.join(',')} };
+    static const uint16_t first_ton_pref[] = { ${FIRST_PASS_TON_PREF.join(',')} };
+    const uint32_t stage_hash = ((opts->seed ^ ((uint32_t)(base->items[0].cycle_index + 1) * 0x9e3779b9u) ^ 0x52455052u) * 0x85ebca6bu);
+    const unsigned stage_byte = stage_hash >> 24;
+    size_t max_step2_total = raw_max_step2_total;
+    bool first_prefer_ton = false;
+    if (reprise_stage == REPRISE_SINGLE_VERSE) {
+        max_step2_total = raw_max_step2_total > 0u ? 1u : 0u;
+    } else if (reprise_stage == 1u) {
+        if (cz.tier == PURITY_PURE_CLEAN) {
+            max_step2_total = stage_byte < first_clean_limit[style] ? (raw_max_step2_total > 0u ? 1u : 0u) : 0u;
+        } else if (cz.tier == PURITY_SEMI_CLEAN) {
+            max_step2_total = stage_byte < ${FIRST_PASS_SEMI_LIMIT}u ? (raw_max_step2_total > 0u ? 1u : 0u) : 0u;
+        } else {
+            max_step2_total = 0u;
+        }
+        first_prefer_ton = max_step2_total > 0u && ((stage_hash >> 16) & 0xffu) < first_ton_pref[style];
+    } else if (reprise_stage == 2u) {
+        const size_t base_cap = has_base_max_override ? base_max_override : raw_max_step2_total;
+        const size_t rem = base_cap > inherited_used ? (base_cap - inherited_used) : 0u;
+        max_step2_total = raw_max_step2_total < rem ? raw_max_step2_total : rem;
+        if (inherited_used > 0u && max_step2_total > 1u) max_step2_total = 1u;
+    } else if (reprise_stage == 3u) {
+        max_step2_total = 0u;
+    }
+
     /* ---- STEP 2A · AXIS 2 (LOCAL SCOPE) · MODULE M2: MODAL BORROWING ---- */
-    static const uint8_t local_mode[2][17] = {
-        ${LOCAL_BORROW_MODE.map(row => '{' + row.join(',') + '}').join(',')}
-    };
-    uint8_t split_borrow[L2_MAX_SLOTS] = {0};
+    uint8_t *split_borrow = stage.split_borrow;
     const bool has_parallel_borrow = shifted || has_authored_parallel_borrow_specs_c(base, n, opts->key_root_pc, is_minor);
     const size_t raw_borrow_budget =
         ((l2_mask & HARMONY_L2_BORROW) == 0u || has_parallel_borrow) ? 0u
         : cz.tier == PURITY_PURE_CLEAN      ? (style != 0 && total_bars >= 12 ? 2u : 1u)
         : (cz.tier == PURITY_SEMI_CLEAN && cz.authored_borrow == 0u) ? 1u
                                             : 0u;
-    const size_t borrow_budget = raw_borrow_budget < max_step2_total ? raw_borrow_budget : max_step2_total;
+    const size_t borrow_budget = first_prefer_ton ? 0u
+        : (raw_borrow_budget < max_step2_total ? raw_borrow_budget : max_step2_total);
     if (borrow_budget > 0u) {
-        size_t cand_n = 0;
-        for (size_t i = 0; i < n; ++i) {
-            const ChordSpec *cur = &base->items[i];
-            if (cz.zones[i] != CLEAN_ZONE_CLEAN || cur->category != CAT_DIATONIC || protect_target[i]) continue;
-            if (seam_mode >= 0 && i + 1 == n && n > 3) continue;
-            if (seam_mode == SEAM_BUILDUP && beat_ends_h[i] >= (uint16_t)lround(2.0 * (total_beats - 4.0))) continue;
-            const ChordSpec *next_slot = (i + 1u < n) ? &base->items[i + 1u] : &base->items[0];
-            int next_r = (i + 1 == n && has_seam_target) ? seam_root : next_slot->rel_root;
-            double dur = cur->duration_beats;
-            bool is_phrase_start = i > 0 && (beat_ends_h[i - 1] % 32u == 0u);
-            bool is_cad_land = l2_is_cadence_landing(base, i, is_minor);
-            bool keep_db = is_phrase_start || is_cad_land;
-            int w = 0; uint8_t kind = 0;
-            if (!is_minor) {
-                const ChordSpec *prev_slot = i > 0u ? &base->items[i - 1u] : NULL;
-                bool can_pair_prev_ii =
-                    prev_slot != NULL &&
-                    prev_slot->rel_root == 2 &&
-                    prev_slot->duration_beats >= 4.0 &&
-                    prev_slot->category == CAT_DIATONIC &&
-                    cz.zones[i - 1u] == CLEAN_ZONE_CLEAN &&
-                    !protect_target[i - 1u] &&
-                    !l2_is_cadence_landing(base, i - 1u, is_minor);
-                if (!keep_db && cur->rel_root == 7 && next_r == 0 && dur >= 4.0 &&
-                    can_pair_prev_ii && (style == 1 || style == 2 || style == 4)) {
-                    w = 105; kind = 1;
-                } else if (!keep_db && prev_slot != NULL && prev_slot->rel_root == 5 &&
-                           cur->rel_root == 7 && next_r == 0 && dur >= 4.0) {
-                    w = 96; kind = 10;
-                } else if (i > 0 && cur->rel_root == 5 && next_r == 0 && dur >= 4.0) {
-                    w = 92; kind = 2;
-                } else if (!keep_db && i > 0 && cur->rel_root == 2 && next_r == 7 &&
-                           style != 3 && !l2_has_iv(next_slot->quality_id, 2)) {
-                    w = 72; kind = 3;
-                } else if (!keep_db && i > 0 && cur->rel_root == 9 && base->items[i - 1u].rel_root != 2 &&
-                           (next_r == 7 || next_r == 10 || next_r == 0) && dur >= 4.0 &&
-                           (style == 1 || style == 2 || style == 4)) {
-                    w = 50; kind = 5;
-                } else if (!keep_db && n <= 3 && cur->rel_root == 5 && next_r != 7 && dur >= 3.0) {
-                    w = 42; kind = 6;
-                }
-            } else {
-                if (i > 0 && cur->rel_root == 5 && next_r != 8 && next_r != 2 && dur >= 3.0) { w = 96; kind = style >= 3 ? 16 : 11; }
-                else if (!keep_db && i > 0 && (cur->rel_root == 2 || cur->rel_root == 5) && next_r == 7 && dur >= 4.0 &&
-                         (style == 1 || style == 2 || style == 4)) { w = 78; kind = 13; }
-                else if (i > 0 && cur->rel_root == 8 && (next_r == 10 || next_r == 7 || next_r == 0) && dur >= 3.0 &&
-                         (style == 1 || style == 2)) { w = 62; kind = 14; }
-                else if (i + 1 == n && seam_mode < 0 && cur->rel_root == 0 && dur >= 3.0) { w = 54; kind = 15; }
-            }
-            if (w > 0) {
-                cands[cand_n++] = (L2Cand){ (uint8_t)i, kind, (int16_t)(w * 100 + (int)(rng_next(rng) * 20.0)) };
-            }
-        }
-        l2_sort_cands(cands, cand_n);
-        uint8_t chosen_b[16], source_mode = 0;
-        size_t chosen_n = 0, borrow_used = 0;
-        const int min_dist = n <= 3 ? 1 : 2;
-        for (size_t k = 0; k < cand_n && borrow_used < borrow_budget; ++k) {
-            uint8_t ci = cands[k].idx;
-            uint8_t kind = cands[k].kind;
-            bool is_pair = kind == 1;
-            uint8_t mode = local_mode[is_minor][kind];
-            if (!mode || (source_mode && source_mode != mode) || protect_target[ci] || plans[ci].count) continue;
-            if ((is_pair || kind == 10) && (!ci || plans[ci-1].count || protect_target[ci-1])) continue;
-            bool close = false;
-            for (size_t j = 0; j < chosen_n; ++j) {
-                int d0 = (int)chosen_b[j] - (int)ci;
-                if (d0 < 0) d0 = -d0;
-                int d1 = is_pair ? ((int)chosen_b[j] - (int)(ci - 1)) : min_dist;
-                if (d1 < 0) d1 = -d1;
-                if (d0 < min_dist || (is_pair && d1 < min_dist)) { close = true; break; }
-            }
-            if (close) continue;
-            source_mode = mode;
-            if (kind == 10) protect_target[ci-1] = 1;
-            if (is_pair && chosen_n < 16u) chosen_b[chosen_n++] = (uint8_t)(ci - 1u);
-            if (chosen_n < 16u) chosen_b[chosen_n++] = ci;
+        const uint32_t sec_seed = opts->seed ^ ((uint32_t)(base->items[0].cycle_index + 1) * 0x9e3779b9u);
+        M2LocalCandC picks[8];
+        size_t pick_n = m2_plan_local_borrows_c(
+            base, n, &cz, beat_ends_h, protect_target,
+            style, is_minor, sec_seed, opts->key_root_pc,
+            borrow_budget, seam_mode, seam_last_bar_h,
+            has_seam_target, seam_root, picks, 8u);
 
-            const ChordSpec *cur = &base->items[ci];
-            uint8_t dur_h = (uint8_t)lround(cur->duration_beats * 2.0);
-            double roll = rng_next(rng);
+        for (size_t k = 0; k < pick_n; ++k) {
+            uint8_t ci = picks[k].idx;
+            uint8_t kind = picks[k].kind;
+            bool use_alt = picks[k].use_alt;
+            uint16_t dur_h = l2_duration_h(beat_ends_h, ci);
             L2SlotPlan *p = &plans[ci];
+            stage.m2_kind[ci] = kind;
 
-            if (kind == 1) {
+            if (kind == BK_BACKDOOR_2BAR) {
+                const M2BorrowSpanC pair = m2_borrow_pair(kind, style);
                 L2SlotPlan *pp = &plans[ci - 1u];
-                if (style == 2) {
-                    *pp = (L2SlotPlan){ .count = 1, .resolve_tgt = 10, .q0 = QUAL_M9, .r0 = 5, .b0 = 5,
-                        .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 2, .step0 = 2, .sc0 = L2_SCALE_DORIAN, .roman_kind0 = 4, .ton0 = ttag_color(LCOLOR_BACKDOOR) };
-                    *p = (L2SlotPlan){ .count = 1, .resolve_tgt = 0, .q0 = QUAL_FULL_DOM13, .r0 = 10, .b0 = 10,
-                        .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 4, .step0 = 2, .sc0 = L2_SCALE_LYDIAN_DOM, .roman_kind0 = 6, .ton0 = ttag_color(LCOLOR_BACKDOOR) };
-                } else if (style == 1) {
-                    if (roll < 0.70) {
-                        *pp = (L2SlotPlan){ .count = 1, .resolve_tgt = 10, .q0 = QUAL_M9, .r0 = 5, .b0 = 5,
-                            .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 2, .step0 = 2, .sc0 = L2_SCALE_DORIAN, .roman_kind0 = 4, .ton0 = ttag_color(LCOLOR_BACKDOOR) };
-                        *p = (L2SlotPlan){ .count = 1, .resolve_tgt = 0, .q0 = QUAL_DOM9_SH11, .r0 = 10, .b0 = 10,
-                            .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 4, .step0 = 2, .sc0 = L2_SCALE_LYDIAN_DOM, .roman_kind0 = 7, .ton0 = ttag_color(LCOLOR_BACKDOOR) };
-                    } else {
-                        *pp = (L2SlotPlan){ .count = 1, .resolve_tgt = 7, .q0 = QUAL_M7B5, .r0 = 2, .b0 = 2,
-                            .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 2, .step0 = 2, .sc0 = L2_SCALE_LOCRIAN_NAT2, .roman_kind0 = 11, .ton0 = ttag_color(LCOLOR_BORROWED) };
-                        *p = (L2SlotPlan){ .count = 1, .resolve_tgt = 0, .q0 = QUAL_H44_ALT, .r0 = 7, .b0 = 7,
-                            .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 4, .step0 = 2, .sc0 = L2_SCALE_ALTERED, .roman_kind0 = 16, .ton0 = ttag_color(LCOLOR_BORROWED) };
-                    }
-                } else {
-                    *pp = (L2SlotPlan){ .count = 1, .resolve_tgt = 7, .q0 = QUAL_M7B5, .r0 = 2, .b0 = 2,
-                        .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 2, .step0 = 2, .sc0 = L2_SCALE_LOCRIAN_NAT2, .roman_kind0 = 11, .ton0 = ttag_color(LCOLOR_BORROWED) };
-                    *p = (L2SlotPlan){ .count = 1, .resolve_tgt = 0, .q0 = QUAL_DOM7B9, .r0 = 7, .b0 = 7,
-                        .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 4, .step0 = 2, .sc0 = L2_SCALE_PHRYGIAN_DOM, .roman_kind0 = 17, .ton0 = ttag_color(LCOLOR_BORROWED) };
-                }
-                protect_target[((size_t)ci + 1u) % n] = 1u;
-            } else if (kind == 10) {
+                bool is_j = style == 1;
+                *pp = (L2SlotPlan){ .count = 1, .resolve_tgt = pair.tail_root, .q0 = (ChordQualityId)pair.head_quality, .r0 = pair.head_root, .b0 = pair.head_root,
+                    .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 2, .step0 = 2, .sc0 = L2_SCALE_DORIAN, .roman_kind0 = 4, .ton0 = ttag_color(LCOLOR_BACKDOOR) };
+                *p = (L2SlotPlan){ .count = 1, .resolve_tgt = 0,
+                    .q0 = (ChordQualityId)pair.tail_quality, .r0 = pair.tail_root, .b0 = pair.tail_root,
+                    .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 4, .step0 = 2, .sc0 = L2_SCALE_LYDIAN_DOM, .roman_kind0 = is_j ? 7 : 6, .ton0 = ttag_color(LCOLOR_BACKDOOR) };
+            } else if (kind == BK_MINOR_II_V_2BAR) {
+                const M2BorrowSpanC pair = m2_borrow_pair(kind, style);
+                L2SlotPlan *pp = &plans[ci - 1u];
+                bool is_j = style == 1;
+                *pp = (L2SlotPlan){ .count = 1, .resolve_tgt = pair.tail_root, .q0 = (ChordQualityId)pair.head_quality, .r0 = pair.head_root, .b0 = pair.head_root,
+                    .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 2, .step0 = 2, .sc0 = L2_SCALE_LOCRIAN_NAT2, .roman_kind0 = 11, .ton0 = ttag_color(LCOLOR_BORROWED) };
+                *p = (L2SlotPlan){ .count = 1, .resolve_tgt = 0,
+                    .q0 = (ChordQualityId)pair.tail_quality, .r0 = pair.tail_root, .b0 = pair.tail_root,
+                    .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 4, .step0 = 2,
+                    .sc0 = is_j ? L2_SCALE_ALTERED : L2_SCALE_PHRYGIAN_DOM, .roman_kind0 = is_j ? 16 : 17, .ton0 = ttag_color(LCOLOR_BORROWED) };
+            } else if (kind == BK_EPIC_2BAR) {
+                const M2BorrowSpanC pair = m2_borrow_pair(kind, style);
+                L2SlotPlan *pp = &plans[ci - 1u];
+                *pp = (L2SlotPlan){ .count = 1, .resolve_tgt = pair.tail_root, .q0 = (ChordQualityId)pair.head_quality, .r0 = pair.head_root, .b0 = pair.head_root,
+                    .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 3, .step0 = 2, .sc0 = L2_SCALE_LYDIAN, .roman_kind0 = 8, .ton0 = ttag_color(LCOLOR_AEOLIAN) };
+                *p = (L2SlotPlan){ .count = 1, .resolve_tgt = 0, .q0 = (ChordQualityId)pair.tail_quality, .r0 = pair.tail_root, .b0 = pair.tail_root,
+                    .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 4, .step0 = 2, .sc0 = L2_SCALE_MIXOLYDIAN, .roman_kind0 = 9, .ton0 = ttag_color(LCOLOR_AEOLIAN) };
+            } else if (kind == BK_IV_TO_IV_FULL) {
                 if (style == 2 || style == 1) {
                     bool is_j = style == 1;
                     *p = (L2SlotPlan){ .count = 2, .resolve_tgt = 0, .split_half0 = (uint8_t)(dur_h - 4),
                         .q0 = QUAL_M9, .r0 = 5, .b0 = 5, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 2, .step0 = 2, .sc0 = L2_SCALE_DORIAN, .roman_kind0 = 4, .ton0 = ttag_color(LCOLOR_BACKDOOR),
                         .q1 = is_j ? QUAL_DOM9_SH11 : QUAL_FULL_DOM13, .r1 = 10, .b1 = 10, .cat1 = CAT_MODAL_INTERCHANGE, .lift1 = 4, .step1 = 2, .sc1 = L2_SCALE_LYDIAN_DOM, .roman_kind1 = is_j ? 7 : 6, .ton1 = ttag_color(LCOLOR_BACKDOOR) };
                 } else {
-                    bool u69 = style == 4 || (style == 0 && roll < 0.5);
+                    bool u69 = style == 4 || (style == 0 && use_alt);
                     *p = (L2SlotPlan){ .count = 1, .resolve_tgt = 0,
                         .q0 = u69 ? QUAL_M6_9 : QUAL_M9, .r0 = 5, .b0 = 5, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 2, .step0 = 2,
                         .sc0 = u69 ? L2_SCALE_MELODIC_MIN : L2_SCALE_DORIAN, .roman_kind0 = u69 ? 5 : 4, .ton0 = ttag_color(LCOLOR_BORROWED) };
                 }
-            } else if (kind == 2) {
+            } else if (kind == BK_IV_IV_SPLIT) {
                 bool u69 = style == 4 || style == 1;
-                *p = (L2SlotPlan){ .count = 2, .keep_orig0 = 1, .resolve_tgt = -1, .split_half0 = (uint8_t)(dur_h - 4),
+                *p = (L2SlotPlan){ .count = 2, .keep_orig0 = 1, .resolve_tgt = 0, .split_half0 = (uint8_t)(dur_h - 4),
                     .q1 = u69 ? QUAL_M6_9 : QUAL_M9, .r1 = 5, .b1 = 5, .cat1 = CAT_MODAL_INTERCHANGE, .lift1 = 2, .step1 = 2,
                     .sc1 = u69 ? L2_SCALE_MELODIC_MIN : L2_SCALE_DORIAN, .roman_kind1 = u69 ? 5 : 4, .ton1 = ttag_color(LCOLOR_BORROWED) };
-            } else if (kind == 3) {
+            } else if (kind == BK_MIXOLYDIAN_BVII) {
+                *p = (L2SlotPlan){ .count = 1, .resolve_tgt = 0,
+                    .q0 = QUAL_ADD9, .r0 = 10, .b0 = 10, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 3, .step0 = 2,
+                    .sc0 = L2_SCALE_LYDIAN, .roman_kind0 = 9, .ton0 = ttag_color(LCOLOR_BORROWED) };
+            } else if (kind == BK_SINGLE_II_HDIM) {
+                *p = (L2SlotPlan){ .count = 1, .resolve_tgt = 7,
+                    .q0 = QUAL_M7B5, .r0 = 2, .b0 = 2, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 2, .step0 = 2,
+                    .sc0 = L2_SCALE_LOCRIAN_NAT2, .roman_kind0 = 11, .ton0 = ttag_color(LCOLOR_BORROWED) };
+            } else if (kind == BK_CLEAN_BVI) {
                 *p = (L2SlotPlan){ .count = 1, .resolve_tgt = -1,
-                    .q0 = QUAL_M7B5, .r0 = 2, .b0 = 2, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 2, .step0 = 2, .sc0 = L2_SCALE_LOCRIAN_NAT2, .roman_kind0 = 11, .ton0 = ttag_color(LCOLOR_BORROWED) };
-            } else if (kind == 5) {
+                    .q0 = QUAL_MAJ9, .r0 = 8, .b0 = 8, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 3, .step0 = 2,
+                    .sc0 = L2_SCALE_LYDIAN, .roman_kind0 = 8, .ton0 = ttag_color(LCOLOR_BORROWED) };
+            } else if (kind == BK_CHROMATIC_BIII) {
+                *p = (L2SlotPlan){ .count = 1, .resolve_tgt = 5,
+                    .q0 = QUAL_MAJ9, .r0 = 3, .b0 = 3, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 3, .step0 = 2,
+                    .sc0 = L2_SCALE_LYDIAN, .roman_kind0 = 25u, .ton0 = ttag_color(LCOLOR_BORROWED) };
+            } else if (kind == BK_SHORT_LOOP_IV) {
                 *p = (L2SlotPlan){ .count = 1, .resolve_tgt = -1,
-                    .q0 = QUAL_MAJ9, .r0 = 8, .b0 = 8, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 3, .step0 = 2, .sc0 = L2_SCALE_LYDIAN, .roman_kind0 = 8, .ton0 = ttag_color(LCOLOR_BORROWED) };
-            } else if (kind == 6) {
-                *p = (L2SlotPlan){ .count = 1, .resolve_tgt = -1,
-                    .q0 = QUAL_M9, .r0 = 5, .b0 = 5, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 2, .step0 = 2, .sc0 = L2_SCALE_DORIAN, .roman_kind0 = 4, .ton0 = ttag_color(LCOLOR_BORROWED) };
-            } else if (kind == 11 || kind == 16) {
-                if (kind == 16) {
+                    .q0 = QUAL_M9, .r0 = 5, .b0 = 5, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 2, .step0 = 2,
+                    .sc0 = L2_SCALE_DORIAN, .roman_kind0 = 4, .ton0 = ttag_color(LCOLOR_BORROWED) };
+            } else if (kind == BK_DORIAN_IV || kind == BK_PARALLEL_IV_MAJ) {
+                if (kind == BK_PARALLEL_IV_MAJ) {
                     *p = (L2SlotPlan){ .count = 1, .resolve_tgt = -1,
                         .q0 = QUAL_MAJ9, .r0 = 5, .b0 = 5, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 3, .step0 = 2,
                         .sc0 = L2_SCALE_LYDIAN, .roman_kind0 = 23u, .ton0 = ttag_color(LCOLOR_BORROWED) };
@@ -1740,24 +1994,26 @@ static inline bool apply_section_layer2_harmony(const ChordArray *base, const Ge
                         .q0 = u13 ? QUAL_FULL_DOM13 : QUAL_DOM9, .r0 = 5, .b0 = 5, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 3, .step0 = 2,
                         .sc0 = L2_SCALE_MIXOLYDIAN, .roman_kind0 = u13 ? 12 : 13, .ton0 = ttag_color(LCOLOR_BORROWED) };
                 }
-            } else if (kind == 13) {
+            } else if (kind == BK_NEAPOLITAN_BII) {
+                *p = (L2SlotPlan){ .count = 1, .resolve_tgt = 7,
+                    .q0 = QUAL_MAJ7_SH11, .r0 = 1, .b0 = 1, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 3, .step0 = 2,
+                    .sc0 = L2_SCALE_LYDIAN, .roman_kind0 = 18, .ton0 = ttag_color(LCOLOR_BORROWED) };
+            } else if (kind == BK_DORIAN_TONIC_I69) {
                 *p = (L2SlotPlan){ .count = 1, .resolve_tgt = -1,
-                    .q0 = QUAL_MAJ7_SH11, .r0 = 1, .b0 = 1, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 3, .step0 = 2, .sc0 = L2_SCALE_LYDIAN, .roman_kind0 = 18, .ton0 = ttag_color(LCOLOR_BORROWED) };
-            } else if (kind == 14) {
+                    .q0 = QUAL_M6_9, .r0 = 0, .b0 = 0, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 0, .step0 = 2,
+                    .sc0 = L2_SCALE_DORIAN, .roman_kind0 = 20, .ton0 = ttag_color(LCOLOR_BORROWED) };
+            } else if (kind == BK_PICARDY_I_MAJ) {
                 *p = (L2SlotPlan){ .count = 1, .resolve_tgt = -1,
-                    .q0 = QUAL_MAJ9_SH11, .r0 = 8, .b0 = 8, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 2, .step0 = 2, .sc0 = L2_SCALE_LYDIAN, .roman_kind0 = 19, .ton0 = ttag_color(LCOLOR_BORROWED) };
-            } else if (kind == 15) {
-                *p = (L2SlotPlan){ .count = 1, .resolve_tgt = -1,
-                    .q0 = QUAL_M6_9, .r0 = 0, .b0 = 0, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 0, .step0 = 2, .sc0 = L2_SCALE_DORIAN, .roman_kind0 = 20, .ton0 = ttag_color(LCOLOR_BORROWED) };
+                    .q0 = QUAL_MAJ9, .r0 = 0, .b0 = 0, .cat0 = CAT_MODAL_INTERCHANGE, .lift0 = 3, .step0 = 2,
+                    .sc0 = L2_SCALE_IONIAN, .roman_kind0 = 26u, .ton0 = ttag_color(LCOLOR_BORROWED) };
             }
-            if (kind == 2) p->resolve_tgt = 0;
-            if (kind == 3 || kind == 13) p->resolve_tgt = 7;
-            split_borrow[ci] = dur_h == 8 && (kind == 5 || kind == 11 || kind == 14 || kind == 16);
-            if (p->resolve_tgt >= 0) protect_target[((size_t)ci + 1u) % n] = 1u;
-            ++borrow_used;
-            ++step2_used;
+            split_borrow[ci] = dur_h == 8u &&
+                (kind == BK_CLEAN_BVI || kind == BK_CHROMATIC_BIII ||
+                 kind == BK_DORIAN_IV || kind == BK_DORIAN_TONIC_I69 || kind == BK_PARALLEL_IV_MAJ);
         }
     }
+    if (!l2_commit_stage(&stage, &cz, out)) goto fail;
+    n = base->count;
 
     /* ---- STEP 2B · MODULE M1: TONICIZATION (Natural-5th Full-Bar + True-Bass Guard + Stepwise ii-V) ---- */
     const size_t full_ton_budget =
@@ -1769,227 +2025,96 @@ static inline bool apply_section_layer2_harmony(const ChordArray *base, const Ge
         : cz.tier == PURITY_PURE_CLEAN        ? full_ton_budget
         : (cz.tier == PURITY_SEMI_CLEAN && cz.authored_tonicize == 0u) ? 1u
                                               : 0u;
+    bool has_mid_cut = false;
+    if (shifted) {
+        for (size_t i = 0; i + 1u < n; ++i) {
+            if (base->items[i].modal_shift != base->items[i + 1u].modal_shift) { has_mid_cut = true; break; }
+        }
+    }
     static const uint16_t overlay_limit[] = { ${OVERLAY_LIMIT.join(',')} };
     uint32_t salt = ((uint32_t)base->items[0].cycle_index + 1u) * 0x9e3779b9u;
     unsigned draw = ((opts->seed ^ salt) * 0x85ebca6bu) >> 24;
-    bool rest = seam_mode >= 0 && (shifted || step2_used) && draw >= overlay_limit[style];
-    const size_t ton_budget = rest ? 0 : shifted && raw_ton_budget > 1 ? 1 : raw_ton_budget;
+    bool rest = seam_mode >= 0 && (shifted || stage.used) && !has_mid_cut && draw >= overlay_limit[style];
+    const size_t base_ton_budget = rest ? 0u : (shifted && raw_ton_budget > 1u ? 1u : raw_ton_budget);
+    const size_t rem_ton = max_step2_total > stage.used ? (max_step2_total - stage.used) : 0u;
+    const size_t ton_budget = reprise_stage > 0u
+        ? (base_ton_budget < rem_ton ? base_ton_budget : rem_ton)
+        : base_ton_budget;
     if (ton_budget > 0u) {
-        size_t cand_n = 0;
-        for (size_t i = 0; i < n; ++i) {
-            const ChordSpec *cur = &base->items[i];
-            if ((plans[i].count && !split_borrow[i]) || cur->category != CAT_DIATONIC || protect_target[i]) continue;
-            if (i && plans[i-1].count &&
-                !(split_borrow[i-1] && is_minor && l2_degree(cur) == 7 && !plans[i].count &&
-                  l2_eff_root(base,plans,(i+1)%n) == cur->modal_shift && l2_eff_minor(base,plans,(i+1)%n))) continue;
-            if (cz_eff_bass(cur, opts->key_root_pc) != cur->rel_root) continue;
-            uint8_t z = cz.zones[i];
-            bool zone_ok = z == CLEAN_ZONE_CLEAN ||
-                           (cz.tier == PURITY_PURE_CLEAN && z == CLEAN_ZONE_ANCHOR && cur->duration_beats >= 4.0);
-            if (!zone_ok) continue;
-            if (i == 0 && cur->duration_beats < 3.0) continue;
-            if (i + 1 == n && (seam_mode >= 0 || n > 3)) continue;
-            if (seam_mode == SEAM_BUILDUP && beat_ends_h[i] >= (uint16_t)lround(2.0 * (total_beats - 4.0))) continue;
-            size_t t_idx = (i + 1) % n;
-            int t_root = l2_eff_root(base, plans, t_idx);
-            bool crossing = cur->modal_shift != base->items[t_idx].modal_shift;
-            if (t_root == l2_eff_root(base,plans,i) && !crossing) continue;
-            if (cz.zones[t_idx] == CLEAN_ZONE_FROZEN && !plans[t_idx].count) continue;
-            if (quality_is_dim(l2_eff_quality(base, plans, t_idx))) continue;
-            if (!l2_eff_is_root_pos(base, plans, t_idx, opts->key_root_pc)) continue;
-            int degree = (t_root + 12 - base->items[t_idx].modal_shift) % 12;
-            bool cadence = is_minor && l2_degree(cur) == 7 && t_root == cur->modal_shift &&
-                           l2_eff_minor(base,plans,t_idx) && !plans[i].count;
-            if (cadence) {
-                if (!style || (!l2_is_minor_quality(cur->quality_id) && !quality_has_dom7_sus(cur->quality_id)) ||
-                    cur->duration_beats < 4 || !i) continue;
-            } else if (!plans[i].count && quality_has_dom7(cur->quality_id) && (cur->rel_root+5)%12 == t_root) continue;
-            int w = 50;
-            if (!is_minor) {
-                if (degree == 9) w = 100;
-                else if (degree == 2) w = 95;
-                else if (degree == 5) w = 92;
-                else if (degree == 7) w = 88;
-                else if (degree == 0 && l2_degree(cur) != 7) w = 78;
-                else if (degree == 4) w = 65;
-            } else {
-                if (degree == 7) w = 100;
-                else if (degree == 5) w = 95;
-                else if (degree == 3) w = 90;
-                else if (degree == 8) w = 85;
-                else if (degree == 0 && l2_degree(cur) != 7) w = 82;
-                else if (degree == 10) w = 76;
-            }
-            if (l2_eff_root(base,plans,i) == (t_root + 7) % 12) w += 28;
-            if (crossing) w += 64;
-            else if (plans[t_idx].count || (t_idx+1 < n && protect_target[t_idx] && plans[t_idx+1].count)) w += 40;
-            else if (split_borrow[i]) w += 26;
-            if (cadence) w = l2_is_minor_quality(cur->quality_id) ? 168 : 122;
-            if (base->items[t_idx].modal_shift && !degree) w += 36;
-            if (beat_ends_h[i] % 32u == 0u && i + 1u < n) {
-                if (style == 1) w += 24;
-                else if (style == 2) w += 12;
-                else if (style == 0) w -= 18;
-            }
-            cands[cand_n++] = (L2Cand){ (uint8_t)i, (uint8_t)t_idx, (int16_t)(w * 100 + (int)(rng_next(rng) * 20.0)) };
-        }
-        l2_sort_cands(cands, cand_n);
-        size_t chosen_n = 0;
-        const int min_dist = n <= 3 ? 1 : 2;
-        for (size_t k = 0; k < cand_n && chosen_n < ton_budget; ++k) {
-            uint8_t ci = cands[k].idx;
-            bool close = false;
-            for (size_t j = 0; j < chosen_n; ++j) {
-                int d = (int)chosen[j] - (int)ci;
-                if (d < 0) d = -d;
-                if (d < min_dist) { close = true; break; }
-            }
-            if (close) continue;
+        const uint32_t sec_seed = opts->seed ^ ((uint32_t)(base->items[0].cycle_index + 1) * 0x9e3779b9u);
+        M1PickC picks[8];
+        size_t pick_n = m1_plan_tonicizations_c(
+            base, n, &cz, touched, split_borrow, beat_ends_h, protect_target,
+            style, is_minor, sec_seed, opts->key_root_pc,
+            ton_budget, total_bars, seam_mode, seam_last_bar_h,
+            opts->rhythmic_displacement, picks, 8u);
 
-            const ChordSpec *cur = &base->items[ci];
-            double dur = cur->duration_beats;
-            uint8_t dur_h = (uint8_t)lround(dur * 2.0);
-            uint8_t t_idx = cands[k].kind;
-            int t_root = l2_eff_root(base, plans, t_idx);
-            bool t_minor = l2_eff_minor(base, plans, t_idx);
-            bool donor = split_borrow[ci] != 0;
-            int source_root = l2_eff_root(base,plans,ci);
-            int cur_b = l2_eff_bass(base,plans,ci,opts->key_root_pc);
-            bool nat5 = source_root == (t_root + 7) % 12;
-            if (is_minor && l2_degree(cur) == 7 && t_root == cur->modal_shift && t_minor && !plans[ci].count) {
-                const bool delayed = quality_has_dom7_sus(cur->quality_id);
-                if (delayed && (plans[t_idx].count == 2 || base->items[t_idx].duration_beats < 4 ||
-                    (ci && (plans[ci-1].count == 2 || base->items[ci-1].duration_beats < 4)))) continue;
-                ChordQualityId q; uint16_t sc; bool inv;
-                l2_style_dom(style,true,false,true,&q,&sc,&inv);
-                static const uint8_t romans[] = {22,16,15,22,17};
-                L2SlotPlan *p = &plans[ci];
-                p->count = delayed ? 2 : 1;
+        for (size_t k = 0; k < pick_n; ++k) {
+            M1PickC pick = picks[k];
+            uint8_t ci = pick.idx;
+            uint8_t t_idx = pick.target_idx;
+            uint16_t dur_h = l2_duration_h(beat_ends_h, ci);
+            int t_root = base->items[t_idx].rel_root;
+            bool t_minor = l2_is_minor_quality(base->items[t_idx].quality_id);
+            L2SlotPlan *p = &plans[ci];
+
+            if (pick.action == TON_ACT_MINOR_CAD_WHOLE || pick.action == TON_ACT_MINOR_CAD_DELAYED) {
+                const bool delayed = pick.action == TON_ACT_MINOR_CAD_DELAYED;
+                static const uint8_t ESP_RODATA romans[5] = { 27u, 16u, 28u, 22u, 17u };
+                p->count = delayed ? 2u : 1u;
                 p->resolve_tgt = (int8_t)t_root;
                 if (delayed) {
-                    p->keep_orig0 = 1; p->split_half0 = dur_h - 4;
-                    p->q1 = q; p->r1 = source_root; p->b1 = cur_b; p->cat1 = CAT_DIATONIC;
-                    p->lift1 = 4; p->step1 = 2; p->sc1 = sc; p->roman_kind1 = romans[style];
-                    p->ton1 = ttag_home_dom();
+                    p->keep_orig0 = 1u; p->split_half0 = (uint8_t)(dur_h - 4u);
+                    p->q1 = pick.dom_quality; p->r1 = pick.dom_root; p->b1 = pick.dom_bass;
+                    p->cat1 = CAT_DIATONIC; p->lift1 = 4u; p->step1 = 2u; p->sc1 = pick.dom_scale;
+                    p->roman_kind1 = romans[style]; p->ton1 = ttag_home_dom();
                 } else {
-                    p->q0 = q; p->r0 = source_root; p->b0 = cur_b; p->cat0 = CAT_DIATONIC;
-                    p->lift0 = 4; p->step0 = 2; p->sc0 = sc; p->roman_kind0 = romans[style];
-                    p->ton0 = ttag_home_dom();
+                    p->q0 = pick.dom_quality; p->r0 = pick.dom_root; p->b0 = pick.dom_bass;
+                    p->cat0 = CAT_DIATONIC; p->lift0 = 4u; p->step0 = 2u; p->sc0 = pick.dom_scale;
+                    p->roman_kind0 = romans[style]; p->ton0 = ttag_home_dom();
                 }
-                protect_target[t_idx] = 1;
-                chosen[chosen_n++] = ci;
-                ++step2_used;
                 continue;
             }
 
-            bool is_ps = ci > 0 && (beat_ends_h[ci - 1] % 32u == 0u);
-            bool is_cl = l2_is_cadence_landing(base, ci, is_minor);
-            bool is_b4_anchor = total_bars >= 8 && beat_ends_h[ci] == 32u && (l2_degree(cur) == 9 || l2_degree(cur) == 0);
-            bool prot_full = donor || cur->modal_shift != base->items[t_idx].modal_shift || ci == 0 ||
-                cz.tier == PURITY_SEMI_CLEAN || is_ps || is_cl || is_b4_anchor || (cur->modal_shift && !l2_degree(cur));
-            unsigned roll = rng_percent(rng);
-            int plc = 1;
-            if (prot_full) {
-                if (dur_h < 6) continue;
-            } else if (nat5 && dur_h >= 6) {
-                if (style == 1) plc = roll < 55 ? 0 : roll < 80 ? 3 : 2;
-                else plc = style == 2 && roll >= 90 ? 2 : 0;
-            } else {
-                if (style == 1) plc = roll < 40 ? 2 : roll < 75 ? 3 : roll < 90 ? 1 : 0;
-                else if (style == 2) plc = roll < 90 ? 2 : 3;
-                else if (style >= 3 && roll >= 85) plc = 2;
-                if (dur_h < 6 && plc != 3) plc = 0;
-            }
-            if (plc == 2) {
-                if (ci == 0 || dur < 4.0 || prot_full) {
-                    plc = dur >= 3.0 ? 1 : 0;
-                } else {
-                    int ii_chk = (t_root + 2) % 12;
-                    int prev_r = l2_eff_root(base, plans, ci - 1);
-                    int prev_b = l2_eff_bass(base, plans, ci - 1, opts->key_root_pc);
-                    int d_down = (prev_b - ii_chk + 12) % 12;
-                    bool bass_ok = style == 1 ? d_down != 6 : d_down == 1 || d_down == 2 ||
-                        (style == 2 && (d_down == 10 || d_down == 11 || (ii_chk == source_root && d_down != 6)));
-                    if (ii_chk == prev_r || !bass_ok) plc = dur >= 3.0 ? 1 : 0;
-                }
-            }
-            if (plc == 3 && quality_has_dom7(l2_eff_quality(base, plans, t_idx))) {
-                plc = (nat5 && !prot_full) ? 0 : 1;
-            }
-            if ((plc == 0 || (plc == 3 && (nat5 || dur < 3.0))) && ci > 0 && dur >= 3.0) {
-                int cand_dr = plc == 3 ? (t_root + 1) % 12 : (t_root + 7) % 12;
-                int prev_r = l2_eff_root(base, plans, ci - 1);
-                int prev_b = l2_eff_bass(base, plans, ci - 1, opts->key_root_pc);
-                if (cand_dr == prev_r || ((cand_dr - prev_b + 12) % 12 == 6 && style != 1)) {
-                    plc = 1;
-                }
-            }
-            bool will_split = (plc == 1 || plc == 2 || (plc == 3 && !(nat5 || dur < 3.0)));
-            bool adj_split =
-                (ci > 0 && (base->items[ci - 1].duration_beats < 4.0 || plans[ci - 1].count == 2)) ||
-                ((size_t)ci + 1u < n && (base->items[ci + 1].duration_beats < 4.0 || plans[ci + 1].count == 2));
-            if (will_split && adj_split && style != 1) {
-                int cand_dr = (t_root + 7) % 12;
-                bool whole_ok = nat5 && !prot_full &&
-                    (ci == 0 || (cand_dr != l2_eff_root(base, plans, ci - 1) &&
-                                 (cand_dr - l2_eff_bass(base, plans, ci - 1, opts->key_root_pc) + 12) % 12 != 6));
-                if (whole_ok) plc = 0;
-                else continue;
-            }
+            bool use_sub = pick.action == TON_ACT_SUB_V_WHOLE || pick.action == TON_ACT_SUB_V_BACK_HALF;
+            uint8_t dom_cat = pick.is_home_target
+                ? (use_sub ? CAT_PASSING_CHROMATIC : CAT_DIATONIC)
+                : CAT_SECONDARY_DOMINANT;
+            uint8_t dom_rk = use_sub ? 1u : (pick.is_home_target ? 22u : 2u);
+            TonalTagC dom_tag = pick.is_home_target
+                ? (use_sub ? ttag_color(LCOLOR_TRITONE_HOME) : ttag_home_dom())
+                : ttag_ton(t_root, t_minor, use_sub ? TPHASE_SUB_V : TPHASE_DOM_V,
+                           pick.action == TON_ACT_II_V ? 3 : 2, 1);
 
-            bool use_sub = plc == 3;
-            uint8_t dom_root = (uint8_t)(use_sub ? (t_root + 1) % 12 : (t_root + 7) % 12);
-            if (source_root == (int)dom_root &&
-                (quality_has_dom7(cur->quality_id) || (style == 0 && quality_has_dom7_sus(cur->quality_id)))) continue;
-            ChordQualityId dq; uint16_t dsc; bool use3;
-            l2_style_dom(style, t_minor, use_sub, is_minor, &dq, &dsc, &use3);
-            int lead_prev_b = plc == 1 ? cur_b : plc == 2 ? (t_root + 2) % 12 : (ci > 0 ? l2_eff_bass(base, plans, ci - 1, opts->key_root_pc) : -1);
-            bool use1st = l2_allows_1st_inv_bass(use3, dom_root, l2_eff_is_root_pos(base, plans, t_idx, opts->key_root_pc),
-                                                 lead_prev_b, plc == 0 ? cur_b : -1);
-            uint8_t dom_bass = use1st ? (uint8_t)((dom_root + 4) % 12) : dom_root;
-            bool back_half = plc == 1 || (use_sub && !nat5 && dur >= 3);
-            if (back_half && (cur_b == dom_bass || (cur_b + 6) % 12 == dom_bass)) continue;
-            if (donor && plc != 1) continue;
-            chosen[chosen_n++] = ci;
-            L2SlotPlan *p = &plans[ci];
-
-            if (plc == 0) {
-                *p = (L2SlotPlan){ .count = 1, .resolve_tgt = (int8_t)t_root,
-                    .q0 = (uint8_t)dq, .r0 = dom_root, .b0 = dom_bass, .cat0 = CAT_SECONDARY_DOMINANT, .lift0 = 5, .step0 = 2, .sc0 = dsc, .roman_kind0 = 2,
-                    .ton0 = ttag_ton(t_root, t_minor, TPHASE_DOM_V, 2, 1) };
-            } else if (plc == 3) {
-                TonalTagC sub_tag = ttag_ton(t_root, t_minor, TPHASE_SUB_V, 2, 1);
-                if (nat5 || dur < 3.0) {
-                    *p = (L2SlotPlan){ .count = 1, .resolve_tgt = (int8_t)t_root,
-                        .q0 = (uint8_t)dq, .r0 = dom_root, .b0 = dom_bass, .cat0 = CAT_SECONDARY_DOMINANT, .lift0 = 5, .step0 = 2, .sc0 = dsc, .roman_kind0 = 1, .ton0 = sub_tag };
-                } else {
-                    bool sync = opts->rhythmic_displacement && style != 4 && dur == 4.0 && rng_next(rng) < 0.5;
-                    *p = (L2SlotPlan){ .count = 2, .keep_orig0 = 1, .resolve_tgt = (int8_t)t_root,
-                        .split_half0 = sync ? 5u : (uint8_t)(dur_h - 4),
-                        .q1 = (uint8_t)dq, .r1 = dom_root, .b1 = dom_bass, .cat1 = CAT_SECONDARY_DOMINANT, .lift1 = 6, .step1 = 2, .sc1 = dsc, .roman_kind1 = 1, .ton1 = sub_tag };
-                }
-            } else if (plc == 1) {
-                bool sync = !donor && opts->rhythmic_displacement && style != 4 && dur_h == 8 && rng_percent(rng) < 25;
-                /* Leave M2's q0, bass, scale and lift intact when sharing the bar. */
-                p->count = 2; p->keep_orig0 = !donor; p->resolve_tgt = (int8_t)t_root;
-                p->split_half0 = sync ? 5u : (uint8_t)(dur_h - 4);
-                p->q1 = dq; p->r1 = dom_root; p->b1 = dom_bass; p->cat1 = CAT_SECONDARY_DOMINANT;
-                p->lift1 = 6; p->step1 = 2; p->sc1 = dsc; p->roman_kind1 = 2;
-                p->ton1 = ttag_ton(t_root, t_minor, TPHASE_DOM_V, 2, 1);
-            } else {
+            if (pick.action == TON_ACT_WHOLE_V || pick.action == TON_ACT_SUB_V_WHOLE) {
+                *p = (L2SlotPlan){ .count = 1u, .resolve_tgt = (int8_t)t_root,
+                    .q0 = pick.dom_quality, .r0 = pick.dom_root, .b0 = pick.dom_bass,
+                    .cat0 = dom_cat, .lift0 = 5u, .step0 = 2u, .sc0 = pick.dom_scale,
+                    .roman_kind0 = dom_rk, .ton0 = dom_tag };
+            } else if (pick.action == TON_ACT_BACK_HALF_V || pick.action == TON_ACT_SUB_V_BACK_HALF) {
+                p->count = 2u;
+                p->keep_orig0 = 1u;
+                p->resolve_tgt = (int8_t)t_root;
+                p->split_half0 = pick.sync_anticipate ? 5u : (uint8_t)(dur_h - 4u);
+                p->q1 = pick.dom_quality; p->r1 = pick.dom_root; p->b1 = pick.dom_bass;
+                p->cat1 = dom_cat; p->lift1 = 6u; p->step1 = 2u; p->sc1 = pick.dom_scale;
+                p->roman_kind1 = dom_rk; p->ton1 = dom_tag;
+            } else if (pick.action == TON_ACT_II_V) {
                 uint8_t ii_root = (uint8_t)((t_root + 2) % 12);
-                *p = (L2SlotPlan){ .count = 2, .resolve_tgt = (int8_t)t_root, .split_half0 = (uint8_t)(dur_h / 2),
+                *p = (L2SlotPlan){ .count = 2u, .resolve_tgt = (int8_t)t_root,
+                    .split_half0 = (uint8_t)(dur_h / 2u),
                     .q0 = (uint8_t)(t_minor ? QUAL_M7B5 : QUAL_M7), .r0 = ii_root, .b0 = ii_root,
-                    .cat0 = CAT_PASSING_CHROMATIC, .lift0 = 3, .step0 = 2, .sc0 = t_minor ? L2_SCALE_LOCRIAN_NAT2 : L2_SCALE_DORIAN, .roman_kind0 = 3,
+                    .cat0 = CAT_PASSING_CHROMATIC, .lift0 = 3u, .step0 = 2u,
+                    .sc0 = t_minor ? L2_SCALE_LOCRIAN_NAT2 : L2_SCALE_DORIAN, .roman_kind0 = 3u,
                     .ton0 = ttag_ton(t_root, t_minor, TPHASE_PREP_II, 3, 2),
-                    .q1 = (uint8_t)dq, .r1 = dom_root, .b1 = dom_bass,
-                    .cat1 = CAT_SECONDARY_DOMINANT, .lift1 = 6, .step1 = 2, .sc1 = dsc, .roman_kind1 = 2,
-                    .ton1 = ttag_ton(t_root, t_minor, TPHASE_DOM_V, 3, 1) };
+                    .q1 = pick.dom_quality, .r1 = pick.dom_root, .b1 = pick.dom_bass,
+                    .cat1 = dom_cat, .lift1 = 6u, .step1 = 2u, .sc1 = pick.dom_scale,
+                    .roman_kind1 = dom_rk, .ton1 = dom_tag };
             }
-            protect_target[t_idx] = 1u;
-            ++step2_used;
         }
     }
+    if (!l2_commit_stage(&stage, &cz, out)) goto fail;
+    n = base->count;
 
     /* ---- STEP 2C · MODULE M3: PASSING CHORDS (M3-A #dim7-> + M3-B Safe Walkdown) ---- */
     {
@@ -1998,307 +2123,74 @@ static inline bool apply_section_layer2_harmony(const ChordArray *base, const Ge
             : cz.tier == PURITY_PURE_CLEAN ? 1u
             : (cz.tier == PURITY_SEMI_CLEAN && cz.authored_chromatic == 0u && (style == 1 || style == 2)) ? 1u
             : 0u;
-        const size_t rem_pass = max_step2_total > step2_used ? (max_step2_total - step2_used) : 0u;
+        const size_t rem_pass = max_step2_total > stage.used ? (max_step2_total - stage.used) : 0u;
         const size_t pass_budget = raw_pass < rem_pass ? raw_pass : rem_pass;
-        const size_t walk_budget = raw_pass && total_bars >= 8 ? 1 : pass_budget;
+        const size_t walk_budget = (max_step2_total == 0u || (reprise_stage > 0u && stage.used >= max_step2_total)) ? 0u
+            : (raw_pass && total_bars >= 8 ? 1u : pass_budget);
         if (walk_budget > 0u) {
             size_t pass_used = 0u;
-            const double pass_prob = style == 2 ? 0.50 : style == 1 ? 0.45 : style == 4 ? 0.35 : 0.25;
-            const uint16_t last_bar_h = total_beats > 4.0 ? (uint16_t)lround(2.0 * (total_beats - 4.0)) : 0u;
-            if (pass_budget && rng_next(rng) < pass_prob) {
+            const unsigned pass_pct = style == 2 ? 50u : style == 1 ? 45u : style == 4 ? 35u : 25u;
+            if (pass_budget && rng_percent(rng) < pass_pct) {
                 for (size_t i = 0; i + 1 < n && pass_used < pass_budget; ++i) {
-                    if (seam_mode >= 0 && (beat_ends_h[i] > last_bar_h || (seam_mode == SEAM_BUILDUP && beat_ends_h[i] >= last_bar_h))) continue;
+                    if (seam_mode >= 0 && (beat_ends_h[i] > seam_last_bar_h || (seam_mode == SEAM_BUILDUP && beat_ends_h[i] >= seam_last_bar_h))) continue;
                     const ChordSpec *cur = &base->items[i];
-                    if (plans[i].count != 0 || cz.zones[i] != CLEAN_ZONE_CLEAN || cz.zones[i + 1u] == CLEAN_ZONE_FROZEN ||
-                        cur->category != CAT_DIATONIC || protect_target[i] || cur->duration_beats < 4.0 ||
-                        !l2_eff_is_root_pos(base, plans, i, opts->key_root_pc)) continue;
-                    if (n > 3u && ((i > 0u && plans[i - 1u].count > 0) || (i + 1u < n && plans[i + 1u].count > 0))) continue;
+                    uint16_t dur_h = l2_duration_h(beat_ends_h, i);
+                    if (touched[i] || cz.zones[i] != CLEAN_ZONE_CLEAN || cz.zones[i + 1u] == CLEAN_ZONE_FROZEN ||
+                        cur->category != CAT_DIATONIC || protect_target[i] || dur_h < 8u ||
+                        cz_eff_bass(cur, opts->key_root_pc) != cur->rel_root) continue;
+                    if (n > 3u && ((i > 0u && touched[i - 1u]) || touched[i + 1u])) continue;
                     if (style == 3 && l2_degree(cur) != 5 && l2_degree(cur) != 0 && !(is_minor && l2_degree(cur) == 8)) continue;
-                    int n_root = l2_eff_root(base, plans, i + 1);
-                    if ((n_root - cur->rel_root + 12) % 12 != 2 || !l2_eff_is_root_pos(base, plans, i + 1, opts->key_root_pc) ||
-                        quality_is_dim(l2_eff_quality(base, plans, i + 1))) continue;
-                    uint8_t dur_h = (uint8_t)lround(cur->duration_beats * 2.0);
+                    const ChordSpec *next = &base->items[i + 1u];
+                    if ((next->rel_root - cur->rel_root + 12) % 12 != 2 ||
+                        cz_eff_bass(next, opts->key_root_pc) != next->rel_root || quality_is_dim(next->quality_id)) continue;
                     uint8_t pr = (uint8_t)((cur->rel_root + 1) % 12);
                     plans[i] = (L2SlotPlan){ .count = 2, .keep_orig0 = 1, .resolve_tgt = -1, .split_half0 = (uint8_t)(dur_h - 4),
                         .q1 = QUAL_DIM7, .r1 = pr, .b1 = pr, .cat1 = CAT_PASSING_CHROMATIC, .lift1 = 3, .step1 = 2, .sc1 = L2_SCALE_WH_DIM, .roman_kind1 = 21u, .ton1 = ttag_color(LCOLOR_PASSING) };
-                    protect_target[i + 1u] = 1u;
                     ++pass_used;
-                    ++step2_used;
                 }
             }
             if (pass_used < walk_budget && style >= 2 && cz.tier == PURITY_PURE_CLEAN) {
                 for (size_t i = 1u; i + 1u < n && pass_used < walk_budget; ++i) {
-                    if (seam_mode >= 0 && (beat_ends_h[i] > last_bar_h || (seam_mode == SEAM_BUILDUP && beat_ends_h[i] >= last_bar_h))) continue;
+                    if (seam_mode >= 0 && (beat_ends_h[i] > seam_last_bar_h || (seam_mode == SEAM_BUILDUP && beat_ends_h[i] >= seam_last_bar_h))) continue;
                     const ChordSpec *cur = &base->items[i];
-                    if (plans[i].count != 0 || cz.zones[i] != CLEAN_ZONE_CLEAN ||
-                        cur->category != CAT_DIATONIC || protect_target[i] || cur->duration_beats < 4.0 ||
-                        !l2_eff_is_root_pos(base, plans, i, opts->key_root_pc)) continue;
-                    if (n > 3u && ((i > 0u && plans[i - 1u].count > 0) || (i + 1u < n && plans[i + 1u].count > 0))) continue;
+                    if (touched[i] || cz.zones[i] != CLEAN_ZONE_CLEAN ||
+                        cur->category != CAT_DIATONIC || protect_target[i] || l2_duration_h(beat_ends_h, i) < 8u ||
+                        cz_eff_bass(cur, opts->key_root_pc) != cur->rel_root) continue;
+                    if (n > 3u && (touched[i - 1u] || touched[i + 1u])) continue;
                     bool cur_min = l2_is_minor_quality(cur->quality_id);
                     bool has_3rd = l2_has_iv(cur->quality_id, 3) || l2_has_iv(cur->quality_id, 4);
                     bool can_up_sus = !has_3rd && !cur_min && cur->quality_id == QUAL_SUS2 && !quality_has_dom7(cur->quality_id);
                     if (!has_3rd && !can_up_sus) continue;
                     int inv_b = (cur->rel_root + (cur_min ? 3 : 4)) % 12;
-                    int prev_b = l2_eff_bass(base, plans, i - 1u, opts->key_root_pc);
-                    int next_b = l2_eff_bass(base, plans, i + 1u, opts->key_root_pc);
+                    int prev_b = cz_eff_bass(&base->items[i - 1u], opts->key_root_pc);
+                    int next_b = cz_eff_bass(&base->items[i + 1u], opts->key_root_pc);
                     int dp = (prev_b - inv_b + 12) % 12;
                     int dn = (inv_b - next_b + 12) % 12;
                     if (!((dp == 1 || dp == 2) && (dn == 1 || dn == 2))) continue;
-                    if (33 + (opts->key_root_pc + next_b + 3) % 12 + dp + dn > 47) continue;
+                    if (m3_line_low_midi(MASTER_GROOVE_CONTRACTS[opts->groove_form].bass_register,
+                                         opts->key_root_pc + next_b, dp + dn) < 0) continue;
                     ChordQualityId nq = can_up_sus ? QUAL_ADD9_PAREN : cur->quality_id;
                     uint16_t nsc = can_up_sus ? 0u : cur->chord_scale_intervals;
                     plans[i] = (L2SlotPlan){ .count = 1, .resolve_tgt = -1,
                         .q0 = (uint8_t)nq, .r0 = (uint8_t)cur->rel_root, .b0 = (uint8_t)inv_b,
                         .cat0 = CAT_DIATONIC, .lift0 = 1, .step0 = 2, .sc0 = nsc, .roman_kind0 = 24u };
                     ++pass_used;
-                    ++step2_used;
                 }
             }
         }
     }
 
-    /* Fixed-point Step-2 boundary & obligation convergence BEFORE Step 3 Section Connectors */
-    for (int pass = 0; pass < 2; ++pass) {
-        if (pass == 1) {
-            if ((l2_mask & HARMONY_L2_CONNECTOR) == 0u) break;
-            /* ---- STEP 3: SECTION-TO-SECTION CONNECTORS ONLY (ALWAYS LAST!) ---- */
-            const size_t last = n - 1;
-            if (seam_mode < 0 || seam_mode == SEAM_GENTLE) {
-                const L2SlotPlan before_connector = plans[last];
-                int s_root = has_seam_target ? seam_root : l2_eff_root(base, plans, 0);
-                bool s_minor = has_seam_target ? seam_minor : l2_eff_minor(base, plans, 0);
-                bool s_is_dom7 = has_seam_target ? seam_is_dom7 : quality_has_dom7(l2_eff_quality(base, plans, 0));
-                bool s_root_pos = has_seam_target
-                    ? (seam_bass == seam_root)
-                    : l2_eff_is_root_pos(base, plans, 0, opts->key_root_pc);
-                const ChordSpec *cur = &base->items[last];
-                int cur_b = cz_eff_bass(cur, opts->key_root_pc);
-                int prev_bar_b = last > 0u ? l2_eff_bass(base, plans, last - 1u, opts->key_root_pc) : -1;
-                int tail_r = cur->rel_root;
-                ChordQualityId tail_q = cur->quality_id;
-                uint8_t tail_cat = (uint8_t)cur->category;
-                if (plans[last].count == 2) {
-                    tail_r = plans[last].r1; tail_q = (ChordQualityId)plans[last].q1; tail_cat = plans[last].cat1;
-                } else if (plans[last].count == 1 && !plans[last].keep_orig0) {
-                    tail_r = plans[last].r0; tail_q = (ChordQualityId)plans[last].q0; tail_cat = plans[last].cat0;
-                }
-                bool tail_is_dom_conn = quality_has_dom7(tail_q) || (style == 0 && quality_has_dom7_sus(tail_q));
-                bool already_conn =
-                    ((tail_r == (s_root + 7) % 12 || tail_r == (s_root + 1) % 12) && tail_is_dom_conn) ||
-                    (quality_is_dim7(tail_q) && (s_root - tail_r + 12) % 12 == 1) ||
-                    (tail_r == (s_root + 10) % 12 && quality_has_dom7(tail_q) && !l2_has_iv(tail_q, 1) && !s_minor);
-                bool is_orphan = !already_conn &&
-                    (quality_has_dom7(tail_q) || tail_cat == CAT_SECONDARY_DOMINANT) &&
-                    (tail_cat == CAT_SECONDARY_DOMINANT || has_seam_target);
-                bool is_same = has_seam_target && tail_r == s_root;
-                bool authored_color_ending =
-                    cz.tier == PURITY_RICH_COLORED &&
-                    cur->category != CAT_DIATONIC &&
-                    !is_orphan &&
-                    !is_same;
-                bool is_rep_tail = n >= 2u && plans[last].count == 0 && cur->duration_beats >= 4.0 &&
-                                   cur->rel_root == l2_eff_root(base, plans, last - 1u);
-                bool is_rep_tail_nat5 = is_rep_tail && cur->rel_root == (s_root + 7) % 12;
-
-                /* Helper macro-free inline computation for seam connector chord */
-                uint8_t cr = (uint8_t)((s_root + 7) % 12), cb_whole = cr, cb_split = cr, cb_c0 = cr;
-                uint8_t cc = CAT_SECONDARY_DOMINANT, rk = 2;
-                ChordQualityId cq = QUAL_DOM9; uint16_t csc = L2_SCALE_MIXOLYDIAN; int8_t ct = (int8_t)s_root;
-                TonalTagC cton = ttag_ton(s_root, s_minor, TPHASE_DOM_V, 2, 1);
-                if (style == 1 && !s_is_dom7) {
-                    cr = cb_whole = cb_split = cb_c0 = (uint8_t)((s_root + 1) % 12);
-                    cq = QUAL_FULL_DOM13; csc = L2_SCALE_LYDIAN_DOM; rk = 1;
-                    cton = ttag_ton(s_root, s_minor, TPHASE_SUB_V, 2, 1);
-                } else if (style == 2 && s_root == 0 && !is_minor) {
-                    cr = cb_whole = cb_split = cb_c0 = 10u;
-                    cq = QUAL_FULL_DOM13; csc = L2_SCALE_LYDIAN_DOM; cc = CAT_MODAL_INTERCHANGE; ct = -1; rk = 6;
-                    cton = ttag_color(LCOLOR_BACKDOOR);
-                } else {
-                    bool u3; l2_style_dom(style, s_minor, false, is_minor, &cq, &csc, &u3);
-                    cb_whole = l2_allows_1st_inv_bass(u3, cr, s_root_pos, prev_bar_b, cur_b) ? (uint8_t)((cr + 4) % 12) : cr;
-                    cb_split = l2_allows_1st_inv_bass(u3, cr, s_root_pos, cur_b, -1) ? (uint8_t)((cr + 4) % 12) : cr;
-                    int p0_b = plans[last].count > 0 && !plans[last].keep_orig0 ? (int)plans[last].b0 : cur_b;
-                    cb_c0 = l2_allows_1st_inv_bass(u3, cr, s_root_pos, p0_b, -1) ? (uint8_t)((cr + 4) % 12) : cr;
-                }
-
-                bool do_rep_nat5 = false;
-                if (has_seam_target) {
-                    int natural_diff = (s_root - tail_r + 12) % 12;
-                    bool is_nat_gentle = !is_orphan && !is_same && !is_rep_tail && !is_domain_transition &&
-                                         (tail_cat == CAT_DIATONIC || tail_cat == CAT_MODAL_INTERCHANGE) &&
-                                         (next_is_outro || (style != 1 && natural_diff != 6));
-                    bool allow_gentle = (!intro_gentle_only && !authored_color_ending && !is_nat_gentle) ||
-                                        is_orphan || is_same || is_domain_transition;
-                    if (!already_conn && allow_gentle) {
-                        double dur = cur->duration_beats;
-                        uint8_t dur_h = (uint8_t)lround(dur * 2.0);
-                        if (is_orphan) {
-                            if (plans[last].count == 2) {
-                                plans[last].q1 = (uint8_t)cq; plans[last].r1 = cr; plans[last].b1 = cb_c0;
-                                plans[last].cat1 = cc; plans[last].lift1 = 5; plans[last].step1 = 3; plans[last].sc1 = csc;
-                                plans[last].roman_kind1 = rk; plans[last].resolve_tgt = ct; plans[last].ton1 = cton;
-                            } else {
-                                plans[last] = (L2SlotPlan){ .count = 1, .resolve_tgt = ct,
-                                    .q0 = (uint8_t)cq, .r0 = cr, .b0 = cb_whole, .cat0 = cc, .lift0 = 5, .step0 = 3, .sc0 = csc, .roman_kind0 = rk, .ton0 = cton };
-                            }
-                        } else if (is_rep_tail_nat5) {
-                            do_rep_nat5 = true;
-                        } else if (is_rep_tail && is_same) {
-                            plans[last] = (L2SlotPlan){ .count = 1, .resolve_tgt = ct,
-                                .q0 = (uint8_t)cq, .r0 = cr, .b0 = cb_whole, .cat0 = cc, .lift0 = 5, .step0 = 3, .sc0 = csc, .roman_kind0 = rk, .ton0 = cton };
-                        } else if (plans[last].count == 0 && dur >= 3.0) {
-                            bool sync = opts->rhythmic_displacement && style != 4 && dur == 4.0 && rng_next(rng) < 0.35;
-                            plans[last] = (L2SlotPlan){ .count = 2, .keep_orig0 = 1, .resolve_tgt = ct,
-                                .split_half0 = sync ? 5u : (uint8_t)(dur_h - 4),
-                                .q1 = (uint8_t)cq, .r1 = cr, .b1 = cb_split, .cat1 = cc, .lift1 = 5, .step1 = 3, .sc1 = csc, .roman_kind1 = rk, .ton1 = cton };
-                        } else if (is_same && plans[last].count == 1 && dur >= 3.0) {
-                            bool sync = opts->rhythmic_displacement && style != 4 && dur == 4.0 && rng_next(rng) < 0.35;
-                            plans[last].count = 2;
-                            plans[last].split_half0 = sync ? 5u : (uint8_t)(dur_h - 4);
-                            plans[last].q1 = (uint8_t)cq; plans[last].r1 = cr; plans[last].b1 = cb_c0;
-                            plans[last].cat1 = cc; plans[last].lift1 = 5; plans[last].step1 = 3; plans[last].sc1 = csc;
-                            plans[last].roman_kind1 = rk; plans[last].resolve_tgt = ct; plans[last].ton1 = cton;
-                        } else if (is_same && plans[last].count == 0 && dur >= 2.0) {
-                            plans[last] = (L2SlotPlan){ .count = 1, .resolve_tgt = ct,
-                                .q0 = (uint8_t)cq, .r0 = cr, .b0 = cb_whole, .cat0 = cc, .lift0 = 5, .step0 = 3, .sc0 = csc, .roman_kind0 = rk, .ton0 = cton };
-                        }
-                    }
-                } else if (!already_conn && !cz.has_native_turnaround && plans[last].count == 0 &&
-                           cur->duration_beats >= 3.0 && cur->rel_root != s_root && !protect_target[last]) {
-                    if (is_rep_tail_nat5) {
-                        do_rep_nat5 = true;
-                    } else {
-                        double dur = cur->duration_beats;
-                        uint8_t dur_h = (uint8_t)lround(dur * 2.0);
-                        bool sync = opts->rhythmic_displacement && style != 4 && dur == 4.0 && rng_next(rng) < 0.35;
-                        plans[last] = (L2SlotPlan){ .count = 2, .keep_orig0 = 1, .resolve_tgt = ct,
-                            .split_half0 = sync ? 5u : (uint8_t)(dur_h - 4),
-                            .q1 = (uint8_t)cq, .r1 = cr, .b1 = cb_split, .cat1 = cc, .lift1 = 5, .step1 = 3, .sc1 = csc, .roman_kind1 = rk, .ton1 = cton };
-                    }
-                }
-
-                if (do_rep_nat5) {
-                    uint8_t dur_h = (uint8_t)lround(cur->duration_beats * 2.0);
-                    uint8_t dr = (uint8_t)cur->rel_root;
-                    uint8_t inv_b = (uint8_t)((dr + 4) % 12);
-                    if (style == 1 || style == 2) {
-                        uint8_t ii_r = (uint8_t)((s_root + 2) % 12);
-                        ChordQualityId dq2; uint16_t dsc2; bool u32;
-                        l2_style_dom(style, s_minor, false, is_minor, &dq2, &dsc2, &u32);
-                        plans[last] = (L2SlotPlan){ .count = 2, .resolve_tgt = (int8_t)s_root, .split_half0 = (uint8_t)(dur_h / 2),
-                            .q0 = (uint8_t)(s_minor ? QUAL_M7B5 : QUAL_M9), .r0 = ii_r, .b0 = ii_r,
-                            .cat0 = CAT_PASSING_CHROMATIC, .lift0 = 3, .step0 = 3, .sc0 = s_minor ? L2_SCALE_LOCRIAN_NAT2 : L2_SCALE_DORIAN, .roman_kind0 = 3,
-                            .ton0 = ttag_ton(s_root, s_minor, TPHASE_PREP_II, 3, 2),
-                            .q1 = (uint8_t)dq2, .r1 = dr, .b1 = dr,
-                            .cat1 = CAT_SECONDARY_DOMINANT, .lift1 = 5, .step1 = 3, .sc1 = dsc2, .roman_kind1 = 2,
-                            .ton1 = ttag_ton(s_root, s_minor, TPHASE_DOM_V, 3, 1) };
-                    } else if (style == 0) {
-                        plans[last] = (L2SlotPlan){ .count = 1, .resolve_tgt = (int8_t)s_root,
-                            .q0 = (uint8_t)(s_minor ? QUAL_DOM7SUS4 : QUAL_DOM9SUS4), .r0 = dr, .b0 = dr,
-                            .cat0 = CAT_SECONDARY_DOMINANT, .lift0 = 4, .step0 = 3, .sc0 = L2_SCALE_MIXOLYDIAN, .roman_kind0 = 2,
-                            .ton0 = ttag_ton(s_root, s_minor, TPHASE_DOM_V, 2, 1) };
-                    } else {
-                        bool keep3 = cur_b == (int)inv_b || l2_allows_1st_inv_bass(true, dr, s_root_pos, prev_bar_b, cur_b);
-                        uint8_t db = (keep3 && s_root_pos) ? inv_b : dr;
-                        plans[last] = (L2SlotPlan){ .count = 1, .resolve_tgt = (int8_t)s_root,
-                            .q0 = QUAL_DOM7, .r0 = dr, .b0 = db,
-                            .cat0 = CAT_SECONDARY_DOMINANT, .lift0 = 4, .step0 = 3,
-                            .sc0 = s_minor ? L2_SCALE_MIXOLYDIAN_B6 : L2_SCALE_MIXOLYDIAN, .roman_kind0 = 2,
-                            .ton0 = ttag_ton(s_root, s_minor, TPHASE_DOM_V, 2, 1) };
-                    }
-                }
-
-                if (last && plans[last].count && !plans[last].keep_orig0 && plans[last].step0 == 3) {
-                    L2SlotPlan prev = plans[last-1];
-                    ChordQualityId q = prev.count == 2 ? (ChordQualityId)prev.q1 : l2_eff_quality(base,plans,last-1);
-                    if (quality_has_dom7(q) || quality_has_dom7_sus(q) || prev.resolve_tgt >= 0 ||
-                        (prev.count == 1 && prev.roman_kind0 == 24) || (prev.count == 2 && prev.roman_kind1 == 21)) {
-                        L2SlotPlan p = plans[last];
-                        if (cur->duration_beats >= 4 && !before_connector.count && p.count == 1) {
-                            plans[last] = (L2SlotPlan){.count=2, .keep_orig0=1, .resolve_tgt=p.resolve_tgt,
-                                .split_half0=(uint8_t)(cur->duration_beats*2-4), .q1=p.q0, .r1=p.r0, .b1=p.b0,
-                                .cat1=p.cat0, .lift1=p.lift0, .step1=3, .sc1=p.sc0, .roman_kind1=p.roman_kind0, .ton1=p.ton0};
-                        } else plans[last] = before_connector;
-                    }
-                }
-            }
-        }
-
-        if (seam_mode >= 0) {
-            if (!entry_pickup || !plans[0].keep_orig0) {
-                plans[0].count = 0;
-                plans[0].resolve_tgt = -1;
-            }
-            for (size_t i = 1; i < n; ++i) {
-                if ((seam_mode == SEAM_BUILDUP && beat_ends_h[i] > (uint16_t)lround(2.0 * (total_beats - 4.0))) ||
-                    (seam_mode == SEAM_NONE && i + 1 == n)) {
-                    plans[i].count = 0;
-                    plans[i].resolve_tgt = -1;
-                }
-            }
-        }
-        bool changed = true;
-        while (changed) {
-            changed = false;
-            for (size_t i = 0; i < n; ++i) {
-                if (plans[i].count > 0 && plans[i].resolve_tgt >= 0) {
-                    int nr = (i + 1 == n && has_seam_target) ? seam_root : l2_eff_root(base, plans, (i + 1) % n);
-                    if (nr != plans[i].resolve_tgt) {
-                        plans[i].count = 0;
-                        plans[i].resolve_tgt = -1;
-                        changed = true;
-                    }
-                }
-            }
-        }
-    }
-
-    /* Expand a section in its caller's output buffer. Shift by exactly the number
-       of split slots so reads stay ahead of writes, including fixed PSRAM buffers. */
-    ChordArray source_view;
-    if (out->items && base->items == out->items + first) {
-        size_t extra = 0;
-        for (size_t i=0; i<n; ++i) extra += plans[i].count == 2;
-        const size_t needed = first + base->count + extra;
-        if (needed > out->capacity) {
-#ifdef HARMONY_FIXED_STORAGE
-            goto fail;
-#else
-            if (out->fixed_capacity || needed > SIZE_MAX/(2*sizeof(ChordSpec))) goto fail;
-            size_t capacity = needed*2;
-            ChordSpec *items = (ChordSpec *)realloc(out->items,capacity*sizeof(*items));
-            if (!items) goto fail;
-            out->items = items;
-            out->capacity = capacity;
+    if (!l2_commit_stage(&stage, &cz, out)) goto fail;
+    if (out_step2_used) *out_step2_used = stage.used;
+    if (out_base_max) *out_base_max = raw_max_step2_total;
+    if (seam_mode < 0 && (l2_mask & HARMONY_L2_CONNECTOR) && !cz.has_native_turnaround) {
+#ifndef HARMONY_FIXED_STORAGE
+        /* A loop may split one slot. Reserve after consuming the input view,
+           which can alias the desktop output buffer. */
+        if (!out->fixed_capacity &&
+            (out->count == SIZE_MAX || !chord_array_reserve(out, out->count + 1u))) goto fail;
 #endif
-        }
-        memmove(out->items+first+extra,out->items+first,base->count*sizeof(ChordSpec));
-        source_view = (ChordArray){out->items+first+extra,base->count,base->count,true};
-        base = &source_view;
-    }
-    for (size_t i = 0; i < base->count; ++i) {
-        ChordSpec orig = base->items[i];
-        if (orig.fixed_bass_plus_one)
-            orig.rel_bass = (orig.fixed_bass_plus_one - 1 - opts->key_root_pc + 12) % 12;
-        if (i >= n || plans[i].count == 0) {
-            if (!chord_array_push(out, orig)) goto fail;
-        } else if (plans[i].count == 1) {
-            ChordSpec c0 = l2_make_spec(&orig, orig.duration_beats, plans[i].r0, plans[i].b0,
-                                        plans[i].q0, plans[i].cat0, plans[i].sc0, plans[i].lift0, plans[i].roman_kind0, plans[i].step0, plans[i].ton0);
-            if (!chord_array_push(out, c0)) goto fail;
-        } else {
-            double d0 = (double)plans[i].split_half0 * 0.5;
-            double d1 = orig.duration_beats - d0;
-            ChordSpec c0 = plans[i].keep_orig0
-                ? (orig.duration_beats = d0, orig)
-                : l2_make_spec(&orig, d0, plans[i].r0, plans[i].b0, plans[i].q0, plans[i].cat0,
-                               plans[i].sc0, plans[i].lift0, plans[i].roman_kind0, plans[i].step0, plans[i].ton0);
-            ChordSpec c1 = l2_make_spec(&base->items[i], d1, plans[i].r1, plans[i].b1, plans[i].q1, plans[i].cat1,
-                                        plans[i].sc1, plans[i].lift1, plans[i].roman_kind1, plans[i].step1, plans[i].ton1);
-            if (c1.harmony_step == 2 && c1.category == CAT_SECONDARY_DOMINANT && i+1 < n)
-                c1.modal_shift = base->items[i+1].modal_shift;
-            if (!chord_array_push(out, c0) || !chord_array_push(out, c1)) goto fail;
-        }
+        if (!m3_apply_loop(out, first, opts, l2_mask)) goto fail;
     }
     return true;
 fail:
@@ -2309,7 +2201,7 @@ fail:
 static inline bool apply_unified_layer2_harmony(const ChordArray *base, const GeneratorOptions *opts,
                                                 Mulberry32 *rng, uint8_t l2_mask, ChordArray *out) {
     return apply_section_layer2_harmony(base, opts, rng, l2_mask, is_minor_template(opts->tpl),
-                                           false, 0, 0, false, -1, false, false, false, false, false, out);
+                                        false, 0, -1, false, 0u, 0u, 0u, false, NULL, NULL, out);
 }
 
 static inline bool mutate_progression(const ChordArray *base, const GeneratorOptions *opts, Mulberry32 *rng,
@@ -2327,7 +2219,7 @@ typedef struct {
 } SongPaletteC;
 typedef struct {
     uint8_t profile, seam, modal_shift;
-    bool entry, modal_sustain;
+    bool entry, modal_sustain, drop_on_split;
     uint8_t borrow_scope;
     TemplateKind tpl;
     const SectionSpan *bars;
@@ -2425,7 +2317,8 @@ static inline SongPaletteC song_palette_options(const GeneratorOptions *o, uint8
             for (int j = 0; j < cnt_b; ++j) {
                 if (!contrasting_pair_c(pool_a[i], pool_b[j])) continue;
                 tier = CONTRASTING;
-                if (TEMPLATE_ARRANGEMENT_PROFILE[pool_a[i]].start_root !=
+                if (form != ${songFormEnum('jazz_blues')} &&
+                    TEMPLATE_ARRANGEMENT_PROFILE[pool_a[i]].start_root !=
                     TEMPLATE_ARRANGEMENT_PROFILE[pool_b[j]].start_root) {
                     tier = DIFFERENT_ROOT;
                     break;
@@ -2442,12 +2335,12 @@ static inline SongPaletteC song_palette_options(const GeneratorOptions *o, uint8
     for (int i = 0; i < eff_a_n; ++i) {
         const TemplateArrangementProfileC *pr = &TEMPLATE_ARRANGEMENT_PROFILE[eff_a[i]];
         int sc = 50;
-        if (pr->axis_tier == 0u) sc += 22;
-        else if (pr->axis_tier == 1u) sc += style == 1u ? 20 : 8;
-        else sc += (style == 1u && minor) ? 8 : -15;
-        if (pr->start_root == 0u) sc += 18;
+        if (pr->axis_tier == 0u) sc += 16;
+        else if (pr->axis_tier == 1u) sc += style == 1u ? 16 : 10;
+        else sc += (style == 1u && minor) ? 8 : -4;
+        if (pr->start_root == 0u) sc += 16;
         else if ((pr->start_root == 2u || pr->start_root == 5u) && (style == 0u || style == 2u)) sc += 10;
-        if (!pr->cadence_closed) sc += 8;
+        if (!pr->cadence_closed) sc += 6;
         if (pr->bars == 8u && style != 0u) sc += 6;
         scores[i] = sc;
     }
@@ -2472,31 +2365,28 @@ static inline SongPaletteC song_palette_options(const GeneratorOptions *o, uint8
             eff_b = pool_b;
             eff_b_n = cnt_b;
         }
-        uint8_t minimum[TEMPLATE_COUNT];
         for (int i = 0; i < eff_b_n; ++i) {
             const TemplateArrangementProfileC *pr = &TEMPLATE_ARRANGEMENT_PROFILE[eff_b[i]];
-            minimum[i] = pr->start_root == prof_a->start_root ? (minor ? 2 : 1) : 6;
             int sc = 50;
             if (prof_a->start_root == 0u) {
-                if (pr->start_root == 5u) sc += 34;
-                else if (pr->start_root == 8u || pr->start_root == 9u) sc += 30;
-                else if (pr->start_root == 2u || pr->start_root == 3u) sc += 22;
-                else if (pr->start_root == 0u) sc -= 10;
+                if (pr->start_root == 5u) sc += 16;
+                else if (pr->start_root == 8u || pr->start_root == 9u) sc += 14;
+                else if (pr->start_root == 2u || pr->start_root == 3u) sc += 10;
             } else {
-                if (pr->start_root == 0u) sc += 26;
-                else if (pr->start_root != prof_a->start_root) sc += 22;
-                else sc -= 18;
+                if (pr->start_root == 0u) sc += 14;
+                else if (pr->start_root != prof_a->start_root) sc += 12;
+                else sc -= 4;
             }
             int ov = root_overlap_count_c(prof_a->root_fp, pr->root_fp);
             if (ov >= 3) sc -= 50;
             else if (ov == 2) sc -= 14;
             else if (ov == 0) sc += 10;
-            if (prof_a->axis_tier == 2u && pr->axis_tier == 0u) sc -= 12;
-            if (pr->cadence_closed) sc += 8;
-            if (pr->bars == 8u) sc += 8;
+            if (prof_a->axis_tier == 2u && pr->axis_tier == 0u) sc -= 8;
+            if (pr->cadence_closed) sc += 6;
+            if (pr->bars == 8u) sc += 6;
             scores[i] = sc;
         }
-        auto_b = pick_scored_candidate_c(eff_b, scores, eff_b_n, roll_b, 28, minimum);
+        auto_b = pick_scored_candidate_c(eff_b, scores, eff_b_n, roll_b, 28, NULL);
         if (auto_b == TEMPLATE_COUNT) return (SongPaletteC){.tpl_a = TEMPLATE_COUNT};
     }
     const TemplateArrangementProfileC *prof_b = &TEMPLATE_ARRANGEMENT_PROFILE[auto_b];
@@ -2582,7 +2472,7 @@ static inline const SectionSpan *section_span(uint8_t profile, const SongPalette
     return &SECTION_SPANS[SECTION_INDEX[profile][10*p->arc + 5*minor + p->style]];
 }
 
-static inline int plan_sections(const SongPaletteC *p, PlannedSection sections[MAX_SONG_SECTIONS]) {
+static inline int plan_sections(const SongPaletteC *p, PlannedSection sections[MAX_SONG_SECTIONS], uint32_t seed) {
     if (p->tpl_a == TEMPLATE_COUNT) return 0;
     uint8_t ids[MAX_SONG_SECTIONS];
     const BodyFormC *body = &BODY_FORMS[p->form];
@@ -2598,7 +2488,7 @@ static inline int plan_sections(const SongPaletteC *p, PlannedSection sections[M
         if (intro) label = tpl == p->tpl_a ? "A(引)" : "B(引)";
         if (outro) label = tpl == p->tpl_a ? "A(尾)" : "B(尾)";
         bool minor = profile == SP_IN_DOM_HOLD ? l2_is_minor_quality(TEMPLATE_BANK[p->tpl_a].rows[0].quality) : p->is_minor;
-        sections[i] = (PlannedSection){profile,0,0,false,false,BORROW_SCOPE_NONE,tpl,section_span(profile,p,minor),label};
+        sections[i] = (PlannedSection){profile,0,0,false,false,false,BORROW_SCOPE_NONE,tpl,section_span(profile,p,minor),label};
     }
     for (int i=0; i+1<count; ++i) {
         PlannedSection *s = sections+i, *next = s+1;
@@ -2607,6 +2497,13 @@ static inline int plan_sections(const SongPaletteC *p, PlannedSection sections[M
         bool rising = next->profile < SP_IN_NONE && next_bar->dir.drum != SD_TACET && !same_theme_cont &&
             (s->profile >= SP_IN_NONE || next_bar->energy >= SECTION_BARS[s->bars->ids[0]].energy+0.08);
         s->seam = rising && s->profile != SP_IN_DOM_HOLD && s->profile != SP_IN_LAST_4 && s->profile != SP_IN_VAMP_PEDAL ? SEAM_BUILDUP : SEAM_GENTLE;
+        const uint8_t end = SECTION_BARS[s->bars->ids[s->bars->count - 1]].dir.drum;
+        if (s->seam == SEAM_BUILDUP && SPLIT_DROP_PERCENT[p->style] &&
+            end != SD_TACET && end != SD_FILL_IN) {
+            Mulberry32 seam = {.state=seed ^ (uint32_t)(i + 1)*0x9e3779b9u ^ 0x5345414du};
+            (void)rng_u32(&seam);
+            s->drop_on_split = rng_percent(&seam) < SPLIT_DROP_PERCENT[p->style];
+        }
         next->entry = rising;
     }
     return count;
@@ -2645,48 +2542,132 @@ static inline void section_target_ex(const PlannedSection *s, int key_root_pc, i
     }
 }
 
-static inline int pc12(int n) { return (n % 12 + 12) % 12; }
 static inline unsigned rotate_mask12(unsigned mask, int shift) {
     int s = pc12(shift);
     return ((mask << s) | (mask >> (12 - s))) & 0xfffu;
 }
 
+static inline M2ChordSummaryC m2_section_bar_chord_c(const PlannedSection *s, int bar_idx,
+                                                     bool want_last, int key_root_pc,
+                                                     const SongPaletteC *p) {
+    const SectionBar *b = &SECTION_BARS[s->bars->ids[bar_idx]];
+    int trans = s->profile == SP_IN_DOM_HOLD ? TEMPLATE_BANK[p->tpl_a].rows[0].root : 0;
+    if (b->first) {
+        int id = (want_last && b->second) ? b->second : b->first;
+        const LocalChord *c = &SECTION_CHORDS[id];
+        return (M2ChordSummaryC){
+            (uint8_t)pc12(c->root + trans),
+            (uint8_t)(b->pedal ? 0 : pc12(c->bass + trans)),
+            (uint8_t)c->quality,
+            CAT_DIATONIC,
+            (uint8_t)(b->second ? 4u : 8u)
+        };
+    }
+    double rem = 0.0;
+    const WrittenChord *c = source_at(s->tpl, b->source, 0.0, &rem);
+    double dur = rem < 4.0 ? rem : 4.0;
+    if (want_last) {
+        double t = dur;
+        while (t < 4.0 - 1e-6) {
+            c = source_at(s->tpl, b->source, t, &rem);
+            double step = rem < (4.0 - t) ? rem : (4.0 - t);
+            dur = step;
+            t += step;
+        }
+    }
+    int bass = b->pedal ? 0 : (c->fixed_bass_pc >= 0 ? pc12(c->fixed_bass_pc - key_root_pc) : c->bass);
+    return (M2ChordSummaryC){ c->root, (uint8_t)bass, c->quality, c->category, (uint8_t)lround(dur * 2.0) };
+}
+
 static inline void plan_song_modal_interchange_c(PlannedSection sections[MAX_SONG_SECTIONS], int count,
-                                                 const SongPaletteC *p, uint32_t seed, uint8_t mask) {
+                                                 const SongPaletteC *p, uint32_t seed, uint8_t mask,
+                                                 int key_root_pc, bool sec_keep_bar1[MAX_SONG_SECTIONS]) {
     if ((mask & HARMONY_L2_BORROW) == 0u || p->style == 0u) return;
     int c_idx = -1;
-    for (int i = 0; i < count - 1; ++i) {
+    for (int i = 1; i < count - 1; ++i) {
         if (sections[i].profile == SP_C &&
-            !template_has_authored_parallel_borrow_c(sections[i].tpl, p->is_minor)) {
+            TEMPLATE_ARRANGEMENT_PROFILE[sections[i].tpl].axis_tier < 2u) {
             c_idx = i;
             break;
         }
     }
     if (c_idx < 0) return;
-    int a2_idx = (c_idx >= 2 &&
-                  sections[c_idx - 1].profile == SP_A2 &&
-                  sections[c_idx - 2].profile == SP_B1 &&
-                  !template_has_authored_parallel_borrow_c(sections[c_idx - 1].tpl, p->is_minor))
-        ? (c_idx - 1)
-        : -1;
-    Mulberry32 rng = { .state = seed ^ 0x4d344943u };
-    static const double probs[5] = { 0.0, 0.40, 0.45, 0.45, 0.55 };
-    if (rng_next(&rng) >= probs[p->style]) return;
-    bool use_two_part = a2_idx >= 0 && rng_next(&rng) < 0.40;
-    static const uint8_t domains[2][3][2] = {
-        ${BORROW_MODES.map(rows => '{' + rows.filter(r => r.weight).map(r => '{'+r.shift+','+r.weight+'}').join(',') + '}').join(',')}
-    };
-    unsigned draw = rng_percent(&rng);
-    const uint8_t (*modes)[2] = domains[p->is_minor];
-    uint8_t shift = modes[draw < modes[0][1] ? 0 : draw < (unsigned)modes[0][1] + modes[1][1] ? 1 : 2][0];
+
+    PlannedSection *prev_s = &sections[c_idx - 1];
     PlannedSection *bridge = &sections[c_idx];
-    bool phrase = !use_two_part && bridge->bars->count == 8 &&
-        TEMPLATE_ARRANGEMENT_PROFILE[bridge->tpl].axis_tier == 0 && rng_percent(&rng) < 25;
-    for (int i = use_two_part ? a2_idx : c_idx; i <= c_idx; ++i) {
-        sections[i].borrow_scope = phrase ? BORROW_SCOPE_PHRASE : BORROW_SCOPE_SECTION;
-        sections[i].modal_shift = shift;
-        sections[i].modal_sustain = use_two_part && i == c_idx;
+    PlannedSection *next_s = &sections[c_idx + 1];
+    if (prev_s->bars->count <= 0 || bridge->bars->count <= 0 || next_s->bars->count <= 0) return;
+
+    M2ChordSummaryC prev_tail = m2_section_bar_chord_c(prev_s, prev_s->bars->count - 1, true, key_root_pc, p);
+    M2ChordSummaryC bridge_head = m2_section_bar_chord_c(bridge, 0, false, key_root_pc, p);
+    M2ChordSummaryC bridge_tail = m2_section_bar_chord_c(bridge, bridge->bars->count - 1, true, key_root_pc, p);
+    M2ChordSummaryC next_head = m2_section_bar_chord_c(next_s, 0, false, key_root_pc, p);
+
+    /* Inspect first half (bars 0..min(3,bars-1)) for bridge_second & stepwise slash bass */
+    int half_bars = bridge->bars->count < 4 ? bridge->bars->count : 4;
+    int slash_count = 0;
+    int slot_seen = 0;
+    M2ChordSummaryC bridge_second = {0};
+    bool has_second = false;
+    for (int b = 0; b < half_bars; ++b) {
+        const SectionBar *sb = &SECTION_BARS[bridge->bars->ids[b]];
+        if (sb->first) {
+            int ids[2] = { sb->first, sb->second };
+            int cnt = sb->second ? 2 : 1;
+            for (int k = 0; k < cnt; ++k) {
+                const LocalChord *lc = &SECTION_CHORDS[ids[k]];
+                uint8_t rb = sb->pedal ? 0u : lc->bass;
+                if (rb != lc->root) ++slash_count;
+                if (slot_seen == 1) {
+                    bridge_second = (M2ChordSummaryC){ lc->root, rb, (uint8_t)lc->quality, CAT_DIATONIC, (uint8_t)(cnt == 2 ? 4u : 8u) };
+                    has_second = true;
+                }
+                ++slot_seen;
+            }
+        } else {
+            double t = 0.0;
+            while (t < 4.0 - 1e-6) {
+                double rem = 0.0;
+                const WrittenChord *wc = source_at(bridge->tpl, sb->source, t, &rem);
+                double step = rem < (4.0 - t) ? rem : (4.0 - t);
+                int rb = sb->pedal ? 0 : (wc->fixed_bass_pc >= 0 ? pc12(wc->fixed_bass_pc - key_root_pc) : wc->bass);
+                if (rb != wc->root) ++slash_count;
+                if (slot_seen == 1) {
+                    bridge_second = (M2ChordSummaryC){ wc->root, (uint8_t)rb, wc->quality, wc->category, (uint8_t)lround(step * 2.0) };
+                    has_second = true;
+                }
+                ++slot_seen;
+                t += step;
+            }
+        }
     }
+
+    bool has_stepwise_bass =
+        bridge_head.rel_bass != bridge_head.rel_root ||
+        (has_second && bridge_second.rel_bass != bridge_second.rel_root) ||
+        slash_count >= 2;
+
+    M2ChordSummaryC bar4 = {0}, bar5 = {0};
+    bool has_mid = bridge->bars->count == 8;
+    if (has_mid) {
+        bar4 = m2_section_bar_chord_c(bridge, 3, true, key_root_pc, p);
+        bar5 = m2_section_bar_chord_c(bridge, 4, false, key_root_pc, p);
+    }
+
+    M2DomainDecisionC dec = m2_choose_domain_shift_c(
+        (int)p->style, p->is_minor, seed, bridge->bars->count,
+        TEMPLATE_ARRANGEMENT_PROFILE[bridge->tpl].axis_tier,
+        has_stepwise_bass,
+        &prev_tail, &bridge_head, has_second ? &bridge_second : NULL,
+        has_mid ? &bar4 : NULL, has_mid ? &bar5 : NULL,
+        &bridge_tail, &next_head);
+
+    if (dec.shift == 0u) return;
+
+    bridge->borrow_scope = dec.phrase_cut ? BORROW_SCOPE_PHRASE : BORROW_SCOPE_SECTION;
+    bridge->modal_shift = dec.shift;
+    bridge->modal_sustain = false;
+    if (sec_keep_bar1) sec_keep_bar1[c_idx] = dec.keep_bar1;
 }
 
 static inline const WrittenChord *tag_phrase(TemplateKind tpl) {
@@ -2702,16 +2683,16 @@ static inline const WrittenChord *tag_phrase(TemplateKind tpl) {
 }
 
 static inline bool push_section_bar(ChordArray *out, const PlannedSection *s, int cycle, SectionBar bar,
-                                    const uint8_t *bridge, int transpose, const WrittenChord *tag) {
+                                    int transpose, const WrittenChord *tag) {
     for (double t=0; t<4;) {
         int half = t >= 2;
-        int id = bridge ? bridge[half] : bar.second && half ? bar.second : bar.first;
-        double duration = (bridge || bar.second) && !half ? 2-t : 4-t;
+        int id = bar.second && half ? bar.second : bar.first;
+        double duration = bar.second && !half ? 2-t : 4-t;
         ChordSpec c;
         if (id && !tag) {
             const LocalChord *h = &SECTION_CHORDS[id];
             c = make_chord_q(cycle,duration,(h->root+transpose)%12,(h->bass+transpose)%12,h->quality,h->roman,
-                             bridge ? h->category : CAT_DIATONIC,bridge ? "Build-up" : "");
+                             CAT_DIATONIC,"");
             c.chord_scale_intervals = h->scale;
         } else {
             double remaining = duration;
@@ -2729,7 +2710,7 @@ static inline bool push_section_bar(ChordArray *out, const PlannedSection *s, in
         if (bar.pedal && !id) { c.rel_bass = 0; c.fixed_bass_plus_one = 0; }
         c.section_label = s->label;
         c.directive = bar.dir;
-        c.section_energy = fmin(1,bar.energy + (bridge ? 0.08 + 0.04*half : 0));
+        c.section_energy = bar.energy;
         if (!chord_array_push(out,c)) return false;
         t += duration;
     }
@@ -2743,42 +2724,68 @@ ${compPlan.replace('#include "gemini_comp.h"', '')}
 
 enum { PAD_START_PHRASE = 1, PAD_END_SECTION = 2, PAD_CUT_FILL = 4 };
 static inline void plan_pad_slot(ChordSpec *ch, const GeneratorOptions *o, int profile,
-    int local_bar, int length, bool final_body, bool dramatic);
+    int local_bar, int length, uint8_t pad_row);
+
+${seamPlannerSource}
 
 static inline bool assemble_song_progression(const GeneratorOptions *o, ChordArray *out, SongPaletteC *out_palette) {
     const SongPaletteC p = song_palette_options(o,o->groove_form/2,effective_song_minor(o),o->song_assembly);
     PlannedSection sections[MAX_SONG_SECTIONS];
-    const int count = plan_sections(&p,sections);
+    const int count = plan_sections(&p,sections,o->seed);
     if (count <= 0) return false;
     int final_body = -1;
     for (int i = 0; i < count; ++i) if (sections[i].profile < SP_IN_NONE) final_body = i;
     const size_t first = out->count;
     const uint8_t mask = resolve_effective_l2_mask(o);
-    plan_song_modal_interchange_c(sections, count, &p, o->seed, mask);
+#ifndef HARMONY_FIXED_STORAGE
+    /* Desktop callers can start empty. Provision once before building the
+       score. Fixed buffers are checked against actual use, not the maximum. */
+    if (!out->fixed_capacity && (mask & HARMONY_L2_CONNECTOR) &&
+        (first > SIZE_MAX - HARMONY_PLAN_SLOT_CAP ||
+         !chord_array_reserve(out, first + HARMONY_PLAN_SLOT_CAP))) return false;
+#endif
     bool sec_keep_bar1[MAX_SONG_SECTIONS] = {0};
+    plan_song_modal_interchange_c(sections, count, &p, o->seed, mask, o->key_root_pc, sec_keep_bar1);
     uint8_t sec_entry_shift[MAX_SONG_SECTIONS] = {0};
     for (int i = 0; i < count; ++i) {
         PlannedSection *s = sections + i;
-        if (s->modal_shift > 0u && !s->modal_sustain && s->borrow_scope != BORROW_SCOPE_PHRASE) {
-            int r0 = 0, b0 = 0; ChordQualityId q0 = QUAL_MAJ; ChordCategory cat0 = CAT_DIATONIC;
-            section_target_ex(s, o->key_root_pc, &r0, &b0, &q0, &cat0);
-            sec_keep_bar1[i] = (r0 == 0 && b0 == 0 && cat0 == CAT_DIATONIC && !quality_has_dom7(q0));
-        }
         sec_entry_shift[i] = (sec_keep_bar1[i] || s->borrow_scope == BORROW_SCOPE_PHRASE) ? 0u : s->modal_shift;
     }
+    uint8_t role_total[3] = {0, 0, 0}; /* 0=A, 1=B, 2=C */
+    uint8_t role_seen[3] = {0, 0, 0};
+    bool a2_will_shift = false;
+    for (int i = 0; i < count; ++i) {
+        const PlannedSection *s = sections + i;
+        if (s->profile < SP_IN_NONE) {
+            int ri = s->profile == SP_C ? 2 : (s->label[0] == 'B' ? 1 : 0);
+            ++role_total[ri];
+            if (ri == 0 && s->modal_shift > 0u) a2_will_shift = true;
+        }
+    }
+    size_t saved_start[2] = {0u, 0u}, saved_end[2] = {0u, 0u};
+    size_t saved_used[2] = {0u, 0u}, saved_base_max[2] = {0u, 0u};
+    bool has_saved[2] = {false, false};
+
     for (int i=0; i<count; ++i) {
         PlannedSection *s = sections+i;
-        int root = 0, bass = 0;
-        ChordQualityId quality = QUAL_MAJ;
-        uint8_t next_es = (i + 1 < count) ? sec_entry_shift[i + 1] : 0u;
+        int root = 0;
         if (i+1 < count) {
+            int bass;
+            ChordQualityId quality;
             section_target_ex(s+1,o->key_root_pc,&root,&bass,&quality,NULL);
-            root = (root + (int)next_es) % 12;
-            bass = (bass + (int)next_es) % 12;
+            root = (root + sec_entry_shift[i+1]) % 12;
         }
-        bool minor = l2_is_minor_quality(quality);
+        int body_ri = s->profile < SP_IN_NONE ? (s->profile == SP_C ? 2 : (s->label[0] == 'B' ? 1 : 0)) : -1;
+        uint8_t reprise_stage = 0u;
+        if (body_ri >= 0) {
+            uint8_t seen = role_seen[body_ri]++;
+            if (role_total[body_ri] > 1u) {
+                reprise_stage = seen == 0u ? 1u : seen == 1u ? 2u : 3u;
+            } else if (body_ri == 0) {
+                reprise_stage = REPRISE_SINGLE_VERSE;
+            }
+        }
         Mulberry32 rng = {.state=o->seed ^ (uint32_t)(i+1)*0x9e3779b9u};
-        Mulberry32 seam_rng = {.state=rng.state ^ 0x5345414du};
         const size_t start = out->count;
         const WrittenChord *tag = s->profile == SP_OUT_TAG_3X ? tag_phrase(s->tpl) : NULL;
         int tpl_half = 0;
@@ -2787,30 +2794,46 @@ static inline bool assemble_song_progression(const GeneratorOptions *o, ChordArr
         size_t prev_start = out->count;
         int prev_src = -1;
         bool prev_pedal = false;
-        SectionBar last_bar_meta = SECTION_BARS[s->bars->ids[s->bars->count - 1]];
+        const bool use_inherited = (reprise_stage == 2u || reprise_stage == 3u) &&
+                                   body_ri >= 0 && body_ri < 2 && has_saved[body_ri] && s->bars->count > 1;
 
-
-        /* STEP 1: Pure Pool Materialization (NO buildup bridge injected yet!) */
+        /* STEP 1: Pure Pool Materialization or Reprise Canvas Inheritance (bars 0..bars-2 from out->items) */
+        if (use_inherited) {
+            double beat_pos = 0.0;
+            const size_t s0 = saved_start[body_ri], s1 = saved_end[body_ri];
+            for (size_t k = s0; k < s1; ++k) {
+                int b_idx = (int)((beat_pos + 1e-6) / 4.0);
+                if (b_idx > s->bars->count - 2) b_idx = s->bars->count - 2;
+                SectionBar bar = SECTION_BARS[s->bars->ids[b_idx]];
+                bar.dir.bridge_bar = false;
+                if (b_idx == 0 && s->entry) bar.dir.entry = true;
+                ChordSpec copy = out->items[k];
+                copy.cycle_index = i;
+                copy.section_label = s->label;
+                copy.directive = bar.dir;
+                copy.section_energy = bar.energy;
+                copy.comp_role = 0u;
+                beat_pos += copy.duration_beats;
+                if (!chord_array_push(out, copy)) goto fail;
+            }
+            /* Materialize fresh final bar for this section's own Step 3 seam/bridge */
+            int b = s->bars->count - 1;
+            SectionBar bar = SECTION_BARS[s->bars->ids[b]];
+            bar.dir.bridge_bar = false;
+            if (b == 0 && s->entry) bar.dir.entry = true;
+            if (i + 1 == count && s->profile < SP_IN_NONE)
+                bar.first = SECTION_BARS[section_span(SP_OUT_BUTTON,&p,p.is_minor)->ids[0]].first;
+            if (!push_section_bar(out,s,i,bar,0,NULL)) goto fail;
+        } else {
         for (int b=0; b<s->bars->count; ++b) {
             SectionBar bar = SECTION_BARS[s->bars->ids[b]];
             bool last = b+1 == s->bars->count;
             bar.dir.bridge_bar = false;
             if (b == 0 && s->entry) bar.dir.entry = true;
-            if (last && i+1 < count) {
-                const SectionBar *next_first = &SECTION_BARS[sections[i+1].bars->ids[0]];
-                bool next_outro = sections[i+1].profile >= SP_OUT_BUTTON;
-                if (sections[i+1].entry) {
-                    if (bar.dir.drum == SD_FILL_IN && next_first->dir.drum == SD_STRIPPED) bar.dir.fill = 1;
-                    else if (bar.dir.drum != SD_TACET) bar.dir.fill = 2;
-                } else if (next_first->dir.drum == SD_TACET || (next_outro && next_first->dir.drum == SD_STRIPPED)) {
-                    bar.dir.fill = 0;
-                }
-            }
             if (last && i+1 == count && s->profile < SP_IN_NONE)
                 bar.first = SECTION_BARS[section_span(SP_OUT_BUTTON,&p,p.is_minor)->ids[0]].first;
             if (last && s->profile == SP_OUT_HALF_STRIP && TEMPLATE_BANK[s->tpl].rows[TEMPLATE_BANK[s->tpl].count-1].root == 0)
                 { bar.first = 0; bar.source = -1; }
-            if (last) last_bar_meta = bar;
             int trans = s->profile == SP_IN_DOM_HOLD ? TEMPLATE_BANK[p.tpl_a].rows[0].root : 0;
             int cur_src = (bar.first || (tag && b < 3)) ? -1 : (((bar.source % tpl_bars) + tpl_bars) % tpl_bars);
             if (b > 0 && prev_src >= 0 && (cur_src < 0 || cur_src != (prev_src + 1) % tpl_bars) && out->count > prev_start) {
@@ -2847,10 +2870,13 @@ static inline bool assemble_song_progression(const GeneratorOptions *o, ChordArr
                             int tail_b = cz_eff_bass(tail, o->key_root_pc);
                             bool use1st = !prev_pedal && l2_allows_1st_inv_bass(u3, dom_root, head_bass == head_root, prev_bar_b, tail_b);
                             uint8_t dom_bass = prev_pedal ? 0u : (use1st ? (uint8_t)((dom_root + 4) % 12) : dom_root);
-                            ChordSpec rep = make_chord_q(i, tail->duration_beats, dom_root, dom_bass, dq, "V/X", CAT_SECONDARY_DOMINANT, "Build-up");
+                            TonalTagC op = ttag_written_dom(head_root, head_minor, p.is_minor, 1u);
+                            bool home = op.kind == TTAG_HOME_DOM;
+                            ChordSpec rep = make_chord_q(i, tail->duration_beats, dom_root, dom_bass, dq,
+                                home ? "V" : "V/X", home ? CAT_DIATONIC : CAT_SECONDARY_DOMINANT, "Build-up");
                             rep.harmony_step = 1u;
                             rep.chord_scale_intervals = dsc;
-                            rep.tonal_op = ttag_ton(head_root, head_minor, TPHASE_DOM_V, 2, 1);
+                            rep.tonal_op = op;
                             rep.section_label = tail->section_label;
                             rep.directive = tail->directive;
                             rep.section_energy = tail->section_energy;
@@ -2863,46 +2889,18 @@ static inline bool assemble_song_progression(const GeneratorOptions *o, ChordArr
             prev_src = cur_src;
             prev_pedal = bar.pedal;
             size_t before_bar = out->count;
-            if (!push_section_bar(out,s,i,bar,NULL,trans,b<3 ? tag : NULL)) goto fail;
+            if (!push_section_bar(out,s,i,bar,trans,b<3 ? tag : NULL)) goto fail;
             if (s->profile == SP_IN_DOM_HOLD) {
                 bool open_min = l2_is_minor_quality(TEMPLATE_BANK[p.tpl_a].rows[0].quality);
                 uint8_t off = (uint8_t)(s->bars->count - b > 1 ? s->bars->count - b : 1);
                 for (size_t m = before_bar; m < out->count; ++m)
-                    out->items[m].tonal_op = ttag_ton(trans, open_min, TPHASE_DOM_V, 2, off);
+                    out->items[m].tonal_op = ttag_written_dom(trans, open_min, p.is_minor, off);
             } else if (s->profile == SP_OUT_PLAGAL_CADENCE && b == 1) {
                 for (size_t m = before_bar; m < out->count; ++m)
-                    out->items[m].tonal_op = ttag_color(LCOLOR_BORROWED);
+                    out->items[m].category = CAT_MODAL_INTERCHANGE;
             }
         }
-        if (s->profile == SP_IN_VAMP_2X && prev_src >= 0 && i + 1 < count && out->count > prev_start) {
-            ChordSpec *tail = &out->items[out->count - 1];
-            if (tail->category == CAT_SECONDARY_DOMINANT && quality_has_dom7(tail->quality_id)) {
-                bool resolves = root == (tail->rel_root + 5) % 12 ||
-                                root == (tail->rel_root + 11) % 12 || root == tail->rel_root;
-                if (!resolves) {
-                    if (out->count - prev_start >= 2u) {
-                        out->items[out->count - 2].duration_beats += tail->duration_beats;
-                        out->count--;
-                    } else {
-                        uint8_t dom_root = (uint8_t)((root + 7) % 12);
-                        ChordQualityId dq; uint16_t dsc; bool u3;
-                        l2_style_dom(p.style, minor, false, p.is_minor, &dq, &dsc, &u3);
-                        int prev_bar_b = prev_start > start ? cz_eff_bass(&out->items[prev_start - 1u], o->key_root_pc) : -1;
-                        int tail_b = cz_eff_bass(tail, o->key_root_pc);
-                        bool use1st = !prev_pedal && l2_allows_1st_inv_bass(u3, dom_root, bass == root, prev_bar_b, tail_b);
-                        uint8_t dom_bass = prev_pedal ? 0u : (use1st ? (uint8_t)((dom_root + 4) % 12) : dom_root);
-                        ChordSpec rep = make_chord_q(i, tail->duration_beats, dom_root, dom_bass, dq, "V/X", CAT_SECONDARY_DOMINANT, "Build-up");
-                        rep.harmony_step = 3u;
-                        rep.chord_scale_intervals = dsc;
-                        rep.tonal_op = ttag_ton(root, minor, TPHASE_DOM_V, 2, 1);
-                        rep.section_label = tail->section_label;
-                        rep.directive = tail->directive;
-                        rep.section_energy = tail->section_energy;
-                        *tail = rep;
-                    }
-                }
-            }
-        }
+        } /* end !use_inherited */
 
         /* STEP 2 · M2.2 / M2.3 (keep Bar-1 tonic when entering on I/i; shift remainder) */
         if (s->modal_shift > 0u) {
@@ -2925,158 +2923,89 @@ static inline bool assemble_song_progression(const GeneratorOptions *o, ChordArr
                 ch->modal_shift = s->modal_shift;
                 ch->authored_tag = ttag_shift(ch->authored_tag, (int)s->modal_shift);
                 ch->tonal_op = ttag_shift(ch->tonal_op, (int)s->modal_shift);
-                ch->l2_module = 2;
-                ch->harmony_step = 2u;
+                if (!ch->l2_module) {
+                    ch->l2_module = 2;
+                    ch->harmony_step = 2u;
+                }
             }
         }
 
-        /* STEP 2 -> STEP 3A/B/C: Step 2 Borrow/Tonicize FIRST on pure Step 1, then gentle/intra Connectors */
+        /* Keep the final bar available for the unified cross-section pass. */
         bool is_intro = s->profile >= SP_IN_NONE && s->profile < SP_OUT_BUTTON;
         bool is_outro = s->profile >= SP_OUT_BUTTON;
         bool is_gentle_intro = is_intro && s->seam == SEAM_GENTLE &&
                                s->profile != SP_IN_DOM_HOLD && s->profile != SP_IN_VAMP_PEDAL;
         uint8_t sec_mask = is_outro ? 0u
                          : is_intro ? (is_gentle_intro ? (mask & HARMONY_L2_CONNECTOR) : 0u)
-                         : (s->profile == SP_A1) ? (mask & HARMONY_L2_CONNECTOR)
+                         : (reprise_stage == 1u && body_ri == 0 && a2_will_shift) ? (uint8_t)(mask & ~HARMONY_L2_BORROW)
                          : mask;
         ChordArray raw = {out->items+start,out->count-start,out->count-start,true};
         out->count = start;
-        bool target_is_dom7 = (i + 1 < count) && quality_has_dom7(quality);
-        bool is_domain_trans = (s->modal_shift != next_es);
-        bool next_is_outro = (i + 1 < count) && sections[i + 1].profile >= SP_OUT_BUTTON;
-        if (!apply_section_layer2_harmony(&raw,o,&rng,sec_mask,p.is_minor,i+1<count,root,bass,minor,s->seam,is_gentle_intro,target_is_dom7,is_domain_trans,next_is_outro,is_gentle_intro || s->profile == SP_A1,out)) goto fail;
+        size_t sec_used = 0u, sec_base_max = 0u;
+        size_t inh_used = use_inherited ? saved_used[body_ri] : 0u;
+        size_t inh_base = use_inherited ? saved_base_max[body_ri] : 0u;
+        if (!apply_section_layer2_harmony(&raw,o,&rng,sec_mask,p.is_minor,i+1<count,root,s->seam,
+                is_gentle_intro,reprise_stage,inh_used,inh_base,use_inherited,&sec_used,&sec_base_max,out)) goto fail;
 
-        /* STEP 3D: FINAL CROSS-SECTION BUILDUP BRIDGE (strictly AFTER Step 2!) */
-        if (s->seam == SEAM_BUILDUP && i+1 < count && (mask & HARMONY_L2_CONNECTOR)) {
-            static const uint8_t families[QUAL_COUNT] = {
-                ${Object.values(CHORD_QUALITY_REGISTRY).map(q=>'['+q.cEnumName+']='+['major','minor','other'].indexOf(targetFamily(q.intervals))).join(',')}
-            };
-            const BridgeChoices *choices = &BRIDGE_CHOICES[p.style][families[quality]][root != 0];
-            uint8_t chosen = choices->ids[(int)(rng_next(&seam_rng)*choices->count)];
-            if (chosen == BRIDGE_DIM && out->count > start && out->items[out->count-1].harmony_step == 3 &&
-                out->items[out->count-1].category == CAT_SECONDARY_DOMINANT) chosen = BRIDGE_CLASSIC;
-            const uint8_t *bridge = BRIDGE_PAIRS[p.style][minor][chosen];
-            const double cut_beat = s->bars->count * 4.0 - 4.0;
-
-            /* Extract Step-2 last-bar chords (needed when bridge[0] == 0 retains first 2 beats) */
-            ChordSpec last_bar_buf[8];
-            size_t last_bar_n = 0;
-            size_t head_end = start;
-            double cursor = 0.0;
+        if ((reprise_stage == 1u || (reprise_stage == 2u && s->modal_shift == 0u)) &&
+            body_ri >= 0 && body_ri < 2 && s->bars->count > 1) {
+            const double body_limit = (double)(s->bars->count - 1) * 4.0;
+            double b_cur = 0.0;
+            size_t b_end = start;
             for (size_t k = start; k < out->count; ++k) {
-                double end_k = cursor + out->items[k].duration_beats;
-                if (end_k <= cut_beat + 1e-4) {
-                    head_end = k + 1;
-                } else {
-                    if (cursor < cut_beat - 1e-4) {
-                        ChordSpec left = out->items[k];
-                        left.duration_beats = cut_beat - cursor;
-                        out->items[head_end++] = left;
-                    }
-                    double ov0 = cursor > cut_beat ? cursor : cut_beat;
-                    double ov1 = end_k < cut_beat + 4.0 ? end_k : cut_beat + 4.0;
-                    if (ov1 - ov0 > 1e-4 && last_bar_n < 8u) {
-                        ChordSpec seg = out->items[k];
-                        seg.duration_beats = ov1 - ov0;
-                        last_bar_buf[last_bar_n++] = seg;
-                    }
-                }
-                cursor = end_k;
+                b_cur += out->items[k].duration_beats;
+                if (b_cur <= body_limit + 1e-4) b_end = k + 1u;
+                else break;
             }
-            out->count = head_end;
-
-            BarDirective bdir = last_bar_meta.dir;
-            bdir.bridge_bar = true;
-            if ((p.style == 0 || p.style == 2 || p.style == 3) && bdir.drum != SD_FILL_IN &&
-                bdir.drum != SD_TACET && rng_next(&seam_rng) < 0.35) {
-                bdir.drum = SD_DRUM_DROP;
-                bdir.fill = 0;
-            }
-
-            bool keep_landing = out->count > start &&
-                (quality_has_dom7(out->items[out->count-1].quality_id) ||
-                 quality_has_dom7_sus(out->items[out->count-1].quality_id));
-            double b_off = 0.0;
-            for (int half = 0; half < 2; ++half) {
-                if (bridge[half] && !(half == 0 && keep_landing)) {
-                    const LocalChord *h = &SECTION_CHORDS[bridge[half]];
-                    ChordSpec c = make_chord_q(i, 2.0, (h->root + root) % 12, (h->bass + root) % 12,
-                                               h->quality, h->roman, h->category, "Build-up");
-                    c.harmony_step = 3u;
-                    c.chord_scale_intervals = h->scale;
-                    if (chosen == BRIDGE_EPIC) c.tonal_op = ttag_color(LCOLOR_AEOLIAN);
-                    else if (chosen == BRIDGE_BACKDOOR) c.tonal_op = ttag_color(LCOLOR_BACKDOOR);
-                    else if (chosen == BRIDGE_PLAGAL) { if (half == 1) c.tonal_op = ttag_color(LCOLOR_BORROWED); }
-                    else if (chosen == BRIDGE_DIM) { if (half == 1) c.tonal_op = ttag_color(LCOLOR_PASSING); }
-                    else if (chosen == BRIDGE_DOM_PEDAL) {
-                        if (half == 1) c.tonal_op = ttag_ton(root, minor, TPHASE_DOM_V, 2, 1);
-                    } else if (chosen == BRIDGE_SUB) {
-                        if (minor) {
-                            if (half == 1) c.tonal_op = ttag_color(LCOLOR_BORROWED);
-                        } else if (half == 0) {
-                            c.tonal_op = ttag_ton(root, minor, TPHASE_PREP_II, 3, 2);
-                        } else {
-                            c.tonal_op = ttag_ton(root, minor, TPHASE_SUB_V, keep_landing ? 2 : 3, 1);
-                        }
-                    } else {
-                        bool has_ii = (p.style == 0u || p.style == 1u);
-                        if (half == 0) {
-                            c.tonal_op = has_ii
-                                ? ttag_ton(root, minor, TPHASE_PREP_II, 3, 2)
-                                : ttag_ton(root, minor, TPHASE_DOM_V, 2, 2);
-                        } else {
-                            c.tonal_op = ttag_ton(root, minor, TPHASE_DOM_V, (has_ii && !keep_landing) ? 3 : 2, 1);
-                        }
-                    }
-                    c.section_label = s->label;
-                    c.directive = bdir;
-                    c.section_energy = fmin(1.0, last_bar_meta.energy + (b_off >= 2.0 ? 0.12 : 0.08));
-                    b_off += 2.0;
-                    if (!chord_array_push(out, c)) goto fail;
-                } else {
-                    double lc = 0.0;
-                    double h0 = half * 2.0, h1 = h0 + 2.0;
-                    for (size_t m = 0; m < last_bar_n; ++m) {
-                        double le = lc + last_bar_buf[m].duration_beats;
-                        double d = fmin(le, h1) - fmax(lc, h0);
-                        if (d > 1e-4) {
-                            ChordSpec c = last_bar_buf[m];
-                            c.duration_beats = d;
-                            c.cycle_index = i;
-                            c.section_label = s->label;
-                            c.directive = bdir;
-                            c.section_energy = fmin(1.0, last_bar_meta.energy + (b_off >= 2.0 ? 0.12 : 0.08));
-                            b_off += d;
-                            if (!chord_array_push(out, c)) goto fail;
-                        }
-                        lc = le;
-                    }
-                }
-            }
-
-            if (out->count > start) out->items[out->count - 1].directive.approach = true;
+            saved_start[body_ri] = start;
+            saved_end[body_ri] = b_end;
+            saved_used[body_ri] = reprise_stage == 1u ? sec_used : (inh_used + sec_used);
+            saved_base_max[body_ri] = reprise_stage == 1u ? sec_base_max : inh_base;
+            has_saved[body_ri] = true;
         }
-        /* Assign both players from this same section before discarding its plan. */
+
+        if (s->modal_shift) {
+            for (size_t k = start; k < out->count; ++k)
+                if (out->items[k].modal_shift) out->items[k].borrow_scope = s->borrow_scope;
+        }
+    }
+
+    if ((mask & HARMONY_L2_CONNECTOR) &&
+        !m3_apply_song(out, first, o, mask, sections, count, p.is_minor)) goto fail;
+
+    /* Plan the players only after every seam is frozen. */
+    size_t pos = first;
+    unsigned section_start = 0;
+    for (int i = 0; i < count; ++i) {
+        const PlannedSection *s = sections+i;
         const int part = s->profile >= SP_IN_NONE ? COMP_BED :
             s->profile == SP_C ? COMP_ANSWER : s->label[0] == 'B' ? COMP_LIFT : COMP_PRIMARY;
         uint32_t tick = 0;
-        for (size_t k = start; k < out->count; ++k) {
-            ChordSpec *ch = &out->items[k];
+        while (pos < out->count && out->items[pos].cycle_index == i) {
+            ChordSpec *ch = &out->items[pos++];
             if (!o->lock_comp_texture && !o->afe_pattern)
-                ch->comp_role = comp_role(part, tick / 1920u, o->simple_texture);
-            plan_pad_slot(ch, o, s->profile, tick / 1920u, s->bars->count, i == final_body, p.arc == 1);
+                ch->comp_role = comp_role(part, tick / 1920u, 0);
+            const SectionBar *row = &SECTION_BARS[s->bars->ids[tick / 1920u]];
+            ch->directive.parts = o->simple_texture ? row->sparse_parts : row->dir.parts;
+            const uint8_t players = row->players[(o->groove_form & 1u) * 2u + (i == final_body)];
+            const bool auto_rest = (players & 64u) || ((players & 128u) && section_start + tick / 1920u < 4u);
+            if (o->bass_mode == BASS_OFF || (o->bass_mode != BASS_ON && auto_rest))
+                ch->directive.parts = (ch->directive.parts & ~ARR_BASS_SPARSE) | ARR_BASS_OFF;
+            const uint8_t pad_row = o->simple_texture ? (players & 28u) | ((players >> 5) & 1u) : players & 31u;
+            plan_pad_slot(ch, o, s->profile, tick / 1920u, s->bars->count, pad_row);
             tick += (uint32_t)lroundf((float)ch->duration_beats * 480);
         }
-        /* Finalize M2 scope & Step-3 domain alignment AFTER Step 3A..3D have run */
-        if (s->modal_shift > 0u || next_es > 0u) {
-            for (size_t k = start; k < out->count; ++k) {
-                ChordSpec *ch = &out->items[k];
-                if (ch->modal_shift) {
-                    ch->borrow_scope = s->borrow_scope;
-                }
-                if (ch->harmony_step == 3u && next_es > 0u) {
-                    ch->borrow_scope = sections[i+1].borrow_scope;
-                    ch->modal_shift = next_es;
+        section_start += s->bars->count;
+        /* A written or inserted 2+2 buildup shares a bridge bar. Only
+         * its last slot asks Bass for an approach into the next section. */
+        if (s->seam == SEAM_BUILDUP && pos < out->count && pos >= first + 2u && tick % 1920u == 0) {
+            ChordSpec *tail = &out->items[pos-1];
+            if (tail[-1].cycle_index == i && tail[-1].duration_beats == 2 && tail->duration_beats == 2) {
+                tail[-1].directive.bridge_bar = tail->directive.bridge_bar = true;
+                tail->directive.approach = true;
+                if (o->drums_enabled && s->drop_on_split) {
+                    tail[-1].directive.drum = tail->directive.drum = SD_DRUM_DROP;
+                    tail[-1].directive.fill = tail->directive.fill = 0;
                 }
             }
         }
@@ -3152,6 +3081,10 @@ static inline void stamp_harmony_contract_stickers_c(ChordArray *arr, int key_ro
             if (is_dim7) {
                 tsd = TSD_D; bsrc = BS_CHROMATIC_COLOR;
                 must_res = (next && (next_pc - root_pc + 12) % 12 == 1) ? 1u : 0u;
+            } else if (is_dom7) {
+                tsd = TSD_D; bsrc = BS_CHROMATIC_COLOR;
+                must_res = res_sub ? 1u : 0u;
+                if (must_res) local_center = (int8_t)next_pc;
             } else if (ch->roman[0] == 'i' && ch->roman[1] == 'i' && ch->roman[2] == '/') {
                 tsd = TSD_S; bsrc = BS_CHROMATIC_COLOR;
             } else {
@@ -3184,6 +3117,9 @@ static inline void stamp_harmony_contract_stickers_c(ChordArray *arr, int key_ro
 
     for (size_t i = 1; i + 1 < n; ++i) {
         ChordSpec *a = &arr->items[i-1], *c = &arr->items[i], *b = &arr->items[i+1];
+        if (is_assembled && c->harmony_step == 3u && c->cycle_index != b->cycle_index &&
+            c->category == CAT_PASSING_CHROMATIC)
+            c->bass_direction = quality_is_dim7(c->quality_id) ? 1 : -1;
         if (a->cycle_index != c->cycle_index || c->cycle_index != b->cycle_index) continue;
         if (c->l2_module == 3) c->bass_direction = quality_is_dim7(c->quality_id) ? 1 : -1;
         if (is_minor || c->borrow_scope != BORROW_SCOPE_LOCAL || b->rel_root || !l2_has_iv(b->quality_id,7)) continue;
@@ -3384,6 +3320,10 @@ static inline void build_score_tonal_contexts_c(ChordArray *arr, int key_root_pc
             ChordSpec *ch = &arr->items[i];
             SlotTonalCtxC *ctx = &ch->tonal_ctx;
             TonalTagC tag = ch->tonal_op.kind ? ch->tonal_op : ch->authored_tag;
+            if (!ch->tonal_op.kind && tag.kind == TTAG_LOCAL_COLOR &&
+                ch->borrowed_source == BS_SECONDARY_DOMINANT && ch->local_tonal_center_pc >= 0) {
+                tag = ttag_ton(ch->local_tonal_center_pc - key_root_pc, ch->applied_target_minor, TPHASE_DOM_V, 2, 1);
+            }
             if (tag.kind != TTAG_TONICIZATION) {
                 if (offset != 1) continue;
                 if (tag.kind == TTAG_LOCAL_COLOR) ctx->local_color = tag.a;
@@ -3497,7 +3437,9 @@ static inline uint16_t host_h44_scale(const ChordSpec *ch, int key, bool minor) 
     enum { IONIAN = ${afeScaleMaskByName('Ionian')}, AEOLIAN = ${afeScaleMaskByName('Aeolian')},
            PHRYGIAN = ${afeScaleMaskByName('Phrygian')}, DORIAN = ${afeScaleMaskByName('Dorian')} };
     unsigned mode = minor ? AEOLIAN : IONIAN;
-    bool borrowed = ch->borrowed_source != BS_NONE && ch->local_tonal_center_pc < 0;
+    /* Chromatic functions have no implied mode, even after losing their landing. */
+    bool borrowed = ch->borrowed_source != BS_NONE && ch->borrowed_source != BS_CHROMATIC_COLOR &&
+                    ch->local_tonal_center_pc < 0;
     if (borrowed) {
         mode = rel == 1 ? PHRYGIAN : AEOLIAN;
         if (ch->written_mode) mode = ch->written_mode;
@@ -3588,9 +3530,35 @@ typedef struct { uint16_t first, count; } PatternSpan;
 typedef struct { uint8_t step, piece, velocity, chance; float gate; } DrumStroke;
 typedef struct { uint8_t step, degree; int8_t accent; uint8_t chance; float gate; } BassStroke;
 enum { ${BASS_INTENTS.map(id => "BASS_INTENT_" + id.toUpperCase()).join(", ")} };
-enum { B_ROOT, B_THIRD, B_FIFTH, B_STRONG_EIGHTH, B_CHROMATIC, B_APPROACH, B_PEDAL };
+enum { B_ROOT, B_THIRD, B_FIFTH, B_OCTAVE, B_SIXTH, B_B7, B_GHOST, B_STRONG_EIGHTH, B_CHROMATIC, B_APPROACH, B_PEDAL };
+enum { BF_POP_5_6_1, BF_SOUL_5_B7_1, BF_BLUES_3_5_1, BF_OCTAVE_DROP, BF_DOUBLE_CHROM, BF_JAZZ_ENCLOSURE };
+#define MAX_BASS_PATTERNS_C ${MAX_BASS_PATTERNS}
+static const uint8_t ESP_RODATA GROOVE_BASS_PATTERN_COUNT[GROOVE_FORM_COUNT] = {
+    ${GROOVE_MODES.map(g => GROOVE_BASS_PATTERNS[g].length).join(', ')}
+};
+static const uint8_t ESP_RODATA GROOVE_BASS_FILL_COUNT[GROOVE_FORM_COUNT] = {
+    ${GROOVE_MODES.map(g => GROOVE_BASS_FILLS[g].length).join(', ')}
+};
+static const uint8_t ESP_RODATA GROOVE_BASS_FILL_POOL[GROOVE_FORM_COUNT][4] = {
+    ${GROOVE_MODES.map(g => {
+      const ids = GROOVE_BASS_FILLS[g].map(f => BASS_FILL_ORDER.indexOf(f));
+      while (ids.length < 4) ids.push(0);
+      return `{ ${ids.join(', ')} }`;
+    }).join(', ')}
+};
+static inline uint32_t mix_bass_hash32(uint32_t x) {
+    uint32_t h = x ^ 0x42504154u;
+    h = (h ^ (h >> 16)) * 0x85ebca6bu;
+    h = (h ^ (h >> 13)) * 0xc2b2ae35u;
+    return h ^ (h >> 16);
+}
+static inline int resolve_bass_pattern_index_c(int g, uint32_t bass_seed) {
+    uint8_t n = GROOVE_BASS_PATTERN_COUNT[g];
+    return n <= 1u ? 0 : (int)(mix_bass_hash32(bass_seed) % n);
+}
 ${bassTable}
 ${bassSimpleTable}
+${bassFillTable}
 ${cPatternTable('kick_bass', 'BassStroke', kickBassRows)}
 ${cPatternTable('kick_bass_simple', 'BassStroke', kickBassSimpleRows)}
 static const int8_t ESP_RODATA KICK_BASS_BANK[] = { ${GROOVE_MODES.map(g => kickBassGrooves.indexOf(g)).join(', ')} };
@@ -3600,6 +3568,7 @@ static inline int drum_kit_index(const GeneratorOptions *o) {
     return o->groove_form * 2 + (o->drum_kit_variant == 1);
 }
 static inline unsigned drum_program(const GeneratorOptions *o) {
+    if (o->drum_program_plus_one != 0u) return (unsigned)(o->drum_program_plus_one - 1u) & 0x7fu;
     int idx = drum_kit_index(o);
     if (GROOVE_DRUM_KITS[idx].id == 13 && (o->pop_b_kit_program == 16u || o->pop_b_kit_program == 24u)) {
         return o->pop_b_kit_program;
@@ -3644,18 +3613,19 @@ static inline double phrase_energy(double beat, int cycle, int cycles, int bars)
     return fmin(0.98, base + lift[bar % 4] + fmod(beat, 4) * 0.0125);
 }
 
-static inline bool bass_enabled(const GeneratorOptions *o, int cycle, int cycles, int bars, double beat,
+/* Single-template auditions have no L1b song directives. */
+static inline bool template_bass_enabled(const GeneratorOptions *o, int cycle, int cycles, int bars, double beat,
                                 double energy) {
     if (o->bass_mode == BASS_OFF) return false;
     if (o->bass_mode == BASS_ON) return true;
     if (o->groove_form == GROOVE_FORM_PIANOSONG) return false;
     if (o->groove_form != GROOVE_FORM_PIANOSONG_CINEMATIC) return true;
-    if (is_assembled_song(o) || TEMPLATE_BANK[o->tpl].rows[0].energy > 0) return bars < 12 || beat >= 16 || energy >= 0.6;
+    if (TEMPLATE_BANK[o->tpl].rows[0].energy > 0) return bars < 12 || beat >= 16 || energy >= 0.6;
     return o->drums_enabled && (cycle >= 1 || cycles == 1) && !(bars >= 12 && beat < 16 && energy < 0.6);
 }
 
 static inline double round_beat(double beat) { return floor(beat * 10000 + 0.5) / 10000; }
-static inline int line_bass_midi(const ChordArray *score, size_t idx, int key) {
+static inline int line_bass_midi(const ChordArray *score, size_t idx, int key, BassRegister reg) {
     for (size_t m = idx > 1 ? idx - 1 : 1; m <= idx + 1 && m + 1 < score->count; ++m) {
         const ChordSpec *mid = &score->items[m];
         int dir = mid->bass_direction;
@@ -3663,21 +3633,19 @@ static inline int line_bass_midi(const ChordArray *score, size_t idx, int key) {
         int a = mid[-1].rel_bass, b = mid->rel_bass, c = mid[1].rel_bass;
         int first = pc12((b-a)*dir), second = pc12((c-b)*dir);
         if (first < 1 || first > 2 || second < 1 || second > 2) continue;
-        int span = first + second, low = dir > 0 ? 33 : 33 + span;
-        int start = low + pc12(key + a - low);
-        if (start > 47 || start + dir*span > 47) continue;
+        int span = first + second;
+        int low = m3_line_low_midi(reg, key + (dir > 0 ? a : c), span);
+        if (low < 0) continue;
+        int start = dir > 0 ? low : low + span;
         return start + dir*(idx < m ? 0 : idx == m ? first : span);
     }
     return 0;
 }
-static inline int nearest_pitch(int pc, int lo, int hi, double center) {
-    int best = lo + pc12(pc - lo);
-    if (best > hi) {
-        best -= 12;
-        hi += 12;
-    }
-    for (int m = best + 12; m <= hi; m += 12)
-        if (fabs(m - center) < fabs(best - center)) best = m;
+static inline int nearest_pitch(int pc, BassRegister reg, int center) {
+    int best = reg.lo + pc12(pc - reg.lo);
+    if (best > reg.hi) return best - 12;
+    for (int m = best + 12; m <= reg.hi; m += 12)
+        if (abs(m - center) + (m >= 48 ? 8 : 0) < abs(best - center) + (best >= 48 ? 8 : 0)) best = m;
     return best;
 }
 static inline bool has_iv(const ChordSpec *ch, int iv) {
@@ -3688,6 +3656,25 @@ static inline bool has_iv(const ChordSpec *ch, int iv) {
 static inline int chord_tone_above(int pc, int above, int ceiling) {
     int pitch = above + pc12(pc - above);
     return pitch > ceiling ? pitch - 12 : pitch;
+}
+static inline int pick_chord_color_midi_c(int root_pc, int iv, int ref_midi, int lo, int hi, unsigned mask, int fallback) {
+    int pc = pc12(root_pc + iv);
+    if (!(mask & (1u << pc))) return fallback;
+    int up = ref_midi + pc12(pc - ref_midi);
+    if (up == ref_midi) up += 12;
+    if (up >= lo && up <= hi) return up;
+    int down = up - 12;
+    if (down >= lo && down <= hi) return down;
+    return fallback;
+}
+static inline uint16_t host_chord_avoid(ChordQualityId quality, int root) {
+    /* Workbench harmony adapter. Firmware supplies the resolved mask from its HarmonicPlan. */
+    static const uint16_t ESP_RODATA host_avoids[QUAL_COUNT] = {
+        ${Object.values(CHORD_QUALITY_REGISTRY).map(q => '['+q.cEnumName+']='+resolveChordKbContract({
+          symbol: 'C' + q.suffix, rootPc: 0, intervals: [...q.intervals], category: 'diatonic', functionLabel: ''
+        },0,false).avoid).join(',')}
+    };
+    return (uint16_t)rotate_mask12(host_avoids[quality], root);
 }
 static inline unsigned chord_absolute_scale(const ChordSpec *ch, const GeneratorOptions *o) {
     int root = pc12(o->key_root_pc + ch->rel_root);
@@ -3761,8 +3748,8 @@ static inline int safe_bass_approach(int root, int target, unsigned scale, int a
     if (root != target && root != prev_pitch) return root;
     return answer != target ? answer : root;
 }
-static inline int walking_tone(int pc, int previous, int target) {
-    int pitch = 33 + pc12(pc - 33), best_cost = 10000;
+static inline int walking_tone(int pc, int previous, int target, int lo) {
+    int pitch = lo + pc12(pc - lo), best_cost = 10000;
     for (int m = pitch; m <= 55; m += 12) {
         int in_leap = abs(m - previous), out_leap = abs(m - target);
         int cost = in_leap * 2 + out_leap + (in_leap > 7 ? (in_leap - 7) * 4 : 0) +
@@ -3785,7 +3772,7 @@ static inline Mulberry32 instrument_rng(uint32_t seed, uint32_t tag) {
 
 static const double HUMANIZE_BEATS[] = { ${GROOVE_MODES.map(g => GROOVE_MODE_META[g].contract.humanizeMaxBeats).join(', ')} };
 
-/* 480 PPQN, 5 ms per transport step. The straight L2 score uses one tick. */
+/* 480 PPQN, 5 ms per transport step. The straight L3 score uses one tick. */
 static inline int transport_step_ticks(float tempo_bpm) {
     return tempo_bpm > 0 ? (int)ceilf(tempo_bpm / 25.0f) : 1;
 }
@@ -3867,9 +3854,9 @@ static inline uint8_t section_fill_kind_ex(const ChordArray *score, int total_ba
     return 0u;
 }
 
-static inline uint8_t effective_fill_kind_ex(const ChordArray *score, int total_bars, int bar_idx, bool assembled, const GeneratorOptions *o) {
+static inline uint8_t effective_fill_kind_ex(const ChordArray *score, int total_bars, int bar_idx, bool assembled, bool drum_sparse) {
     uint8_t fk = section_fill_kind_ex(score, total_bars, bar_idx, assembled);
-    if (o && o->simple_texture) return fk == 2u ? 1u : 0u;
+    if (drum_sparse) return fk == 2u ? 1u : 0u;
     return fk;
 }
 
@@ -3900,11 +3887,9 @@ typedef struct {
 } PlannedDrumFillC;
 
 typedef struct {
-    int drum, next_drum, prev_drum;
-    bool entry, next_entry, next_is_outro, section_end;
-    int bar_in_sec, sec_len;
-    double energy;
-    int cycle;
+    int drum, next_drum;
+    bool next_entry, next_is_outro, section_end, drum_sparse;
+    unsigned bar_in_sec;
 } BarContextC;
 
 static inline uint32_t drum_det_hash_c(uint32_t seed, int bar, int salt) {
@@ -3919,63 +3904,36 @@ static inline bool is_outro_label_c(const char *label) {
 }
 
 static inline BarContextC bar_context_at_c(const ChordArray *score, int bars, int b, bool assembled) {
-    BarContextC ctx = { SD_GROOVE, -1, -1, false, false, false, (b + 1) % 8 == 0, b % 8, 8, 0.78, 0 };
+    BarContextC ctx = { .drum = SD_GROOVE, .next_drum = -1,
+        .section_end = (b + 1) % 8 == 0, .bar_in_sec = (unsigned)b % 8u };
     if (!score || !score->count || b < 0 || b >= bars) return ctx;
-    double cur = 0.0;
-    size_t idx_cur = 0, idx_prev = 0, idx_next = 0;
-    bool has_cur = false, has_prev = false, has_next = false;
-    int sec_start_bar = 0, sec_end_bar = bars;
-    int cur_cycle = -1;
+    const uint32_t start = (uint32_t)b * 1920u;
+    uint32_t tick = 0, section_start = 0;
+    const ChordSpec *cur = NULL, *next = NULL;
     for (size_t i = 0; i < score->count; ++i) {
-        double e = cur + score->items[i].duration_beats;
-        if (!has_prev && b > 0 && e > (b - 1) * 4.0) { idx_prev = i; has_prev = true; }
-        if (!has_cur && e > b * 4.0) {
-            idx_cur = i;
-            has_cur = true;
-            cur_cycle = score->items[i].cycle_index;
-        }
-        if (!has_next && b + 1 < bars && e > (b + 1) * 4.0) { idx_next = i; has_next = true; }
-        cur = e;
+        const ChordSpec *ch = score->items + i;
+        if (!cur && i && ch->cycle_index != ch[-1].cycle_index) section_start = tick / 1920u;
+        tick += (uint32_t)lroundf((float)ch->duration_beats * 480);
+        if (!cur && tick > start) cur = ch;
+        if (tick > start + 1920u) { next = ch; break; }
     }
-    if (!has_cur) idx_cur = score->count - 1;
-    cur_cycle = score->items[idx_cur].cycle_index;
-    ctx.cycle = cur_cycle;
-    /* Find exact first and end bar of this cycle_index */
-    cur = 0.0;
-    bool found_start = false;
-    sec_end_bar = bars;
-    for (size_t i = 0; i < score->count; ++i) {
-        int bar0 = (int)floor((cur + 1e-4) / 4.0);
-        if (score->items[i].cycle_index == cur_cycle) {
-            if (!found_start) { sec_start_bar = bar0; found_start = true; }
-            sec_end_bar = (int)floor((cur + score->items[i].duration_beats - 1e-4) / 4.0) + 1;
-        } else if (found_start) {
-            break;
-        }
-        cur += score->items[i].duration_beats;
-    }
-    ctx.bar_in_sec = b - sec_start_bar;
-    ctx.sec_len = sec_end_bar > sec_start_bar ? sec_end_bar - sec_start_bar : 1;
+    if (!cur) return ctx;
+    ctx.bar_in_sec = (unsigned)b - section_start;
     if (assembled) {
-        ctx.drum = score->items[idx_cur].directive.drum;
-        ctx.entry = score->items[idx_cur].directive.entry != 0;
-        ctx.energy = score->items[idx_cur].section_energy;
-        ctx.section_end = (b + 1 == sec_end_bar);
-        if (has_prev) ctx.prev_drum = score->items[idx_prev].directive.drum;
-        if (has_next) {
-            ctx.next_drum = score->items[idx_next].directive.drum;
-            ctx.next_entry = score->items[idx_next].directive.entry != 0;
-            ctx.next_is_outro = ctx.section_end && is_outro_label_c(score->items[idx_next].section_label);
+        ctx.drum = cur->directive.drum;
+        ctx.drum_sparse = (cur->directive.parts & ARR_DRUM_SPARSE) != 0;
+        ctx.section_end = !next || next->cycle_index != cur->cycle_index;
+        if (next) {
+            ctx.next_drum = next->directive.drum;
+            ctx.next_entry = next->directive.entry;
+            ctx.next_is_outro = ctx.section_end && is_outro_label_c(next->section_label);
         }
-    } else {
-        ctx.drum = SD_GROOVE;
-        ctx.section_end = ((b + 1) % 8 == 0);
     }
     return ctx;
 }
 
 static inline PlannedDrumFillC plan_drum_fill_v2_c(int g, int bar, uint8_t kind, uint32_t drum_seed,
-                                                   bool simple, const BarContextC *ctx) {
+                                                   bool drum_sparse, bool brush, const BarContextC *ctx) {
     const int drum = ctx ? ctx->drum : SD_GROOVE;
     const int next_drum = ctx ? ctx->next_drum : -1;
     const bool next_is_outro = ctx && ctx->next_is_outro;
@@ -3986,13 +3944,13 @@ static inline PlannedDrumFillC plan_drum_fill_v2_c(int g, int bar, uint8_t kind,
         uint32_t h = drum_det_hash_c(drum_seed, bar, 11);
         return (PlannedDrumFillC){ (uint8_t)(h % 4u), 8u, FPM_STOP_DROP, false };
     }
-    if (kind > 0u && !is_fill_in && (next_drum == SD_TACET || (next_is_outro && next_drum == SD_STRIPPED))) {
+    if (drum != SD_TACET && !is_fill_in && (next_drum == SD_TACET || (next_is_outro && next_drum == SD_STRIPPED))) {
         return (PlannedDrumFillC){ 0u, 16u, FPM_QUIET_TAPER, false };
     }
     if (kind == 0u) {
         return (PlannedDrumFillC){ 0u, 16u, FPM_NONE, false };
     }
-    if (simple) {
+    if (drum_sparse) {
         if (is_piano) return (PlannedDrumFillC){ 0u, 12u, FPM_PHRASE_1BEAT, false };
         return (PlannedDrumFillC){ 0u, 12u, (uint8_t)(is_fill_in && next_drum == SD_STRIPPED ? FPM_LIGHT_PICKUP : FPM_PHRASE_1BEAT), false };
     }
@@ -4018,8 +3976,10 @@ static inline PlannedDrumFillC plan_drum_fill_v2_c(int g, int bar, uint8_t kind,
             return (PlannedDrumFillC){ (uint8_t)(h_var % 3u), 12u, FPM_PHRASE_1BEAT, true };
         }
         if (roll < 64u) {
-            uint8_t cut = (g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_LOFI_HALFTIME || g == GROOVE_FORM_RNB_HALFTIME)
-                ? (uint8_t)((h_var % 2u == 0u) ? 8u : 10u) : 8u;
+            const bool rnb = g == GROOVE_FORM_RNB || g == GROOVE_FORM_RNB_HALFTIME;
+            const bool late = (rnb && brush) ||
+                ((rnb || g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_LOFI_HALFTIME) && (h_var & 1u));
+            const uint8_t cut = late ? 10u : 8u;
             return (PlannedDrumFillC){ (uint8_t)(h_var % 4u), cut, FPM_SECTION_2BEAT, false };
         }
         return (PlannedDrumFillC){ (uint8_t)(h_var % 5u), 12u, FPM_PHRASE_1BEAT, false };
@@ -4027,54 +3987,80 @@ static inline PlannedDrumFillC plan_drum_fill_v2_c(int g, int bar, uint8_t kind,
     return (PlannedDrumFillC){ (uint8_t)(h_var % 5u), 12u, FPM_PHRASE_1BEAT, false };
 }
 
-/* Same regular row and takeover boundary for both players. Fill hits belong
- * to the drummer. A pulse without a kick remains an independent bass beat. */
-typedef struct {
-    uint16_t kicks, solo, pulse;
-    uint8_t even, kind, variation, cut, fill_mode;
-    bool band_stop;
-} RegularKickGrid;
-
-static inline RegularKickGrid regular_kick_grid(const ChordArray *score, int bars, int b,
-                                                const GeneratorOptions *o, int mode) {
+/* The same L3 rhythm grid feeds the drummer, Bass, Comp and release planner. */
+static inline RegularKickGrid plan_bar_rhythm_c(const ChordArray *score, int bars, int b,
+                                                 const GeneratorOptions *o, int mode) {
     const GrooveDrumKitEntry *kit = &GROOVE_DRUM_KITS[drum_kit_index(o)];
-    const bool assembled = is_assembled_song(o);
-    const bool simple = o->simple_texture, even = !simple && b % 2 == 1;
+    const bool assembled = is_assembled_song(o), even = b % 2 == 1;
     BarContextC ctx = bar_context_at_c(score, bars, b, assembled);
-    const int eff_mode = assembled ? ctx.drum : (mode >= 0 ? mode : SD_GROOVE);
-    ctx.drum = eff_mode;
-    const uint8_t raw_kind = o->drums_enabled && o->drum_fill_enabled && eff_mode != SD_TACET ?
-        effective_fill_kind_ex(score, bars, b, assembled, o) : 0u;
-    const PlannedDrumFillC fp = plan_drum_fill_v2_c(o->groove_form, b, raw_kind, o->seed ^ 0x4452554du, simple, &ctx);
-    const bool active_fill = raw_kind != 0u && fp.mode != FPM_NONE && fp.mode != FPM_QUIET_TAPER;
-    const bool full_fill = active_fill && fp.mode != FPM_MICRO_TAIL;
-    unsigned end = active_fill ? fp.cut_step : 16u;
-    if (!o->drums_enabled || eff_mode == SD_TACET || eff_mode == SD_STRIPPED || eff_mode == SD_FILL_IN) end = 0u;
-    if ((eff_mode == SD_DRUM_DROP || (simple && o->groove_form == GROOVE_FORM_PIANOSONG_CINEMATIC)) && end > 8u)
-        end = 8u;
-    const unsigned active = (1u << end) - 1u;
-    const unsigned solo = simple ? 0u : active & (even ? kit->drum_only_kick_mask_b : kit->drum_only_kick_mask_a);
-    const unsigned pulse = active & ~solo & (even ? kit->bass_follow_mask_b : kit->bass_follow_mask_a);
-    unsigned kicks = active & (even ? kit->kick_mask_b : kit->kick_mask_a);
-    if (simple) kicks &= ~kit->drum_only_kick_mask_a;
+    const bool drum_sparse = assembled ? ctx.drum_sparse : o->simple_texture;
+    const int drum = assembled ? ctx.drum : (mode >= 0 ? mode : SD_GROOVE);
+    const int g = o->groove_form;
+    const bool audible = o->drums_enabled && drum != SD_TACET;
+    const bool optional = audible && o->drum_fill_enabled;
+    const bool entry = drum == SD_FILL_IN, drop = drum == SD_DRUM_DROP;
+    ctx.drum = audible ? drum : SD_TACET;
+    const uint8_t intensity = !optional || drop ? 0u :
+        entry ? (drum_sparse || ctx.next_drum == SD_STRIPPED || ctx.next_drum == SD_TACET ? 1u : 2u) :
+        ctx.section_end && ctx.next_entry ? (drum_sparse ? 1u : 2u) :
+        effective_fill_kind_ex(score, bars, b, assembled, drum_sparse);
+    const PlannedDrumFillC fp = plan_drum_fill_v2_c(g,b,intensity,o->seed ^ 0x4452554du,drum_sparse,kit->program == 40u,&ctx);
+    const bool quiet = fp.mode == FPM_QUIET_TAPER;
+    const bool active = !quiet && fp.mode != FPM_NONE;
+    const uint8_t kind = active && fp.mode != FPM_MICRO_TAIL ? intensity : 0u;
+    const bool band_entry = entry && optional && g < GROOVE_FORM_PIANOSONG;
+    unsigned end = !audible || drum == SD_STRIPPED || entry ? 0u : fp.cut_step;
+    if (drop && end > 8u) end = 8u;
+    const unsigned kept = (1u << end) - 1u;
+    const unsigned solo = kept & (even ? kit->drum_only_kick_mask_b : kit->drum_only_kick_mask_a);
+    const unsigned pulse = kept & ~solo & (even ? kit->bass_follow_mask_b : kit->bass_follow_mask_a);
+    const unsigned kicks = kept & (even ? kit->kick_mask_b : kit->kick_mask_a);
+    const bool lift = g >= GROOVE_FORM_RNB && g <= GROOVE_FORM_POP_16TH_BALLAD &&
+        !drum_sparse && ctx.bar_in_sec >= 4 && !active;
+    const unsigned structural = !audible ? 0u : drop ? 0x100u : band_entry ? 0x1000u :
+        drum == SD_STRIPPED && g != GROOVE_FORM_PIANOSONG ? (lift ? 0x101u : 1u) : 0u;
+    const unsigned quarter = g == GROOVE_FORM_JAZZ ? 0x1111u :
+        g == GROOVE_FORM_JAZZ_BOSSA || g == GROOVE_FORM_PIANOSONG_CINEMATIC ? 0x101u :
+        g == GROOVE_FORM_POP ? 0x100u : 0u;
+    const unsigned follow = KICK_BASS_BANK[g] >= 0 ? pulse : 0u;
+    const bool handover = fp.mode == FPM_PHRASE_1BEAT || fp.mode == FPM_SECTION_2BEAT;
+    const bool clear = kind && arrangement_contract(o).comp_fill_action == COMP_FILL_CLEAR_BEAT4;
+    const uint32_t release = drop ? b * 1920u + 1320u : 0u;
     return (RegularKickGrid){
-        (uint16_t)kicks, (uint16_t)solo, (uint16_t)pulse, even,
-        (uint8_t)(full_fill ? raw_kind : 0u), fp.variation, fp.cut_step, fp.mode, fp.band_stop
+        .kicks = kicks | structural, .solo = solo, .pulse = pulse,
+        .anchors = (kicks & ~solo & (follow | quarter)) | structural,
+        .even = even, .drum_sparse = drum_sparse, .kind = kind, .variation = fp.variation, .cut = fp.cut_step,
+        .fill_mode = fp.mode, .band_stop = fp.band_stop,
+        .allow_micro_fill = optional && !drum_sparse && !active && !quiet && (drum == SD_GROOVE || drum == SD_DRIVE),
+        .drum_pickup_step = optional && drop && ctx.next_drum != SD_TACET ? 14u : 0u,
+        .bar_in_sec = (uint8_t)ctx.bar_in_sec, .allow_swell = ctx.next_drum != SD_TACET,
+        .allow_bass_approach = !quiet && !drop && (!handover || g == GROOVE_FORM_JAZZ),
+        .bass_rest_mask = handover ? (fp.cut_step < 12u ? 0xf000u : 0x1000u) : 0u,
+        .bass_entry_tick = band_entry ? b * 1920u + 1440u : 0u,
+        .release_tick = release, .comp_end_tick = clear ? b * 1920u + 1440u : release
     };
 }
 
-static inline uint8_t full_bar_fill_kind_c(const ChordArray *score, int bars, int b, bool assembled, const GeneratorOptions *o) {
-    if (!o->drums_enabled || !o->drum_fill_enabled) return 0u;
-    BarContextC ctx = bar_context_at_c(score, bars, b, assembled);
-    if (assembled && ctx.drum == SD_TACET) return 0u;
-    uint8_t raw_kind = effective_fill_kind_ex(score, bars, b, assembled, o);
-    if (!raw_kind) return 0u;
-    PlannedDrumFillC fp = plan_drum_fill_v2_c(o->groove_form, b, raw_kind, o->seed ^ 0x4452554du, o->simple_texture, &ctx);
-    return (fp.mode != FPM_NONE && fp.mode != FPM_QUIET_TAPER && fp.mode != FPM_MICRO_TAIL) ? raw_kind : 0u;
+/* Look up immutable decisions by bar, including split harmonies. A single
+ * held template slot may span many bars without a new chord to store a row. */
+static inline RegularKickGrid regular_kick_grid(const ChordArray *score, int bars, int b,
+                                                const GeneratorOptions *o, int mode) {
+    size_t lo = 0, hi = score ? score->count : 0;
+    while (lo < hi) {
+        const size_t mid = lo + (hi-lo)/2;
+        const int written = (int)score->items[mid].planned_bar - 1;
+        if (written == b) return score->items[mid].rhythm;
+        if (written < b) lo = mid+1;
+        else hi = mid;
+    }
+    return plan_bar_rhythm_c(score,bars,b,o,mode);
 }
 
-/* Resolve once for Comp, Bass and pedal. The 2.90-beat
- * cutoff is exactly 1392 ticks after the bar line. */
+static inline uint8_t full_bar_fill_kind_c(const ChordArray *score, int bars, int b, bool assembled, const GeneratorOptions *o) {
+    (void)assembled;
+    return regular_kick_grid(score,bars,b,o,-1).kind;
+}
+
 static inline void plan_slot_release(ChordSpec *ch, const ChordArray *score, const GeneratorOptions *o,
         const GrooveContract *c, int bars, uint32_t start, uint32_t end) {
     const bool assembled = is_assembled_song(o);
@@ -4082,38 +4068,50 @@ static inline void plan_slot_release(ChordSpec *ch, const ChordArray *score, con
     const bool dry = o->groove_form < GROOVE_FORM_RNB_HALFTIME ||
         (assembled && (ch->directive.hold || mode == SD_FILL_IN));
     ch->comp_stop_bar = ch->backing_rest_bar = 0;
-    ch->pad_cut_tick = mode == SD_DRUM_DROP ? (start / 1920u) * 1920u + 1320u : 0u;
+    ch->pad_cut_tick = 0;
     ch->pedal_intent = dry ? 0 : 1;
-    uint32_t lift = mode == SD_DRUM_DROP ? (start / 1920u) * 400u + 272u : UINT16_MAX;
-    const bool fills = o->drums_enabled && o->drum_fill_enabled && mode != SD_TACET;
-    for (uint32_t b = start / 1920u; fills && b * 1920u < end; ++b) {
-        BarContextC ctx = bar_context_at_c(score, bars, (int)b, assembled);
-        uint8_t raw_fk = effective_fill_kind_ex(score, bars, (int)b, assembled, o);
-        PlannedDrumFillC fp = plan_drum_fill_v2_c(o->groove_form, (int)b, raw_fk, o->seed ^ 0x4452554du, o->simple_texture, &ctx);
-        uint8_t fk = (raw_fk && fp.mode != FPM_NONE && fp.mode != FPM_QUIET_TAPER && fp.mode != FPM_MICRO_TAIL) ? raw_fk : 0u;
-        if (!fk) continue;
-        bool stop = fp.band_stop;
+    uint32_t lift = UINT16_MAX;
+    for (uint32_t b = start / 1920u; b * 1920u < end; ++b) {
+        const RegularKickGrid r = regular_kick_grid(score,bars,(int)b,o,mode);
+        const bool drop = r.release_tick != 0u;
+        if (!r.kind && !drop) continue;
         const bool clear = c->comp_fill_action == COMP_FILL_CLEAR_BEAT4;
+        const bool stop = drop || r.band_stop;
         if (start < b * 1920u + 1392u) {
             if (!ch->backing_rest_bar && (stop || rest_backing_on_fill(c))) ch->backing_rest_bar = b + 1;
             if (!ch->pad_cut_tick) {
-                if (ch->backing_rest_bar) ch->pad_cut_tick = b * 1920u + 1380u;
-                else if (fk == 2 && (ch->pad_flags & PAD_CUT_FILL)) ch->pad_cut_tick = b * 1920u + 1404u;
+                if (drop) ch->pad_cut_tick = r.release_tick;
+                else if (ch->backing_rest_bar) ch->pad_cut_tick = b * 1920u + 1380u;
+                else if (r.kind == 2 && (ch->pad_flags & PAD_CUT_FILL)) ch->pad_cut_tick = b * 1920u + 1404u;
             }
             if (!ch->comp_stop_bar && (clear || stop)) {
                 ch->comp_stop_bar = b + 1;
-                if (lift > b * 400u + 290u) lift = b * 400u + 290u;
+                const uint32_t limit = drop ? r.release_tick * 100u / 480u : b * 400u + 290u;
+                if (limit < lift) lift = limit;
             }
         }
+        if (drop) continue;
         if (clear) {
-            uint32_t limit = b * 400u + (uint32_t)fp.cut_step * 25u - 8u;
+            uint32_t limit = b * 400u + (uint32_t)r.cut * 25u - 8u;
             if (limit < lift) lift = limit;
         } else if (!dry) ch->pedal_intent = 2;
     }
     ch->lift_by_100 = lift == UINT16_MAX ? 0 : (uint16_t)lift;
 }
 
-/* Publish L1 once. Rendering, pedal, display and export read the same grid. */
+static inline bool comp_sparse(const GeneratorOptions *o, const ChordSpec *ch) {
+    return is_assembled_song(o) ? (ch->directive.parts & ARR_COMP_SPARSE) != 0 : o->simple_texture;
+}
+static inline bool comp_solo(const GeneratorOptions *o, const ChordSpec *ch) {
+    return is_assembled_song(o) ? (ch->directive.parts & ARR_COMP_SOLO) != 0 : !o->drums_enabled;
+}
+static inline bool comp_connect_allowed(const GeneratorOptions *o, const ChordSpec *ch) {
+    if (o->afe_pattern || o->afe_narrow || ch->rhythm.kind || comp_solo(o,ch)) return false;
+    if (is_assembled_song(o) ? !(ch->directive.parts & ARR_CONNECT) : o->simple_texture) return false;
+    return ${COMP_CONNECT_PATTERNS.map(id => 'ch->comp_pattern == ' + id + 'u').join(' || ')};
+}
+
+/* L3 resolves L1b instructions against L2 once. Every player reads this grid. */
 static inline void plan_arrangement_slots(ChordArray *score, const GeneratorOptions *o) {
     if (!score->count) return;
     const bool assembled = is_assembled_song(o);
@@ -4121,10 +4119,23 @@ static inline void plan_arrangement_slots(ChordArray *score, const GeneratorOpti
     const bool displace = o->rhythmic_displacement && (assembled || !is_h44_template(o->tpl));
     const int cycles = score->items[score->count-1].cycle_index + 1;
     uint16_t palette[COMP_ANSWER + 1] = {0};
+    uint16_t slot_palette[COMP_ANSWER + 1] = {0};
     uint32_t tick = 0;
     for (size_t i = 0; i < score->count; ++i)
         tick += (uint32_t)lroundf((float)score->items[i].duration_beats * 480);
     const int bars = (tick + 1919) / 1920;
+    tick = 0;
+    for (size_t i = 0; i < score->count; ++i) {
+        ChordSpec *ch = &score->items[i];
+        ch->planned_bar = (uint16_t)(tick / 1920u + 1u);
+        const bool split = i && ch[-1].planned_bar == ch->planned_bar;
+        ch->split_seam = split && (assembled ? i+1 < score->count && ch[1].cycle_index != ch->cycle_index :
+                                              i+1 == score->count);
+        ch->rhythm = split ? ch[-1].rhythm :
+            plan_bar_rhythm_c(score,bars,ch->planned_bar-1,o,-1);
+        ch->attack_once = ch->rhythm.release_tick && tick % 1920u == 960u;
+        tick += (uint32_t)lroundf((float)ch->duration_beats * 480);
+    }
     tick = 0;
     for (size_t i = 0; i < score->count; ++i) {
         ChordSpec *ch = &score->items[i];
@@ -4133,22 +4144,33 @@ static inline void plan_arrangement_slots(ChordArray *score, const GeneratorOpti
         const int phrase_bar = bar % 4;
         const float written = tick / 480.0f;
         tick += (uint32_t)lroundf((float)ch->duration_beats * 480);
-        if (!assembled) plan_pad_slot(ch, o, -1, bar, bars, false, false);
+        if (!assembled) plan_pad_slot(ch, o, -1, bar, bars, 0);
         plan_slot_release(ch, score, o, &c, bars, bar * 1920u + phase, tick);
         const float energy = ch->section_energy > 0 ? (float)ch->section_energy :
             (float)phrase_energy(written, ch->cycle_index, cycles, bars);
-        ch->bass_planned = (!assembled || ch->directive.drum != SD_TACET) &&
+        ch->bass_planned = !(ch->directive.parts & ARR_BASS_OFF) &&
             (!assembled || ch->directive.drum != SD_FILL_IN ||
-             (c.comp_fill_action != COMP_FILL_SOLO_PIANO_TURNAROUND && phase <= 1440 && tick > bar*1920u + 1440u)) &&
-            bass_enabled(o, ch->cycle_index, cycles, bars, written, energy);
+             (ch->rhythm.bass_entry_tick && bar*1920u+phase <= ch->rhythm.bass_entry_tick && tick > ch->rhythm.bass_entry_tick)) &&
+            (assembled || template_bass_enabled(o, ch->cycle_index, cycles, bars, written, energy));
         int dens = assembled && !o->lock_comp_texture ? ch->directive.tier : (int)o->audition_texture;
-        if (o->simple_texture && !o->afe_pattern) dens |= GA_DENSITY_SIMPLE_FLAG;
+        if (comp_sparse(o, ch) && !o->afe_pattern) dens |= GA_DENSITY_SIMPLE_FLAG;
+        int slot_key = 0;
+        if (!role && assembled && ch->section_label && ch->section_label[0]) {
+            slot_key = ch->section_label[1] == '(' ? COMP_BED
+                : ch->section_label[0] == 'C' ? COMP_ANSWER
+                : ch->section_label[0] == 'B' ? COMP_LIFT
+                : COMP_PRIMARY;
+        }
         uint32_t seed = o->seed ^ 0x5049414eu;
-        if (!role) seed ^= (uint32_t)ch->cycle_index * 0x9e3779b9u;
-        if (!role || !palette[role])
-            palette[role] = comp_plan_pattern(o->groove_form, o->drum_kit_variant, seed, role,
+        if (!role) seed ^= (uint32_t)(slot_key ? slot_key : ch->cycle_index) * 0x9e3779b9u;
+        uint16_t pat = role ? palette[role] : (slot_key ? slot_palette[slot_key] : 0u);
+        if (!pat) {
+            pat = comp_plan_pattern(o->groove_form, o->drum_kit_variant, seed, role,
                 dens, o->afe_pattern, o->afe_narrow, 1);
-        ch->comp_pattern = palette[role];
+            if (role) palette[role] = pat;
+            else if (slot_key) slot_palette[slot_key] = pat;
+        }
+        ch->comp_pattern = pat;
         ch->grid_shift_ticks = 0;
         if (!displace || !i || i+1 >= score->count || ch->directive.bridge_bar ||
             !(c.chord_changes.pickup_bars & (1u << phrase_bar))) continue;
@@ -4162,30 +4184,31 @@ static inline void plan_arrangement_slots(ChordArray *score, const GeneratorOpti
             (approach == 7 || approach == 1)) continue;
         if (phase == 960 && c.chord_changes.delay_half_bar) ch->grid_shift_ticks = 240;
         if (phase || prev->directive.hold || ch->directive.hold ||
-            (assembled && prev->directive.drum == SD_DRUM_DROP)) continue;
+            (assembled && prev->directive.drum == SD_DRUM_DROP) || prev->rhythm.fill_mode == FPM_QUIET_TAPER) continue;
         bool locked = assembled && o->lock_comp_texture && o->afe_pattern;
         bool prev_drums = o->drums_enabled && (!assembled || prev->directive.drum != SD_TACET);
-        bool drums = o->drums_enabled && (!assembled || ch->directive.drum != SD_TACET);
         if (prev_drums && o->drum_fill_enabled && full_bar_fill_kind_c(score,bars,bar-1,assembled,o)) continue;
-        if (!locked && (!prev_drums || !drums ||
+        if (!locked && (comp_solo(o,prev) || comp_solo(o,ch) ||
             (o->drum_fill_enabled && full_bar_fill_kind_c(score,bars,bar,assembled,o)))) continue;
         int request = (int)lroundf((float)c.chord_changes.pickup_beats * 480);
         ch->grid_shift_ticks = -(c.chord_changes.bass_with_piano ? request :
-            comp_pickup_ticks(prev->comp_pattern, ch->comp_pattern, bar, ch->bass_planned, request, o->simple_texture));
+            comp_pickup_ticks(prev->comp_pattern, ch->comp_pattern, bar, ch->bass_planned, request, 0));
     }
 }
 
-/* L2 exports the writer's decisions, never an inverse projection of L3.
+/* L3 exports the straight score before L4 projects it.
  * Caller provides one bounded block. No pointers into a previous pull survive.
  * start/end are straight 480 PPQ; sub-tick player intentions use 60000 units
  * per beat, with UINT32_MAX for an absent bound. */
 typedef enum { WR_BASS, WR_COMP, WR_PAD, WR_DRUM } WrittenPart;
+enum { WR_UNWARPED = 2u }; /* WR_DRUM only, bit 0 marks a fill */
 typedef struct {
     uint32_t start, end;
     int16_t slot;
     uint8_t part, midi, velocity, flags;
     union {
-        struct { uint16_t group; int16_t roll_ms; int8_t jitter; uint8_t hand; } comp;
+        struct { uint16_t group; int16_t roll_ms; int8_t jitter; uint8_t hand;
+                 uint32_t gate_limit; /* 480 PPQN ceiling for a movable RH release, 0 if fixed */ } comp;
         struct { uint32_t gate, earliest, change, cut, snare; int32_t jitter_q31;
                  uint16_t destination; uint8_t intent, pitch; } bass;
         struct { uint32_t onset, duration, earliest, release; uint8_t alignment, piece; } drum;
@@ -4236,24 +4259,8 @@ static inline bool written_bass(WrittenBuffer *page, const PianoNoteEvent *note,
     return true;
 }
 
-typedef struct {
-    int8_t kick_offbeat_ms, hat_downbeat_ms, hat_offbeat_ms, ghost_extra_ms;
-    int8_t phrase_drift_ms[4];
-    float jitter_ms;
-    uint8_t kick_vel_pct;
-} DrumFeelProfileC;
-
-static const DrumFeelProfileC ESP_RODATA DRUM_FEEL_PROFILES_C[GROOVE_FORM_COUNT] = {
-    [GROOVE_FORM_BOOMBAP]             = { -3,  1, 5, 2, {0, 2, -1, 2}, 2.5f, 94u },
-    [GROOVE_FORM_LOFI_HALFTIME]       = { -2,  1, 6, 2, {0, 2, -1, 3}, 3.0f, 90u },
-    [GROOVE_FORM_JAZZ]                = {  1, -2, 2, 2, {0, 1, -1, 1}, 2.5f, 95u },
-    [GROOVE_FORM_JAZZ_BOSSA]          = {  1,  0, 3, 2, {0, 1,  0, 2}, 2.5f, 68u },
-    [GROOVE_FORM_RNB]                 = { -3,  1, 4, 2, {0, 1, -1, 2}, 2.0f, 96u },
-    [GROOVE_FORM_RNB_HALFTIME]        = { -2,  1, 5, 2, {0, 2, -1, 2}, 2.5f, 94u },
-    [GROOVE_FORM_POP]                 = { -1,  0, 2, 1, {0, 1, -1, 1}, 1.5f, 98u },
-    [GROOVE_FORM_POP_16TH_BALLAD]     = {  0,  1, 3, 1, {0, 1,  0, 2}, 2.0f, 95u },
-    [GROOVE_FORM_PIANOSONG]           = {  1,  1, 3, 2, {0, 1, -1, 2}, 2.0f, 80u },
-    [GROOVE_FORM_PIANOSONG_CINEMATIC] = {  1,  1, 3, 2, {0, 1, -1, 2}, 2.0f, 84u },
+static const uint8_t ESP_RODATA KICK_VELOCITY_PCT[GROOVE_FORM_COUNT] = {
+    ${GROOVE_MODES.map(g => KICK_VELOCITY_PERCENT[g]).join(', ')}
 };
 
 static const int8_t ESP_RODATA MOELLER_HAT_DELTA_C[16] = {
@@ -4273,292 +4280,98 @@ static inline KitTimbreFamilyC classify_kit_timbre_c(const GrooveDrumKitEntry *k
 }
 
 typedef struct {
-    DrumPiece main_snare, soft_snare, hi_voice, mid_voice, lo_voice, open_top, top, bell_or_top;
-    int kick_cap;
-} KitPaletteC;
+    uint8_t comp_program;
+    BassMidiProfile bass;
+    uint8_t drum_program;
+    KitTimbreFamilyC drum_timbre;
+    uint8_t pad_program;
+    const PadProgramSpec *pad_spec;
+} ArrangementInstrumentsC;
 
-static inline KitPaletteC kit_palette_c(const GrooveDrumKitEntry *kit, int g, KitTimbreFamilyC timbre) {
-    KitPaletteC p;
-    p.main_snare = timbre == KTF_BRUSH ? (kit->snare_piece == DRUM_BRUSH_TAP ? DRUM_BRUSH_TAP : DRUM_BRUSH_SLAP)
-                 : timbre == KTF_RIM_ACOUSTIC ? DRUM_SIDE_STICK : (DrumPiece)kit->snare_piece;
-    p.soft_snare = timbre == KTF_BRUSH ? DRUM_BRUSH_TAP
-                 : (timbre == KTF_RIM_ACOUSTIC || timbre == KTF_ELECTRO) ? DRUM_SIDE_STICK : DRUM_GHOST_SNARE;
-    p.hi_voice   = timbre == KTF_BRUSH ? DRUM_BRUSH_TAP
-                 : timbre == KTF_ELECTRO ? DRUM_CLAP
-                 : timbre == KTF_RIM_ACOUSTIC ? DRUM_SIDE_STICK : DRUM_TOM_HI;
-    p.mid_voice  = timbre == KTF_BRUSH ? DRUM_BRUSH_SLAP
-                 : timbre == KTF_ELECTRO ? p.main_snare
-                 : timbre == KTF_RIM_ACOUSTIC ? DRUM_SIDE_STICK : DRUM_TOM_MID;
-    p.lo_voice   = timbre == KTF_BRUSH ? DRUM_BRUSH_SWIRL
-                 : timbre == KTF_ELECTRO ? DRUM_KICK
-                 : timbre == KTF_RIM_ACOUSTIC ? ((g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_LOFI_HALFTIME) ? DRUM_SIDE_STICK : DRUM_TOM_LOW)
-                 : DRUM_TOM_LOW;
-    p.open_top   = (DrumPiece)kit->open_top_piece;
-    p.top        = (DrumPiece)kit->top_piece;
-    p.bell_or_top = (p.top == DRUM_RIDE && timbre != KTF_BRUSH) ? DRUM_RIDE_BELL : p.top;
-    p.kick_cap   = timbre == KTF_BRUSH ? 68 : timbre == KTF_JAZZ_KIT ? 74 : 96;
-    return p;
+static inline const PadProgramSpec *find_pad_program_spec(uint8_t prog) {
+    for (size_t p = 0; p < ${PAD_PROGRAM_ORDER.length}u; ++p) {
+        if (PAD_PROGRAMS[p].program == prog) return &PAD_PROGRAMS[p];
+    }
+    return &PAD_PROGRAMS[9]; /* PC 89 Warm Pad fallback */
 }
 
-typedef struct {
-    double beat, dur;
-    DrumPiece piece;
-    int vel;
-    bool unwarped;
-} FillStrokeC;
-
-static inline void fs_add(FillStrokeC *dst, size_t *n, double beat, DrumPiece piece, int vel, double dur, bool unwarped) {
-    if (*n < 12u) dst[(*n)++] = (FillStrokeC){ beat, dur, piece, vel, unwarped };
+static inline BassMidiProfile resolve_bass_instrument_c(const GeneratorOptions *o) {
+    const BassMidiProfile def = BASS_MIDI_PROFILES[o->groove_form];
+    if (o->bass_program == 0u || o->bass_program == def.program) return def;
+    for (size_t i = 0; i < ${BASS_PROGRAM_ORDER.length}u; ++i) {
+        if (BASS_INSTRUMENT_CATALOG_C[i].program == o->bass_program) return BASS_INSTRUMENT_CATALOG_C[i];
+    }
+    return def;
 }
 
-static inline size_t build_fill_strokes_c(const GrooveDrumKitEntry *kit, int g, KitTimbreFamilyC timbre,
-                                          PlannedDrumFillC fp, int recipe_idx, bool is_fill_in, FillStrokeC dst[12]) {
-    size_t n = 0;
-    KitPaletteC p = kit_palette_c(kit, g, timbre);
-    #define KCAP(v) ((v) < p.kick_cap ? (v) : p.kick_cap)
-    #define F(bt, pc, vl, du, uw) fs_add(dst, &n, (bt), (pc), (vl), (du), (uw))
-
-    if (g == GROOVE_FORM_PIANOSONG) return 0u;
-    if (g == GROOVE_FORM_PIANOSONG_CINEMATIC) {
-        if (is_fill_in) return 0u;
-        if (fp.mode == FPM_SECTION_2BEAT) {
-            F(2.0, DRUM_TOM_LOW, 56, 0.36, false);
-            F(2.5, DRUM_TOM_LOW, 64, 0.30, false);
-        }
-        return n;
-    }
-
-    if (fp.mode == FPM_LIGHT_PICKUP) {
-        int r = recipe_idx % 3;
-        if (g == GROOVE_FORM_JAZZ || g == GROOVE_FORM_JAZZ_BOSSA || timbre == KTF_BRUSH) {
-            if (r == 0) { F(3.0, DRUM_KICK, KCAP(54), 0.24, true); F(3.0, p.top, 60, 0.24, true); F(3.0, DRUM_PEDAL_HAT, 52, 0.14, true); F(3.667, p.soft_snare, 56, 0.20, true); }
-            else if (r == 1) { F(3.0, DRUM_KICK, KCAP(54), 0.24, true); F(3.0, p.soft_snare, 54, 0.20, true); F(3.333, p.soft_snare, 46, 0.18, true); F(3.667, p.main_snare, 62, 0.22, true); }
-            else { F(3.0, DRUM_KICK, KCAP(54), 0.24, true); F(3.0, p.top, 58, 0.22, true); F(3.333, p.soft_snare, 50, 0.18, true); F(3.667, DRUM_KICK, KCAP(58), 0.20, true); }
-            return n;
-        }
-        bool sw = (g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_LOFI_HALFTIME);
-        double tail = sw ? 3.833 : 3.75;
-        if (r == 0) { F(3.0, DRUM_KICK, KCAP(64), 0.24, sw); F(3.0, p.soft_snare, 56, 0.20, sw); F(3.5, p.open_top, 56, 0.28, false); F(tail, DRUM_KICK, KCAP(72), 0.22, sw); }
-        else if (r == 1) { F(3.0, DRUM_KICK, KCAP(64), 0.24, sw); F(3.0, DRUM_SIDE_STICK, 66, 0.20, sw); F(3.5, DRUM_SIDE_STICK, 72, 0.20, false); F(tail, DRUM_KICK, KCAP(74), 0.22, sw); }
-        else { F(3.0, DRUM_KICK, KCAP(64), 0.24, sw); F(3.0, p.top, 60, 0.18, sw); F(3.5, p.soft_snare, 60, 0.20, false); F(tail, DRUM_KICK, KCAP(70), 0.22, sw); }
-        return n;
-    }
-
-    if (fp.mode == FPM_STOP_DROP) {
-        F(2.0, DRUM_KICK, KCAP(94), 0.32, false);
-        F(2.0, p.main_snare, 88, 0.26, false);
-        if (timbre == KTF_FULL_ACOUSTIC || timbre == KTF_ELECTRO) F(2.0, p.open_top, 62, 0.28, false);
-        else F(2.0, p.top, 66, 0.26, false);
-        int r = recipe_idx % 4;
-        bool sw = (g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_LOFI_HALFTIME);
-        if (r == 0) {
-            F(3.5, p.open_top, 60, 0.28, false);
-            F(sw ? 3.833 : 3.75, DRUM_KICK, KCAP(86), 0.22, sw);
-        } else if (r == 1) {
-            if (sw) { F(3.667, p.soft_snare, 52, 0.18, true); F(3.833, DRUM_KICK, KCAP(84), 0.20, true); }
-            else { F(3.5, p.soft_snare, 54, 0.18, false); F(3.75, p.main_snare, 84, 0.22, false); }
-        }
-        return n;
-    }
-
-    if (fp.mode == FPM_MICRO_TAIL) {
-        int r = recipe_idx % 4;
-        if (g == GROOVE_FORM_JAZZ || g == GROOVE_FORM_JAZZ_BOSSA) {
-            if (r == 0) { F(3.667, p.main_snare, 68, 0.20, true); }
-            else if (r == 1) { F(3.667, p.bell_or_top, 70, 0.22, true); F(3.667, DRUM_KICK, KCAP(58), 0.20, true); }
-            else if (r == 2) { F(3.667, p.soft_snare, 54, 0.18, true); F(3.833, p.main_snare, 66, 0.18, true); }
-            else { F(3.667, p.top, 66, 0.20, true); F(3.667, p.soft_snare, 58, 0.20, true); }
-            return n;
-        }
-        if (g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_LOFI_HALFTIME) {
-            if (r == 0) { F(3.667, DRUM_KICK, KCAP(76), 0.20, true); F(3.833, DRUM_KICK, KCAP(86), 0.20, true); }
-            else if (r == 1) { F(3.5, p.open_top, 58, 0.28, false); F(3.833, DRUM_KICK, KCAP(82), 0.20, true); }
-            else if (r == 2) { F(3.667, p.soft_snare, 46, 0.16, true); F(3.833, p.main_snare, 80, 0.20, true); }
-            else { F(3.667, p.main_snare, 78, 0.20, true); F(3.833, DRUM_KICK, KCAP(84), 0.20, true); }
-            return n;
-        }
-        if (r == 0) { F(3.5, p.open_top, 62, 0.28, false); F(3.75, DRUM_KICK, KCAP(84), 0.20, false); }
-        else if (r == 1) { F(3.5, p.soft_snare, 48, 0.16, false); F(3.75, p.main_snare, 84, 0.22, false); }
-        else if (r == 2) { F(3.5, p.soft_snare, 46, 0.16, false); F(3.75, DRUM_KICK, KCAP(86), 0.20, false); }
-        else { F(3.5, p.lo_voice, 82, 0.22, false); F(3.75, DRUM_KICK, KCAP(86), 0.20, false); }
-        return n;
-    }
-
-    if (fp.band_stop) {
-        int r = recipe_idx % 3;
-        if (g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_LOFI_HALFTIME) {
-            if (r == 0) { F(3.333, p.soft_snare, 46, 0.16, true); F(3.667, p.main_snare, 88, 0.22, true); F(3.833, DRUM_KICK, KCAP(88), 0.20, true); }
-            else if (r == 1) { F(3.5, p.open_top, 60, 0.28, false); F(3.833, DRUM_KICK, KCAP(86), 0.20, true); }
-            else { F(3.0, p.main_snare, 86, 0.24, true); F(3.667, DRUM_KICK, KCAP(80), 0.20, true); F(3.833, DRUM_KICK, KCAP(88), 0.20, true); }
-            return n;
-        }
-        if (r == 0) { F(3.25, p.soft_snare, 46, 0.16, false); F(3.5, p.main_snare, 86, 0.22, false); F(3.75, DRUM_KICK, KCAP(90), 0.20, false); }
-        else if (r == 1) { F(3.5, p.open_top, 64, 0.28, false); F(3.75, DRUM_KICK, KCAP(88), 0.20, false); }
-        else { F(3.0, p.main_snare, 90, 0.22, false); F(3.5, p.lo_voice, 86, 0.24, false); F(3.75, DRUM_KICK, KCAP(90), 0.20, false); }
-        return n;
-    }
-
-    if (fp.mode == FPM_SECTION_2BEAT) {
-        int r = recipe_idx % 4;
-        switch (g) {
-        case GROOVE_FORM_BOOMBAP:
-        case GROOVE_FORM_LOFI_HALFTIME:
-            if (fp.cut_step == 8u) {
-                if (r % 2 == 0) {
-                    F(2.0, DRUM_KICK, KCAP(92), 0.30, true); F(2.0, p.main_snare, 86, 0.24, true);
-                    F(3.0, p.soft_snare, 48, 0.16, true); F(3.333, p.main_snare, 78, 0.20, true);
-                    F(3.667, p.main_snare, 90, 0.22, true); F(3.833, DRUM_KICK, KCAP(88), 0.20, true);
-                } else {
-                    F(2.0, DRUM_KICK, KCAP(88), 0.26, true); F(2.667, p.main_snare, 78, 0.22, true);
-                    F(3.0, p.main_snare, 86, 0.22, true); F(3.333, p.soft_snare, 44, 0.16, true);
-                    F(3.667, p.open_top, 60, 0.26, true); F(3.833, DRUM_KICK, KCAP(88), 0.20, true);
-                }
-            } else {
-                F(2.62, p.main_snare, 78, 0.20, true); F(3.0, p.soft_snare, 46, 0.16, true);
-                F(3.333, p.main_snare, 82, 0.20, true); F(3.667, p.lo_voice, 84, 0.24, true);
-                F(3.833, DRUM_KICK, KCAP(88), 0.20, true);
-            }
-            return n;
-        case GROOVE_FORM_JAZZ:
-            if (r == 0) {
-                F(2.0, p.top, 74, 0.22, true); F(2.333, p.soft_snare, 56, 0.18, true); F(2.667, p.hi_voice, 70, 0.20, true);
-                F(3.0, p.main_snare, 74, 0.22, true); F(3.0, DRUM_PEDAL_HAT, 56, 0.14, true);
-                F(3.333, p.mid_voice, 70, 0.20, true); F(3.667, p.main_snare, 78, 0.22, true); F(3.833, DRUM_KICK, KCAP(64), 0.18, true);
-            } else if (r == 1) {
-                F(2.0, p.main_snare, 70, 0.22, true); F(2.0, DRUM_KICK, KCAP(64), 0.24, true); F(2.667, p.main_snare, 72, 0.20, true);
-                F(3.0, p.bell_or_top, 74, 0.22, true); F(3.0, DRUM_PEDAL_HAT, 58, 0.14, true);
-                F(3.333, p.hi_voice, 72, 0.20, true); F(3.667, p.lo_voice, 74, 0.22, true); F(3.833, p.main_snare, 76, 0.20, true);
-            } else if (r == 2) {
-                F(2.0, p.top, 74, 0.24, true); F(2.667, p.main_snare, 70, 0.20, true);
-                F(3.0, p.main_snare, 74, 0.18, true); F(3.167, p.soft_snare, 42, 0.14, true); F(3.333, p.soft_snare, 46, 0.14, true);
-                F(3.5, p.hi_voice, 70, 0.18, true); F(3.667, p.main_snare, 78, 0.20, true); F(3.833, DRUM_KICK, KCAP(64), 0.18, true);
-            } else {
-                F(2.0, p.bell_or_top, 74, 0.22, true); F(2.333, p.main_snare, 64, 0.18, true); F(2.667, p.main_snare, 72, 0.20, true);
-                F(3.0, DRUM_PEDAL_HAT, 58, 0.14, true); F(3.333, p.hi_voice, 68, 0.20, true); F(3.667, p.main_snare, 76, 0.22, true);
-            }
-            return n;
-        case GROOVE_FORM_JAZZ_BOSSA:
-            if (r % 2 == 0) {
-                F(2.0, DRUM_BRUSH_SWIRL, 62, 0.45, true); F(2.667, DRUM_BRUSH_TAP, 56, 0.18, true);
-                F(3.0, DRUM_BRUSH_TAP, 60, 0.18, true); F(3.0, DRUM_PEDAL_HAT, 54, 0.14, true);
-                F(3.333, DRUM_BRUSH_TAP, 48, 0.16, true); F(3.667, DRUM_BRUSH_SLAP, 68, 0.22, true); F(3.833, DRUM_KICK, KCAP(58), 0.18, true);
-            } else {
-                F(2.0, p.top, 60, 0.30, true); F(2.333, DRUM_BRUSH_TAP, 50, 0.16, true); F(2.667, DRUM_SIDE_STICK, 62, 0.18, true);
-                F(3.0, DRUM_BRUSH_SWIRL, 64, 0.36, true); F(3.0, DRUM_PEDAL_HAT, 54, 0.14, true); F(3.667, DRUM_BRUSH_TAP, 66, 0.20, true);
-            }
-            return n;
-        case GROOVE_FORM_RNB:
-        case GROOVE_FORM_RNB_HALFTIME:
-            if (timbre == KTF_BRUSH) {
-                F(2.5, DRUM_BRUSH_SWIRL, 60, 0.34, true); F(3.0, DRUM_BRUSH_TAP, 64, 0.18, true);
-                F(3.333, DRUM_BRUSH_TAP, 50, 0.16, true); F(3.667, DRUM_BRUSH_SLAP, 70, 0.22, true); F(3.833, DRUM_KICK, KCAP(68), 0.20, true);
-            } else if (r == 0) {
-                F(2.0, p.main_snare, 84, 0.24, true); F(2.667, DRUM_KICK, KCAP(82), 0.20, true);
-                F(3.0, p.main_snare, 88, 0.18, true); F(3.167, p.soft_snare, 40, 0.14, true); F(3.333, p.hi_voice, 78, 0.18, true);
-                F(3.5, p.lo_voice, 84, 0.20, true); F(3.667, DRUM_KICK, KCAP(86), 0.18, true); F(3.833, DRUM_KICK, KCAP(92), 0.18, true);
-            } else if (r == 1) {
-                F(2.5, DRUM_KICK, KCAP(82), 0.20, false); F(2.75, p.soft_snare, 46, 0.16, false);
-                F(3.0, p.main_snare, 88, 0.22, false); F(3.25, p.soft_snare, 42, 0.16, false);
-                F(3.5, p.lo_voice, 86, 0.24, false); F(3.75, DRUM_KICK, KCAP(92), 0.20, false);
-            } else if (r == 2) {
-                F(2.0, DRUM_KICK, KCAP(86), 0.24, false); F(2.5, p.main_snare, 80, 0.20, false); F(2.75, DRUM_KICK, KCAP(80), 0.18, false);
-                F(3.0, p.soft_snare, 46, 0.16, false); F(3.25, p.main_snare, 84, 0.20, false);
-                F(3.5, p.open_top, 64, 0.26, false); F(3.75, DRUM_KICK, KCAP(90), 0.20, false);
-            } else {
-                F(2.5, p.soft_snare, 48, 0.16, false); F(2.75, p.main_snare, 82, 0.20, false);
-                F(3.0, DRUM_KICK, KCAP(84), 0.20, false); F(3.25, p.hi_voice, 78, 0.20, false);
-                F(3.5, p.lo_voice, 86, 0.22, false); F(3.75, DRUM_KICK, KCAP(90), 0.20, false);
-            }
-            return n;
-        default: /* POP & POP_16TH_BALLAD */
-            if (timbre == KTF_ELECTRO) {
-                F(2.0, DRUM_KICK, KCAP(88), 0.22, false); F(2.5, p.main_snare, 82, 0.20, false);
-                F(3.0, p.main_snare, 88, 0.18, false); F(3.25, DRUM_KICK, KCAP(84), 0.18, false);
-                F(3.5, DRUM_CLAP, 88, 0.20, false); F(3.75, p.main_snare, 94, 0.22, false);
-            } else if (r == 0) {
-                F(2.0, DRUM_KICK, KCAP(86), 0.24, false); F(2.5, p.main_snare, 82, 0.20, false); F(2.75, p.soft_snare, 46, 0.16, false);
-                F(3.0, p.hi_voice, 84, 0.20, false); F(3.25, p.mid_voice, 88, 0.20, false);
-                F(3.5, p.lo_voice, 92, 0.24, false); F(3.75, DRUM_KICK, KCAP(94), 0.20, false);
-            } else if (r == 1) {
-                F(2.0, p.main_snare, 86, 0.24, true); F(2.333, p.hi_voice, 80, 0.22, true); F(2.667, p.mid_voice, 84, 0.22, true);
-                F(3.0, p.mid_voice, 86, 0.22, true); F(3.333, p.lo_voice, 90, 0.24, true);
-                F(3.667, p.lo_voice, 94, 0.26, true); F(3.667, DRUM_KICK, KCAP(90), 0.22, true);
-            } else if (r == 2) {
-                F(2.0, p.main_snare, 84, 0.22, false); F(2.25, p.soft_snare, 44, 0.16, false); F(2.5, DRUM_KICK, KCAP(82), 0.20, false);
-                F(2.75, p.main_snare, 86, 0.20, false); F(3.0, p.hi_voice, 84, 0.20, false);
-                F(3.5, p.lo_voice, 90, 0.24, false); F(3.75, p.main_snare, 94, 0.22, false);
-            } else {
-                F(2.0, DRUM_KICK, KCAP(86), 0.22, false); F(2.5, p.main_snare, 84, 0.20, false);
-                F(3.0, p.main_snare, 88, 0.20, false); F(3.25, DRUM_KICK, KCAP(84), 0.18, false);
-                F(3.5, p.hi_voice, 86, 0.20, false); F(3.75, p.lo_voice, 92, 0.24, false);
-            }
-            return n;
-        }
-    }
-
-    /* Mode F: Standard 1-beat phrase turnaround (phrase_1beat) */
-    int r = recipe_idx % 5;
-    switch (g) {
-    case GROOVE_FORM_BOOMBAP:
-        if (r == 0) { F(3.0, p.main_snare, 88, 0.22, true); F(3.333, p.soft_snare, 42, 0.16, true); F(3.667, p.main_snare, 84, 0.22, true); F(3.833, DRUM_KICK, KCAP(86), 0.20, true); }
-        else if (r == 1) { F(3.0, p.main_snare, 88, 0.24, true); F(3.667, DRUM_KICK, KCAP(80), 0.20, true); F(3.833, DRUM_KICK, KCAP(88), 0.20, true); }
-        else if (r == 2) { F(3.0, p.main_snare, 86, 0.22, true); F(3.5, p.open_top, 60, 0.28, false); F(3.833, DRUM_KICK, KCAP(86), 0.20, true); }
-        else if (r == 3) { F(3.0, p.soft_snare, 46, 0.16, true); F(3.333, p.main_snare, 78, 0.20, true); F(3.667, p.main_snare, 90, 0.22, true); F(3.833, DRUM_KICK, KCAP(86), 0.20, true); }
-        else { F(3.0, DRUM_SIDE_STICK, 74, 0.20, true); F(3.333, p.soft_snare, 42, 0.16, true); F(3.667, DRUM_KICK, KCAP(82), 0.20, true); F(3.833, p.main_snare, 86, 0.20, true); }
-        return n;
-    case GROOVE_FORM_LOFI_HALFTIME:
-        if (r == 0) { F(3.0, DRUM_SIDE_STICK, 68, 0.20, true); F(3.667, DRUM_KICK, KCAP(74), 0.20, true); F(3.833, DRUM_KICK, KCAP(84), 0.20, true); }
-        else if (r == 1) { F(3.0, p.soft_snare, 50, 0.18, true); F(3.5, p.open_top, 58, 0.28, false); F(3.833, DRUM_KICK, KCAP(82), 0.20, true); }
-        else if (r == 2) { F(3.0, p.top, 56, 0.18, true); F(3.333, DRUM_SIDE_STICK, 66, 0.20, true); F(3.667, p.lo_voice, 76, 0.22, true); F(3.833, DRUM_KICK, KCAP(82), 0.20, true); }
-        else if (r == 3) { F(3.0, p.soft_snare, 48, 0.16, true); F(3.333, p.lo_voice, 74, 0.24, true); F(3.667, DRUM_KICK, KCAP(82), 0.20, true); }
-        else { F(3.0, DRUM_SIDE_STICK, 68, 0.20, true); F(3.333, p.top, 50, 0.16, true); F(3.667, p.soft_snare, 54, 0.18, true); F(3.833, DRUM_KICK, KCAP(82), 0.20, true); }
-        return n;
-    case GROOVE_FORM_JAZZ:
-        if (r == 0) { F(3.0, p.top, 74, 0.22, true); F(3.0, DRUM_PEDAL_HAT, 58, 0.14, true); F(3.333, p.soft_snare, 58, 0.18, true); F(3.667, p.main_snare, 74, 0.22, true); }
-        else if (r == 1) { F(3.0, p.top, 72, 0.22, true); F(3.0, DRUM_PEDAL_HAT, 56, 0.14, true); F(3.333, p.hi_voice, 68, 0.20, true); F(3.667, p.main_snare, 76, 0.22, true); F(3.833, DRUM_KICK, KCAP(62), 0.18, true); }
-        else if (r == 2) { F(3.0, p.bell_or_top, 74, 0.22, true); F(3.0, DRUM_PEDAL_HAT, 56, 0.14, true); F(3.333, p.soft_snare, 48, 0.16, true); F(3.667, p.bell_or_top, 70, 0.20, true); F(3.667, p.main_snare, 72, 0.20, true); }
-        else if (r == 3) { F(3.0, p.main_snare, 72, 0.18, true); F(3.167, p.soft_snare, 40, 0.14, true); F(3.333, p.soft_snare, 44, 0.14, true); F(3.5, p.hi_voice, 68, 0.18, true); F(3.667, p.main_snare, 76, 0.20, true); F(3.833, DRUM_KICK, KCAP(62), 0.18, true); }
-        else { F(3.0, p.main_snare, 68, 0.22, true); F(3.0, DRUM_PEDAL_HAT, 56, 0.14, true); F(3.333, p.hi_voice, 68, 0.20, true); F(3.667, p.lo_voice, 72, 0.22, true); }
-        return n;
-    case GROOVE_FORM_JAZZ_BOSSA:
-        if (r == 0) { F(3.0, DRUM_BRUSH_SWIRL, 58, 0.40, true); F(3.0, DRUM_PEDAL_HAT, 54, 0.14, true); F(3.333, DRUM_BRUSH_TAP, 52, 0.18, true); F(3.667, DRUM_BRUSH_TAP, 64, 0.20, true); }
-        else if (r == 1) { F(3.0, DRUM_BRUSH_TAP, 58, 0.18, true); F(3.0, DRUM_PEDAL_HAT, 52, 0.14, true); F(3.333, DRUM_BRUSH_TAP, 44, 0.16, true); F(3.667, DRUM_BRUSH_SLAP, 66, 0.22, true); F(3.833, DRUM_KICK, KCAP(56), 0.18, true); }
-        else if (r == 2) { F(3.0, DRUM_SIDE_STICK, 60, 0.18, true); F(3.0, DRUM_PEDAL_HAT, 52, 0.14, true); F(3.333, DRUM_BRUSH_TAP, 46, 0.16, true); F(3.667, DRUM_BRUSH_SWIRL, 64, 0.30, true); }
-        else if (r == 3) { F(3.0, p.top, 60, 0.24, true); F(3.0, DRUM_PEDAL_HAT, 54, 0.14, true); F(3.667, DRUM_BRUSH_TAP, 64, 0.20, true); F(3.833, DRUM_KICK, KCAP(56), 0.18, true); }
-        else { F(3.0, DRUM_BRUSH_TAP, 56, 0.18, true); F(3.333, DRUM_BRUSH_SWIRL, 54, 0.26, true); F(3.667, DRUM_BRUSH_TAP, 66, 0.20, true); }
-        return n;
-    case GROOVE_FORM_RNB:
-        if (r == 0) { F(3.0, p.main_snare, 90, 0.22, false); F(3.25, p.soft_snare, 42, 0.16, false); F(3.5, DRUM_KICK, KCAP(84), 0.20, false); F(3.75, p.main_snare, 88, 0.22, false); }
-        else if (r == 1) { F(3.0, p.main_snare, 86, 0.18, true); F(3.167, p.soft_snare, 38, 0.14, true); F(3.333, p.hi_voice, 74, 0.18, true); F(3.5, p.lo_voice, 82, 0.20, true); F(3.667, DRUM_KICK, KCAP(84), 0.18, true); F(3.833, DRUM_KICK, KCAP(90), 0.18, true); }
-        else if (r == 2) { F(3.0, p.main_snare, 88, 0.22, false); F(3.25, p.soft_snare, 44, 0.16, false); F(3.5, p.open_top, 62, 0.28, false); F(3.75, DRUM_KICK, KCAP(88), 0.20, false); }
-        else if (r == 3) { F(3.0, p.soft_snare, 46, 0.16, false); F(3.25, p.main_snare, 80, 0.20, false); F(3.5, p.lo_voice, 84, 0.24, false); F(3.75, DRUM_KICK, KCAP(88), 0.20, false); }
-        else { F(3.0, DRUM_KICK, KCAP(82), 0.20, false); F(3.25, p.soft_snare, 42, 0.16, false); F(3.5, p.main_snare, 86, 0.22, false); F(3.75, p.open_top, 62, 0.26, false); }
-        return n;
-    case GROOVE_FORM_RNB_HALFTIME:
-        if (timbre == KTF_BRUSH) {
-            if (r % 2 == 0) { F(3.0, DRUM_BRUSH_SWIRL, 56, 0.32, true); F(3.333, DRUM_BRUSH_TAP, 48, 0.16, true); F(3.667, DRUM_RIDE, 64, 0.24, true); F(3.833, DRUM_KICK, KCAP(68), 0.20, true); }
-            else { F(3.0, DRUM_SIDE_STICK, 62, 0.18, true); F(3.333, DRUM_BRUSH_TAP, 48, 0.16, true); F(3.667, DRUM_BRUSH_SLAP, 68, 0.22, true); F(3.833, DRUM_KICK, KCAP(66), 0.20, true); }
-        } else if (r == 0) { F(3.0, p.soft_snare, 48, 0.16, false); F(3.25, DRUM_SIDE_STICK, 68, 0.18, false); F(3.5, p.open_top, 62, 0.28, false); F(3.75, DRUM_KICK, KCAP(86), 0.20, false); }
-        else if (r == 1) { F(3.0, p.hi_voice, 72, 0.20, false); F(3.25, p.soft_snare, 42, 0.16, false); F(3.5, p.lo_voice, 80, 0.24, false); F(3.75, DRUM_KICK, KCAP(86), 0.20, false); }
-        else if (r == 2) { F(3.0, p.soft_snare, 44, 0.16, true); F(3.333, p.hi_voice, 74, 0.20, true); F(3.667, p.lo_voice, 82, 0.22, true); F(3.833, DRUM_KICK, KCAP(86), 0.20, true); }
-        else if (r == 3) { F(3.0, DRUM_SIDE_STICK, 72, 0.18, false); F(3.25, DRUM_KICK, KCAP(80), 0.20, false); F(3.5, p.soft_snare, 48, 0.16, false); F(3.75, DRUM_KICK, KCAP(86), 0.20, false); }
-        else { F(3.0, p.soft_snare, 46, 0.16, false); F(3.5, p.lo_voice, 80, 0.24, false); F(3.75, DRUM_KICK, KCAP(84), 0.20, false); }
-        return n;
-    default:
-        if (timbre == KTF_ELECTRO) {
-            if (r % 3 == 0) { F(3.0, p.main_snare, 86, 0.20, false); F(3.25, DRUM_KICK, KCAP(82), 0.18, false); F(3.5, DRUM_CLAP, 86, 0.20, false); F(3.75, p.main_snare, 90, 0.20, false); }
-            else if (r % 3 == 1) { F(3.0, p.main_snare, 86, 0.20, false); F(3.5, DRUM_OPEN_HAT, 64, 0.28, false); F(3.75, DRUM_KICK, KCAP(88), 0.20, false); }
-            else { F(3.0, DRUM_SIDE_STICK, 78, 0.18, false); F(3.25, DRUM_CLOSED_HAT, 58, 0.14, false); F(3.5, DRUM_CLAP, 84, 0.20, false); F(3.75, DRUM_KICK, KCAP(88), 0.20, false); }
-        } else if (r == 0) { F(3.0, p.main_snare, 90, 0.22, false); F(3.25, p.soft_snare, 42, 0.16, false); F(3.5, p.lo_voice, 86, 0.24, false); F(3.75, p.main_snare, 92, 0.22, false); }
-        else if (r == 1) { F(3.0, p.main_snare, 88, 0.20, false); F(3.25, p.hi_voice, 80, 0.20, false); F(3.5, p.mid_voice, 84, 0.22, false); F(3.75, p.lo_voice, 90, 0.24, false); }
-        else if (r == 2) { F(3.0, p.main_snare, 88, 0.20, false); F(3.25, DRUM_KICK, KCAP(82), 0.20, false); F(3.5, p.main_snare, 88, 0.20, false); F(3.75, DRUM_KICK, KCAP(90), 0.20, false); }
-        else if (r == 3) { F(3.0, p.main_snare, 86, 0.22, true); F(3.333, p.hi_voice, 82, 0.22, true); F(3.667, p.lo_voice, 92, 0.24, true); }
-        else { F(3.0, p.main_snare, 88, 0.22, false); F(3.5, p.open_top, 64, 0.28, false); F(3.75, p.main_snare, 90, 0.22, false); }
-        return n;
-    }
-    #undef KCAP
-    #undef F
+static inline uint8_t resolve_pad_program(const GeneratorOptions *o) {
+    if (o->pad_program != 0u) return o->pad_program;
+    bool minor = effective_song_minor(o);
+    const PadPoolSpan *pool = &GROOVE_PAD_WHITELIST[o->groove_form][minor ? 1 : 0];
+    uint32_t mixed = o->seed ^ 0x50414434u;
+    return pool->programs[mixed % pool->count];
 }
+
+/* L1 Arranger unified instrument dispatch (Comp / Bass / Drum / PAD).
+ * L3 performers consume this resolved struct instead of deciding timbres locally. */
+static inline ArrangementInstrumentsC resolve_l1_instruments(const GeneratorOptions *o) {
+    const GrooveDrumKitEntry *kit = &GROOVE_DRUM_KITS[drum_kit_index(o)];
+    const uint8_t comp_prog = o->comp_program_plus_one != 0u
+        ? (uint8_t)((o->comp_program_plus_one - 1u) & 0x7fu)
+        : MASTER_GROOVE_CONTRACTS[o->groove_form].piano_program;
+    const unsigned d_prog = drum_program(o);
+    const uint8_t p_prog = resolve_pad_program(o);
+    return (ArrangementInstrumentsC){
+        .comp_program = comp_prog,
+        .bass = resolve_bass_instrument_c(o),
+        .drum_program = (uint8_t)d_prog,
+        .drum_timbre = classify_kit_timbre_c(kit, d_prog),
+        .pad_program = p_prog,
+        .pad_spec = find_pad_program_spec(p_prog),
+    };
+}
+
+/* The Web writer and this const table use the same kit recipes. A position
+ * is a twelfth of a beat, with bit 7 reserved for a native tuplet. */
+typedef struct { uint8_t position, piece, velocity, gate_pct; } FillStrokeC;
+enum { ${FILL_BANKS.map(name => 'FILL_ROW_' + name.toUpperCase()).join(', ')}, FILL_ROW_COUNT };
+enum { FILL_VARIANTS = ${FILL_VARIANTS} };
+${cDrumFillTable()}
+_Static_assert(sizeof(fill_routes) + sizeof(fill_spans) + sizeof(fill_rows) +
+               sizeof(fill_hits) + sizeof(fill_accents) <= 8192u, "drum fill table exceeds 8 KiB");
+
+static inline PatternSpan fill_span(unsigned bank, unsigned variation) {
+    const uint16_t packed = fill_spans[bank][variation % FILL_VARIANTS];
+    return (PatternSpan){packed >> 4, packed & 15u};
+}
+
+static inline FillStrokeC fill_stroke(unsigned index) {
+    const uint8_t *hit = fill_hits[fill_rows[index][0]];
+    const uint8_t *accent = fill_accents[fill_rows[index][1]];
+    return (FillStrokeC){hit[0], hit[1], accent[0], accent[1]};
+}
+
+/* Compare audible rhythm and orchestration, irrespective of accents or gates. */
+static inline bool same_fill_rhythm(PatternSpan a, PatternSpan b) {
+    if (!a.count || a.count != b.count) return false;
+    for (size_t i = 0; i < a.count; ++i) {
+        const FillStrokeC x = fill_stroke(a.first + i), y = fill_stroke(b.first + i);
+        if ((x.position & 127u) != (y.position & 127u) || x.piece != y.piece) return false;
+    }
+    return true;
+}
+
+static inline unsigned fill_row_bank(PlannedDrumFillC fp) {
+    switch (fp.mode) {
+        case FPM_LIGHT_PICKUP: return FILL_ROW_LIGHT_PICKUP;
+        case FPM_STOP_DROP: return FILL_ROW_STOP_DROP;
+        case FPM_MICRO_TAIL: return FILL_ROW_MICRO_TAIL;
+        case FPM_SECTION_2BEAT: return fp.cut_step == 10 ? FILL_ROW_SECTION_3AND : FILL_ROW_SECTION_2BEAT;
+        default: return fp.band_stop ? FILL_ROW_BAND_STOP : FILL_ROW_PHRASE_1BEAT;
+    }
+}
+
+typedef struct { uint8_t hands[2], feet; } DrumLimbs;
 
 static inline bool is_drum_hat_piece_c(DrumPiece piece) {
     return (piece >= DRUM_CLOSED_HAT && piece <= DRUM_PEDAL_HAT) ||
@@ -4569,37 +4382,34 @@ static inline bool is_drum_hat_piece_c(DrumPiece piece) {
 
 static inline bool push_score_drum_hit(WrittenBuffer *written, DrumArray *out, size_t first, int b, int bars, int g,
                                  const GrooveDrumKitEntry *kit, GrooveContract c, const GeneratorOptions *o,
-                                 int mode, int in_phrase, bool is_quiet_taper, Mulberry32 *rng, double energy,
-                                 DrumPiece piece, double beat_in_bar_raw, double dur, int base_vel,
+                                 int mode, int in_phrase, bool is_quiet_taper, Mulberry32 *rng, int vel_scale,
+                                 const RegularKickGrid *rhythm, DrumLimbs limbs[48], float drop_bound,
+                                 DrumPiece piece, float beat_in_bar_raw, float dur, int base_vel,
                                  bool is_fill, bool anchor, bool unwarped) {
-    const bool simple = o->simple_texture;
-    const DrumFeelProfileC *feel = &DRUM_FEEL_PROFILES_C[g];
-    const double safe_tempo = o->tempo_bpm > 0.0 ? CLAMP(o->tempo_bpm, 40.0, 200.0) : 96.0;
-    const int step = CLAMP((int)floor(beat_in_bar_raw * 4.0 + 0.5), 0, 15);
+    const unsigned pos = (unsigned)lroundf(beat_in_bar_raw * 12.0f);
+    if (pos >= 48u) return false;
+    const int step = pos < 47u ? (int)(pos + 1u) / 3 : 15;
+    if (piece == DRUM_KICK) anchor = pos % 3u == 0u && (rhythm->anchors & (1u << step));
+    const uint32_t tick = (uint32_t)b * 1920u + pos * 40u;
+    const bool drop = rhythm->release_tick != 0;
+    const bool pickup = drop && tick >= rhythm->release_tick;
+    if (pickup && (!rhythm->drum_pickup_step || pos < 3u * rhythm->drum_pickup_step)) return true;
+    DrumLimbs *at = &limbs[pos];
+    if (piece == DRUM_KICK || piece == DRUM_PEDAL_HAT) {
+        const uint8_t foot = piece == DRUM_KICK ? 1u : 2u;
+        if (at->feet & foot) return true;
+        at->feet |= foot;
+    } else {
+        const uint8_t key = gm_drum_midi_note(piece);
+        if (at->hands[0] == key || at->hands[1]) return true;
+        at->hands[at->hands[0] != 0] = key;
+    }
     const unsigned halves = afe_snare_halves(kit, piece, (unsigned)step, is_fill, base_vel);
     const bool is_hat_role = halves == 0u && (is_drum_hat_piece_c(piece) || ((piece == DRUM_SIDE_STICK || piece == DRUM_BRUSH_SWIRL) && piece == (DrumPiece)kit->top_piece));
     const bool is_ghost_role = halves == 1u;
-    const bool is_kick_role = halves == 0u && !is_hat_role;
-
-    double offset_ms = 0.0;
-    if (!simple && !anchor) {
-        offset_ms += (double)feel->phrase_drift_ms[b & 3];
-        if (is_hat_role && piece != DRUM_CRASH && piece != DRUM_CRASH2 && piece != DRUM_REVERSE_CYMBAL) {
-            offset_ms += (step % 4 == 0) ? (double)feel->hat_downbeat_ms : (double)feel->hat_offbeat_ms;
-        } else if (is_kick_role && beat_in_bar_raw > 0.05) {
-            offset_ms += (double)feel->kick_offbeat_ms;
-        } else if (is_ghost_role) {
-            offset_ms += (double)feel->ghost_extra_ms;
-        }
-        offset_ms += (2.0 * rng_next(rng) - 1.0) * (double)feel->jitter_ms;
-    } else {
-        (void)rng_next(rng);
-    }
-
-    int dyn_delta = 0;
-    if (!simple && !is_fill) {
+    int dyn_delta = is_quiet_taper ? (pos >= 36u ? -16 : pos >= 24u ? -8 : 0) : 0;
+    if (!is_fill) {
         dyn_delta += PHRASE_BAR_VEL_DELTA_C[in_phrase & 3];
-        if (is_quiet_taper && beat_in_bar_raw >= 2.0) dyn_delta -= 8;
         if (piece == DRUM_CLOSED_HAT || piece == DRUM_PEDAL_HAT) {
             dyn_delta += MOELLER_HAT_DELTA_C[step];
         } else if (piece == DRUM_RIDE) {
@@ -4614,49 +4424,52 @@ static inline bool push_score_drum_hit(WrittenBuffer *written, DrumArray *out, s
         }
     }
 
-    int vel_jitter = (int)floor((2.0 * rng_next(rng) - 1.0) * (anchor ? 2.0 : 4.0) + 0.5);
-    int scaled_base = base_vel;
-    if (piece == DRUM_KICK && !is_fill) {
-        scaled_base = (scaled_base * (int)feel->kick_vel_pct + 50) / 100;
-    }
-    int raw_vel = (int)floor((double)(scaled_base + dyn_delta) * (0.78 + energy * 0.28) + 0.5) + vel_jitter;
-    int min_vel = is_ghost_role ? 22 : 26;
-    int final_vel = CLAMP(raw_vel, min_vel, 116);
-    double jitter_beats = simple ? 0.0 : round_beat(offset_ms * safe_tempo / 60000.0);
-    double earliest = (double)(b * 4 + (mode == SD_FILL_IN ? 2 : 0));
-    double release_by = (mode == SD_DRUM_DROP && beat_in_bar_raw < 2.9) ? (double)(b + 1) * 4.0 - 1.15 : (double)(b + 1) * 4.0;
+    (void)rng_u32(rng); /* preserve the historical velocity stream */
+    const int vel_jitter = ((int)(rng_u32(rng) >> (anchor ? 29 : 28)) + 1) / 2 - (anchor ? 2 : 4);
+    const int scaled = piece == DRUM_KICK && !is_fill ? (base_vel * KICK_VELOCITY_PCT[g] + 50) / 100 : base_vel;
+    const int raw_vel = ((scaled + dyn_delta) * vel_scale + 500000) / 1000000 + vel_jitter;
+    const int max_vel = is_quiet_taper && pos >= 36u ? 82 : 116;
+    const int final_vel = CLAMP(raw_vel, is_ghost_role ? 22 : 26, max_vel);
+    const unsigned floor_step = pickup ? rhythm->drum_pickup_step : mode == SD_FILL_IN ? rhythm->cut : 0u;
+    const uint32_t earliest = (uint32_t)b * 1920u + floor_step * 120u;
+    const uint32_t release = drop && !pickup ? rhythm->release_tick : (uint32_t)(b + 1) * 1920u;
 
     if (written) {
         WrittenAttack *a = written_attack(written, WR_DRUM, NULL);
         if (!a) return false;
-        double on = b * 4 + beat_in_bar_raw;
-        a->start = (uint32_t)lround(on * 480);
-        a->end = (uint32_t)lround((on + dur) * 480);
+        a->start = tick;
+        a->end = tick + (uint32_t)lroundf(dur * 480.0f);
         a->midi = gm_drum_midi_note(piece);
         a->velocity = (uint8_t)final_vel;
-        a->flags = (uint8_t)(is_fill ? 1u : 0u);
+        a->flags = (uint8_t)((is_fill ? 1u : 0u) | (unwarped ? WR_UNWARPED : 0u));
         a->drum.piece = piece;
-        a->drum.onset = written_units(on);
-        a->drum.duration = written_units(dur);
-        a->drum.earliest = written_units(earliest);
-        a->drum.release = written_units(release_by);
+        a->drum.onset = tick * 125u;
+        a->drum.duration = (uint32_t)lroundf(dur * 60000.0f);
+        a->drum.earliest = earliest * 125u;
+        a->drum.release = release * 125u;
         a->drum.alignment = halves == 1 ? 3 : halves == 2 ? 1 : is_hat_role ? 2 : 0;
         return true;
     }
 
-    double pocket = clamp_pocket_beats_by_bpm(c.snare_layback_beats, safe_tempo, 18) * (double)halves / 2.0;
-    double warped;
-    if (unwarped) {
-        double whole = floor(beat_in_bar_raw + 1e-9);
-        double frac = beat_in_bar_raw - whole;
-        warped = fmax(0.0, round_beat(warp_by_groove_bpm(whole, false, c, safe_tempo) + pocket)) + frac;
-    } else {
-        warped = fmax(0.0, round_beat(warp_by_groove_bpm(beat_in_bar_raw, false, c, safe_tempo) + pocket));
-    }
-    double start = CLAMP(round_beat(b * 4 + warped + jitter_beats), earliest, bars * 4 - 0.04);
-    double beat_in_bar = CLAMP(round_beat(start - b * 4), 0.0, 3.96);
-    double gate = fmin(dur, release_by - start);
-    DrumEvent hit = { b + 1, beat_in_bar, piece, start, gate, final_vel, is_fill };
+    /* Only the host projects score coordinates. A native tuplet inherits
+     * the role offset of its downbeat and retains its own exact fraction. */
+    const float bpm = o->tempo_bpm > 0 ? CLAMP((float)o->tempo_bpm, 40.0f, 200.0f) : 96.0f;
+    const float grid = unwarped ? (float)(pos / 12u) : beat_in_bar_raw;
+    DrumEvent hit = { .bar = b + 1, .piece = piece, .velocity = final_vel, .is_fill = is_fill };
+    hit.beat_in_bar = round_beat(warp_by_groove_bpm(grid, false, c, bpm) +
+        (is_hat_role ? clamp_pocket_beats_by_bpm(c.hat_offset_beats, bpm, 22) :
+         clamp_pocket_beats_by_bpm(c.snare_layback_beats, bpm, 18) * halves / 2));
+    if (hit.beat_in_bar < 0) hit.beat_in_bar = 0;
+    if (unwarped) hit.beat_in_bar = round_beat(hit.beat_in_bar + (float)(pos % 12u) / 12.0f);
+    hit.start_beat = round_beat(b * 4 + hit.beat_in_bar);
+    if (floor_step) hit.start_beat = fmax(hit.start_beat,
+        round_beat(warp_by_groove_bpm(earliest / 480.0f, false, c, bpm)));
+    if (hit.start_beat > bars * 4 - 0.04f) hit.start_beat = round_beat(bars * 4 - 0.04f);
+    hit.beat_in_bar = round_beat(hit.start_beat - b * 4);
+    hit.duration_beats = round_beat(dur);
+    const float bound = drop && !pickup ? drop_bound : 4.0f;
+    if (hit.beat_in_bar + hit.duration_beats > bound)
+        hit.duration_beats = round_beat(bound - hit.beat_in_bar);
     if (!drum_array_push(out, hit)) {
         out->count = first;
         return false;
@@ -4678,7 +4491,7 @@ typedef struct {
     float chord_end;
     int next_bar;
     bool prev_ended_oh;
-    uint8_t last_fill_mode, last_fill_var;
+    PatternSpan last_fill;
 } DrumWriteState;
 
 static inline void finish_drum_range(DrumArray *out, size_t first, size_t gate_first, int bars,
@@ -4726,7 +4539,6 @@ static inline bool render_drum_range(const ChordArray *chords, int bars, const G
     if (!o->drums_enabled) { state->next_bar = end_bar; return true; }
     const int g = o->groove_form;
     const bool assembled = is_assembled_song(o);
-    const bool simple = o->simple_texture;
     const uint32_t drum_seed = (o->seed ^ 0x4452554du);
     const uint32_t rng_init = drum_seed ^ 0x56324452u;
     Mulberry32 rng = state->next_bar ? state->rng : (Mulberry32){ rng_init ? rng_init : 0x4452554du };
@@ -4737,77 +4549,77 @@ static inline bool render_drum_range(const ChordArray *chords, int bars, const G
     GrooveContract c = clock->contract;
     const uint32_t light_mask = ${LIGHT_PIECES.map(p => '(1u << '+PIECE_TO_C_ENUM[p]+')').join(' | ')};
     bool prev_ended_oh = state->prev_ended_oh;
-    uint8_t last_fill_mode = state->last_fill_mode;
-    uint8_t last_fill_var = state->last_fill_var;
+    PatternSpan last_fill = state->last_fill;
     int kidx = drum_kit_index(o);
     const GrooveDrumKitEntry *kit = &GROOVE_DRUM_KITS[kidx];
-    unsigned active_prog = drum_program(o);
-    KitTimbreFamilyC timbre = classify_kit_timbre_c(kit, active_prog);
-    KitPaletteC palette = kit_palette_c(kit, g, timbre);
+    const ArrangementInstrumentsC inst = resolve_l1_instruments(o);
+    const unsigned active_prog = inst.drum_program;
+    KitTimbreFamilyC timbre = inst.drum_timbre;
+    const int kick_cap = timbre == KTF_BRUSH ? 68 : timbre == KTF_JAZZ_KIT ? 74 : 96;
+    const DrumPiece soft_snare = timbre == KTF_BRUSH ? DRUM_BRUSH_TAP :
+        (timbre == KTF_RIM_ACOUSTIC || timbre == KTF_ELECTRO) ? DRUM_SIDE_STICK : DRUM_GHOST_SNARE;
 
     #define PUSH_HIT(pc, bt, du, vl, fl, an, uw) \
-        if (!push_score_drum_hit(written, out, first, b, bars, g, kit, c, o, mode, in_phrase, is_quiet_taper, &rng, energy, (pc), (bt), (du), (vl), (fl), (an), (uw))) return false
+        if (!push_score_drum_hit(written, out, first, b, bars, g, kit, c, o, mode, in_phrase, is_quiet_taper, &rng, vel_scale, &rhythm, limbs, drop_bound, (pc), (bt), (du), (vl), (fl), (an), (uw))) return false
 
     for (int b = state->next_bar; b < end_bar; ++b) {
         while (chords && ch + 1 < chords->count && next <= b * 4)
             next += (float)chords->items[++ch].duration_beats;
-        BarContextC bctx = bar_context_at_c(chords, bars, b, assembled);
-        const int mode = assembled ? bctx.drum : SD_GROOVE;
+        const ChordSpec *slot = chords && ch < chords->count ? &chords->items[ch] : NULL;
+        const int mode = assembled && slot ? slot->directive.drum : SD_GROOVE;
         if (assembled && mode == SD_TACET) { prev_ended_oh = false; continue; }
         int cycle = chords && chords->count ? chords->items[ch].cycle_index : 0;
-        double energy = chords && chords->count && chords->items[ch].section_energy > 0 ?
-                        chords->items[ch].section_energy : phrase_energy(b * 4, cycle, cycles, bars);
-        const int in_sec = bctx.bar_in_sec;
-        const int in_phrase = in_sec % 4;
-        RegularKickGrid rhythm = regular_kick_grid(chords, bars, b, o, mode);
+        const float energy = (float)(chords && chords->count && chords->items[ch].section_energy > 0 ?
+                        chords->items[ch].section_energy : phrase_energy(b * 4, cycle, cycles, bars));
+        const int vel_scale = 780000 + (int)lroundf(energy * 10000.0f) * 28;
+        DrumLimbs limbs[48] = {0};
+        const RegularKickGrid rhythm = slot && slot->planned_bar == b+1 ? slot->rhythm :
+            regular_kick_grid(chords, bars, b, o, mode);
+        const int in_sec = rhythm.bar_in_sec, in_phrase = in_sec % 4;
+        const float drop_bound = !written && mode == SD_DRUM_DROP && rhythm.release_tick ?
+            (float)round_beat(warp_by_groove_bpm((rhythm.release_tick % 1920u) / 480.0f, false, c, o->tempo_bpm)) : 4.0f;
         PlannedDrumFillC fp = { rhythm.variation, rhythm.cut, rhythm.fill_mode, rhythm.band_stop };
-        bool is_drive = !simple && mode == SD_DRIVE;
-        bool is_climax = is_drive && energy >= 0.90;
+        bool is_drive = mode == SD_DRIVE && fp.mode != FPM_QUIET_TAPER;
+        bool is_climax = is_drive && energy >= 0.90f;
         bool is_quiet_taper = fp.mode == FPM_QUIET_TAPER;
         bool has_active_fill = fp.mode != FPM_NONE && fp.mode != FPM_QUIET_TAPER;
         int fill_cut_step = has_active_fill ? (int)fp.cut_step : 16;
 
-        bool prev_was_big_fill = false;
-        if (b > 0) {
-            BarContextC pctx = bar_context_at_c(chords, bars, b - 1, assembled);
-            if (!assembled || pctx.drum != SD_TACET) {
-                RegularKickGrid pr = regular_kick_grid(chords, bars, b - 1, o, assembled ? pctx.drum : SD_GROOVE);
-                prev_was_big_fill = pr.fill_mode != FPM_NONE && pr.fill_mode != FPM_MICRO_TAIL &&
-                    pr.fill_mode != FPM_QUIET_TAPER && (pr.kind == 2u || pctx.drum == SD_DRUM_DROP);
-            }
-        }
-        bool needs_entry_accent = mode != SD_FILL_IN && mode != SD_STRIPPED && (bctx.entry || prev_was_big_fill);
+        const RegularKickGrid prev = b ? regular_kick_grid(chords, bars, b-1, o, -1) : (RegularKickGrid){0};
+        const bool prev_was_big_fill = prev.kind == 2u || prev.release_tick;
+        const bool needs_entry_accent = mode != SD_FILL_IN && mode != SD_STRIPPED &&
+            ((assembled && slot && slot->directive.entry) || prev_was_big_fill);
         bool fired_crash0 = false, bar_has_hat0 = false, bar_ended_oh = false;
 
         if (needs_entry_accent) {
             if (g == GROOVE_FORM_POP || g == GROOVE_FORM_POP_16TH_BALLAD) {
                 DrumPiece cp = (is_climax && (b % 2 == 1)) ? DRUM_CRASH2 : DRUM_CRASH;
-                PUSH_HIT(cp, 0.0, is_drive ? 1.55 : 1.25, is_drive ? 88 : 76, false, true, false);
+                PUSH_HIT(cp, 0.0f, is_drive ? 1.55f : 1.25f, is_drive ? 88 : 76, false, true, false);
                 fired_crash0 = true;
             } else if (g == GROOVE_FORM_RNB || g == GROOVE_FORM_RNB_HALFTIME) {
                 if (timbre == KTF_BRUSH) {
-                    if (is_drive) { PUSH_HIT(DRUM_CRASH2, 0.0, 1.25, 62, false, true, false); fired_crash0 = true; }
+                    if (is_drive) { PUSH_HIT(DRUM_CRASH2, 0.0f, 1.25f, 62, false, true, false); fired_crash0 = true; }
                 } else if (is_drive || prev_was_big_fill) {
-                    PUSH_HIT(DRUM_CRASH, 0.0, 1.25, is_drive ? 76 : 68, false, true, false);
+                    PUSH_HIT(DRUM_CRASH, 0.0f, 1.25f, is_drive ? 76 : 68, false, true, false);
                     fired_crash0 = true;
                 }
             } else if (g == GROOVE_FORM_PIANOSONG_CINEMATIC) {
-                PUSH_HIT(DRUM_CRASH2, 0.0, 1.75, is_drive ? 74 : 64, false, true, false);
+                PUSH_HIT(DRUM_CRASH2, 0.0f, 1.75f, is_drive ? 74 : 64, false, true, false);
                 fired_crash0 = true;
             } else if (g == GROOVE_FORM_PIANOSONG && is_drive) {
-                PUSH_HIT(timbre == KTF_BRUSH ? DRUM_TRIANGLE : DRUM_CRASH2, 0.0, 1.35, 54, false, true, false);
+                PUSH_HIT(timbre == KTF_BRUSH ? DRUM_TRIANGLE : DRUM_CRASH2, 0.0f, 1.35f, 54, false, true, false);
                 fired_crash0 = true;
             } else if (g == GROOVE_FORM_JAZZ) {
                 if (timbre == KTF_JAZZ_KIT && (is_drive || prev_was_big_fill)) {
-                    PUSH_HIT(DRUM_CRASH, 0.0, 1.15, is_drive ? 72 : 64, false, true, false);
+                    PUSH_HIT(DRUM_CRASH, 0.0f, 1.15f, is_drive ? 72 : 64, false, true, false);
                     fired_crash0 = true;
                 } else if (timbre == KTF_BRUSH && is_drive) {
-                    PUSH_HIT(DRUM_OPEN_HAT, 0.0, 0.40, 64, false, true, false);
+                    PUSH_HIT(DRUM_OPEN_HAT, 0.0f, 0.40f, 64, false, true, false);
                     fired_crash0 = true;
                 }
             } else if ((g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_LOFI_HALFTIME) && (is_drive || prev_was_big_fill)) {
                 if (kit->top_piece == DRUM_CLOSED_HAT) {
-                    PUSH_HIT(DRUM_OPEN_HAT, 0.0, 0.36, 58, false, true, false);
+                    PUSH_HIT(DRUM_OPEN_HAT, 0.0f, 0.36f, 58, false, true, false);
                     fired_crash0 = true;
                 }
             }
@@ -4817,7 +4629,8 @@ static inline bool render_drum_range(const ChordArray *chords, int bars, const G
         const DrumStroke *reg_rows = drum_rows + regular.first;
         bool is_pop_rnb = (g >= GROOVE_FORM_RNB && g <= GROOVE_FORM_POP_16TH_BALLAD);
         uint32_t mid_hash = drum_det_hash_c(drum_seed, b, 71);
-        bool can_micro_fill = !simple && (mode == SD_GROOVE || mode == SD_DRIVE) && !has_active_fill && !is_quiet_taper;
+        const bool can_micro_fill = rhythm.allow_micro_fill;
+        const bool use_tambourine = can_micro_fill && is_climax && (g == GROOVE_FORM_POP || g == GROOVE_FORM_POP_16TH_BALLAD);
         bool is_bar2or6 = in_phrase == 1;
         bool do_oh_bark = can_micro_fill && kit->top_piece == DRUM_CLOSED_HAT &&
             !drum_span_has(reg_rows, regular.count, DRUM_OPEN_HAT, 14) &&
@@ -4826,16 +4639,17 @@ static inline bool render_drum_range(const ChordArray *chords, int bars, const G
         int lofi_skip_step = (can_micro_fill && (g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_LOFI_HALFTIME) &&
             kit->top_piece == DRUM_CLOSED_HAT && (in_phrase == 2 || in_phrase == 1) && (mid_hash % 100u) < 35u)
             ? (((mid_hash >> 4) % 2u == 0u) ? 10 : 14) : -1;
-        bool emitted_kick0 = false;
 
         for (size_t i = 0; i < regular.count; ++i) {
             DrumStroke h = reg_rows[i];
             if (mode == SD_FILL_IN) continue;
-            if (mode == SD_DRUM_DROP && h.step >= 8) continue;
             if (has_active_fill && h.step >= fill_cut_step) continue;
             if (h.piece == DRUM_KICK && !(rhythm.kicks & (1u << h.step))) continue;
             DrumPiece piece = (DrumPiece)h.piece;
             int vel = h.velocity;
+            if (use_tambourine && (h.step == 4 || h.step == 12) &&
+                (piece == DRUM_CLOSED_HAT || piece == DRUM_RIDE)) continue;
+            if (is_quiet_taper && h.step >= 12 && piece == DRUM_OPEN_HAT) piece = DRUM_CLOSED_HAT;
             if (fired_crash0 && h.step == 0 && (piece == DRUM_CLOSED_HAT || piece == DRUM_RIDE || piece == DRUM_OPEN_HAT)) continue;
             if (mode == SD_STRIPPED) {
                 bool stripped_rim = is_pop_rnb && (piece == DRUM_SNARE || piece == DRUM_CLAP) &&
@@ -4844,22 +4658,14 @@ static inline bool render_drum_range(const ChordArray *chords, int bars, const G
                 if (stripped_rim) {
                     piece = DRUM_SIDE_STICK;
                     vel = vel - 16 < 46 ? 46 : vel - 16;
-                } else if (!(light_mask & (1u << piece))) {
+                } else if (!(light_mask & (1u << h.piece))) {
                     continue;
                 }
             }
-            if (simple) {
-                if (piece == DRUM_GHOST_SNARE || piece == DRUM_CLAP || piece == DRUM_TAMBOURINE) continue;
-                if ((h.step % 4) != 0 && (
-                    piece == DRUM_CLOSED_HAT || piece == DRUM_OPEN_HAT || piece == DRUM_SHAKER ||
-                    piece == DRUM_CABASA || piece == DRUM_MARACAS ||
-                    piece == DRUM_BRUSH_TAP || piece == DRUM_BRUSH_SWIRL ||
-                    ((g == GROOVE_FORM_POP_16TH_BALLAD || g == GROOVE_FORM_JAZZ_BOSSA) && piece == DRUM_RIDE) ||
-                    (g == GROOVE_FORM_JAZZ && piece == DRUM_SNARE))) continue;
-            }
             bool is_afe_ghost = ((kit->ghost_mask & ~kit->snare_mask & (1u << h.step)) != 0u) && piece == (DrumPiece)kit->ghost_piece;
-            if (!simple && is_afe_ghost && timbre == KTF_FULL_ACOUSTIC) {
-                if ((drum_det_hash_c(drum_seed, b, 103 + h.step) % 100u) >= 78u) continue;
+            if (rhythm.drum_sparse && (is_afe_ghost || piece == DRUM_GHOST_SNARE || piece == DRUM_CLAP || piece == DRUM_TAMBOURINE)) continue;
+            if (!is_quiet_taper && is_afe_ghost && timbre == KTF_FULL_ACOUSTIC) {
+                if (can_micro_fill && (drum_det_hash_c(drum_seed, b, 103 + h.step) % 100u) >= 78u) continue;
                 piece = DRUM_GHOST_SNARE;
                 vel = 32 + (int)(drum_det_hash_c(drum_seed, b, 131 + h.step) % 10u);
             }
@@ -4880,35 +4686,27 @@ static inline bool render_drum_range(const ChordArray *chords, int bars, const G
             }
             if (do_oh_bark && h.step == 14 && (piece == DRUM_CLOSED_HAT || piece == DRUM_RIDE)) continue;
             if (h.step == 0 && (piece == DRUM_CLOSED_HAT || piece == DRUM_PEDAL_HAT)) bar_has_hat0 = true;
-            if (h.step == 0 && piece == DRUM_KICK) emitted_kick0 = true;
             if (piece == DRUM_OPEN_HAT && h.step >= 12) bar_ended_oh = true;
-            bool is_bass_locked_kick = piece == DRUM_KICK && (
-                h.step == 0 ||
-                ((rhythm.pulse & (1u << h.step)) != 0u) ||
-                (g == GROOVE_FORM_JAZZ && (h.step % 4 == 0)) ||
-                (h.step == 8 && (g == GROOVE_FORM_JAZZ_BOSSA || g == GROOVE_FORM_POP || g == GROOVE_FORM_PIANOSONG_CINEMATIC)));
-            PUSH_HIT(piece, h.step * 0.25, h.gate, vel, false, is_bass_locked_kick, false);
+            PUSH_HIT(piece, h.step * 0.25f, h.gate, vel, false, false, false);
         }
 
-        if (mode == SD_STRIPPED && !emitted_kick0 && g != GROOVE_FORM_PIANOSONG) {
+        if (mode == SD_STRIPPED) {
             int fv = (g == GROOVE_FORM_JAZZ || g == GROOVE_FORM_JAZZ_BOSSA) ? 54 : (g == GROOVE_FORM_PIANOSONG_CINEMATIC ? 62 : 60);
-            PUSH_HIT(DRUM_KICK, 0.0, 0.32, fv, false, true, false);
-            if (!simple && is_pop_rnb && in_sec >= 4 && !has_active_fill) {
-                PUSH_HIT(DRUM_KICK, 2.0, 0.28, fv - 6, false, true, false);
-            }
+            if (rhythm.kicks & 1u) { PUSH_HIT(DRUM_KICK, 0.0f, 0.32f, fv, false, false, false); }
+            if (rhythm.kicks & (1u << 8)) { PUSH_HIT(DRUM_KICK, 2.0f, 0.28f, fv - 6, false, false, false); }
         }
 
         if (prev_ended_oh && mode != SD_FILL_IN && !bar_has_hat0 && !fired_crash0) {
-            PUSH_HIT(DRUM_PEDAL_HAT, 0.0, 0.14, 28, false, true, false);
+            PUSH_HIT(DRUM_PEDAL_HAT, 0.0f, 0.14f, 28, false, true, false);
         }
 
         if (can_micro_fill) {
             if (do_oh_bark) {
                 int oh_vel = (g == GROOVE_FORM_POP || g == GROOVE_FORM_POP_16TH_BALLAD) ? 62 : 56;
-                PUSH_HIT(DRUM_OPEN_HAT, 3.5, 0.30, oh_vel, false, false, false);
+                PUSH_HIT(DRUM_OPEN_HAT, 3.5f, 0.30f, oh_vel, false, false, false);
                 bar_ended_oh = true;
             }
-            #define OCC_KS(st) (((rhythm.kicks & (1u << (st))) != 0u) || ((kit->snare_mask & (1u << (st))) != 0u) || \
+            #define OCC_KS(st) ((limbs[(st)*3].feet & 1u) || ((kit->snare_mask & (1u << (st))) != 0u) || \
                 drum_span_has(reg_rows, regular.count, DRUM_GHOST_SNARE, (st)) || \
                 drum_span_has(reg_rows, regular.count, DRUM_SIDE_STICK, (st)) || \
                 drum_span_has(reg_rows, regular.count, DRUM_BRUSH_TAP, (st)))
@@ -4916,36 +4714,35 @@ static inline bool render_drum_range(const ChordArray *chords, int bars, const G
             if (timbre == KTF_FULL_ACOUSTIC) {
                 uint32_t gh = drum_det_hash_c(drum_seed, b, 157);
                 if (g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_RNB) {
-                    if (in_phrase == 1 && !OCC_KS(7)) { PUSH_HIT(DRUM_GHOST_SNARE, 1.75, 0.14, 32 + (int)(gh % 8u), false, false, false); }
-                    else if (in_phrase == 2 && !OCC_KS(9) && (gh % 100u) < 65u) { PUSH_HIT(DRUM_GHOST_SNARE, 2.25, 0.14, 30 + (int)(gh % 8u), false, false, false); }
-                    else if (in_phrase == 0 && !OCC_KS(15) && (gh % 100u) < 40u) { PUSH_HIT(DRUM_GHOST_SNARE, 3.75, 0.14, 30 + (int)(gh % 8u), false, false, false); }
-                    if (in_sec == 5 && !OCC_KS(11) && (gh % 100u) < 55u) { PUSH_HIT(DRUM_GHOST_SNARE, 2.75, 0.14, 32 + (int)((gh >> 3) % 7u), false, false, false); }
+                    if (in_phrase == 1 && !OCC_KS(7)) { PUSH_HIT(DRUM_GHOST_SNARE, 1.75f, 0.14f, 32 + (int)(gh % 8u), false, false, false); }
+                    else if (in_phrase == 2 && !OCC_KS(9) && (gh % 100u) < 65u) { PUSH_HIT(DRUM_GHOST_SNARE, 2.25f, 0.14f, 30 + (int)(gh % 8u), false, false, false); }
+                    else if (in_phrase == 0 && !OCC_KS(15) && (gh % 100u) < 40u) { PUSH_HIT(DRUM_GHOST_SNARE, 3.75f, 0.14f, 30 + (int)(gh % 8u), false, false, false); }
+                    if (in_sec == 5 && !OCC_KS(11) && (gh % 100u) < 55u) { PUSH_HIT(DRUM_GHOST_SNARE, 2.75f, 0.14f, 32 + (int)((gh >> 3) % 7u), false, false, false); }
                 } else if (g == GROOVE_FORM_LOFI_HALFTIME || g == GROOVE_FORM_RNB_HALFTIME) {
-                    if (in_phrase == 1 && !OCC_KS(7) && (gh % 100u) < 70u) { PUSH_HIT(DRUM_GHOST_SNARE, 1.75, 0.14, 30 + (int)(gh % 8u), false, false, false); }
-                    else if (in_phrase == 2 && !OCC_KS(11) && (gh % 100u) < 60u) { PUSH_HIT(DRUM_GHOST_SNARE, 2.75, 0.14, 29 + (int)(gh % 7u), false, false, false); }
+                    if (in_phrase == 1 && !OCC_KS(7) && (gh % 100u) < 70u) { PUSH_HIT(DRUM_GHOST_SNARE, 1.75f, 0.14f, 30 + (int)(gh % 8u), false, false, false); }
+                    else if (in_phrase == 2 && !OCC_KS(11) && (gh % 100u) < 60u) { PUSH_HIT(DRUM_GHOST_SNARE, 2.75f, 0.14f, 29 + (int)(gh % 7u), false, false, false); }
                 } else if (g == GROOVE_FORM_POP || g == GROOVE_FORM_POP_16TH_BALLAD) {
-                    if (in_phrase == 1 && !OCC_KS(7) && (gh % 100u) < 55u) { PUSH_HIT(DRUM_GHOST_SNARE, 1.75, 0.13, 30 + (int)(gh % 7u), false, false, false); }
-                    else if (in_phrase == 2 && !OCC_KS(9) && (gh % 100u) < 50u) { PUSH_HIT(DRUM_GHOST_SNARE, 2.25, 0.13, 29 + (int)(gh % 7u), false, false, false); }
+                    if (in_phrase == 1 && !OCC_KS(7) && (gh % 100u) < 55u) { PUSH_HIT(DRUM_GHOST_SNARE, 1.75f, 0.13f, 30 + (int)(gh % 7u), false, false, false); }
+                    else if (in_phrase == 2 && !OCC_KS(9) && (gh % 100u) < 50u) { PUSH_HIT(DRUM_GHOST_SNARE, 2.25f, 0.13f, 29 + (int)(gh % 7u), false, false, false); }
                 }
             } else if ((timbre == KTF_RIM_ACOUSTIC || timbre == KTF_ELECTRO) &&
                        (g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_LOFI_HALFTIME || g == GROOVE_FORM_RNB || g == GROOVE_FORM_POP)) {
                 uint32_t gh = drum_det_hash_c(drum_seed, b, 173);
                 if (in_phrase == 1 && !OCC_KS(7) && (gh % 100u) < 55u) {
-                    PUSH_HIT(DRUM_SIDE_STICK, 1.75, 0.13, 34 + (int)(gh % 7u), false, false, false);
+                    PUSH_HIT(DRUM_SIDE_STICK, 1.75f, 0.13f, 34 + (int)(gh % 7u), false, false, false);
                 } else if (g == GROOVE_FORM_LOFI_HALFTIME && in_phrase == 2 && !OCC_KS(11) && (gh % 100u) < 50u) {
-                    PUSH_HIT(DRUM_SIDE_STICK, 2.75, 0.13, 33 + (int)(gh % 6u), false, false, false);
+                    PUSH_HIT(DRUM_SIDE_STICK, 2.75f, 0.13f, 33 + (int)(gh % 6u), false, false, false);
                 }
             }
 
             if (is_bar2or6 && (g <= GROOVE_FORM_LOFI_HALFTIME || is_pop_rnb) && !do_oh_bark && !OCC_KS(15) && (mid_hash % 100u) < 52u) {
-                bool uw = g <= GROOVE_FORM_LOFI_HALFTIME;
-                PUSH_HIT(DRUM_KICK, uw ? 3.833 : 3.75, 0.20, 74 < palette.kick_cap ? 74 : palette.kick_cap, true, false, uw);
+                PUSH_HIT(DRUM_KICK, 3.75f, 0.20f, 74 < kick_cap ? 74 : kick_cap, true, false, false);
             }
             if (in_sec == 5 && !do_oh_bark && (g == GROOVE_FORM_RNB || g == GROOVE_FORM_POP || g == GROOVE_FORM_POP_16TH_BALLAD) &&
                 !OCC_KS(14) && (mid_hash % 100u) < 42u) {
-                PUSH_HIT(palette.soft_snare, 3.5, 0.14, 38, true, false, false);
+                PUSH_HIT(soft_snare, 3.5f, 0.14f, 38, true, false, false);
                 if (!OCC_KS(15)) {
-                    PUSH_HIT(DRUM_KICK, 3.75, 0.18, 76 < palette.kick_cap ? 76 : palette.kick_cap, true, false, false);
+                    PUSH_HIT(DRUM_KICK, 3.75f, 0.18f, 76 < kick_cap ? 76 : kick_cap, true, false, false);
                 }
             }
             if (g == GROOVE_FORM_JAZZ || g == GROOVE_FORM_JAZZ_BOSSA) {
@@ -4954,80 +4751,69 @@ static inline bool render_drum_range(const ChordArray *chords, int bars, const G
                 DrumPiece cv = timbre == KTF_BRUSH ? DRUM_BRUSH_TAP : DRUM_SNARE;
                 int cvel = timbre == KTF_BRUSH ? 48 : 54;
                 #define HAS_JZ(st) (drum_span_has(reg_rows, regular.count, cv, (st)) || drum_span_has(reg_rows, regular.count, DRUM_SIDE_STICK, (st)))
-                if (cell == 0u && !HAS_JZ(6)) { PUSH_HIT(cv, 1.5, 0.16, cvel, false, false, false); }
-                else if (cell == 1u && !HAS_JZ(14)) { PUSH_HIT(cv, 3.5, 0.18, cvel + 4, false, false, false); }
+                if (cell == 0u && !HAS_JZ(6)) { PUSH_HIT(cv, 1.5f, 0.16f, cvel, false, false, false); }
+                else if (cell == 1u && !HAS_JZ(14)) { PUSH_HIT(cv, 3.5f, 0.18f, cvel + 4, false, false, false); }
                 else if (cell == 2u) {
-                    if (!HAS_JZ(6)) { PUSH_HIT(cv, 1.5, 0.15, cvel - 4, false, false, false); }
-                    if (!HAS_JZ(14)) { PUSH_HIT(cv, 3.5, 0.18, cvel + 4, false, false, false); }
+                    if (!HAS_JZ(6)) { PUSH_HIT(cv, 1.5f, 0.15f, cvel - 4, false, false, false); }
+                    if (!HAS_JZ(14)) { PUSH_HIT(cv, 3.5f, 0.18f, cvel + 4, false, false, false); }
                 } else if (cell == 3u && !HAS_JZ(10)) {
-                    PUSH_HIT(cv, 2.5, 0.16, cvel, false, false, false);
-                    if (is_bar2or6 && !(rhythm.kicks & (1u << 14))) { PUSH_HIT(DRUM_KICK, 3.5, 0.22, 58, true, false, false); }
+                    PUSH_HIT(cv, 2.5f, 0.16f, cvel, false, false, false);
+                    if (is_bar2or6 && !(rhythm.kicks & (1u << 14))) { PUSH_HIT(DRUM_KICK, 3.5f, 0.22f, 58, true, false, false); }
                 } else if (cell == 4u && is_bar2or6 && !(rhythm.kicks & (1u << 14))) {
-                    PUSH_HIT(DRUM_KICK, 3.5, 0.22, 60, true, false, false);
+                    PUSH_HIT(DRUM_KICK, 3.5f, 0.22f, 60, true, false, false);
                 }
                 if (g == GROOVE_FORM_JAZZ && kit->top_piece == DRUM_RIDE && !drum_span_has(reg_rows, regular.count, DRUM_RIDE, 10) && (jh % 5u == 0u)) {
-                    PUSH_HIT(DRUM_RIDE, 2.667, 0.16, 56, false, false, true);
+                    PUSH_HIT(DRUM_RIDE, 2.5f, 0.16f, 56, false, false, false);
                 }
                 #undef HAS_JZ
             }
             if (is_drive) {
-                if ((g == GROOVE_FORM_POP || g == GROOVE_FORM_POP_16TH_BALLAD) && is_climax) {
-                    if (!drum_span_has(reg_rows, regular.count, DRUM_TAMBOURINE, 4)) { PUSH_HIT(DRUM_TAMBOURINE, 1.0, 0.20, 52, false, false, false); }
-                    if (!drum_span_has(reg_rows, regular.count, DRUM_TAMBOURINE, 12)) { PUSH_HIT(DRUM_TAMBOURINE, 3.0, 0.20, 54, false, false, false); }
+                if (use_tambourine) {
+                    if (!drum_span_has(reg_rows, regular.count, DRUM_TAMBOURINE, 4)) { PUSH_HIT(DRUM_TAMBOURINE, 1.0f, 0.20f, 52, false, false, false); }
+                    if (!drum_span_has(reg_rows, regular.count, DRUM_TAMBOURINE, 12)) { PUSH_HIT(DRUM_TAMBOURINE, 3.0f, 0.20f, 54, false, false, false); }
                 }
                 if (g == GROOVE_FORM_RNB && is_climax && !drum_span_has(reg_rows, regular.count, DRUM_SHAKER, 0)) {
                     static const int sh_steps[4] = {0, 4, 8, 12};
                     for (int si = 0; si < 4; ++si) {
-                        PUSH_HIT(DRUM_SHAKER, sh_steps[si] * 0.25, 0.16, (sh_steps[si] % 8 == 0) ? 44 : 38, false, false, false);
+                        PUSH_HIT(DRUM_SHAKER, sh_steps[si] * 0.25f, 0.16f, (sh_steps[si] % 8 == 0) ? 44 : 38, false, false, false);
                     }
                 }
                 if (g == GROOVE_FORM_PIANOSONG && in_phrase == 0 && !fired_crash0) {
-                    if (kit->id == 16u) { PUSH_HIT(DRUM_TOM_LOW, 0.0, 0.45, 54, false, true, false); }
-                    else if (kit->id == 17u) { PUSH_HIT(DRUM_TRIANGLE, 0.0, 0.60, 46, false, true, false); }
+                    if (kit->id == 16u) { PUSH_HIT(DRUM_TOM_LOW, 0.0f, 0.45f, 54, false, true, false); }
+                    else if (kit->id == 17u) { PUSH_HIT(DRUM_TRIANGLE, 0.0f, 0.60f, 46, false, true, false); }
                 }
             }
             #undef OCC_KS
         }
 
-        if (has_active_fill) {
-            int recipe_idx = (int)fp.variation;
-            if (last_fill_mode == fp.mode && last_fill_var == (uint8_t)recipe_idx) {
-                recipe_idx = (recipe_idx + 1) % 5;
-            }
-            last_fill_mode = fp.mode;
-            last_fill_var = (uint8_t)recipe_idx;
-
-            FillStrokeC strokes[12];
-            size_t sc = build_fill_strokes_c(kit, g, timbre, fp, recipe_idx, mode == SD_FILL_IN, strokes);
-            bool is_ht = (g == GROOVE_FORM_LOFI_HALFTIME || g == GROOVE_FORM_RNB_HALFTIME);
-            if (is_ht) {
-                for (size_t fi = 0; fi < sc; ++fi) {
-                    if (strokes[fi].beat >= 3.0 && strokes[fi].piece == DRUM_SNARE) {
-                        strokes[fi].piece = strokes[fi].vel >= 72 ? DRUM_SIDE_STICK : palette.soft_snare;
-                    }
+        const bool entry_kick = (rhythm.kicks & (1u << fill_cut_step)) != 0;
+        if (has_active_fill && (mode != SD_FILL_IN || entry_kick)) {
+            const unsigned bank = fill_routes[kidx][timbre][fill_row_bank(fp)];
+            PatternSpan span = fill_span(bank, fp.variation);
+            for (unsigned i = 1; i < FILL_VARIANTS && same_fill_rhythm(span, last_fill); ++i)
+                span = fill_span(bank, fp.variation + i);
+            last_fill = span;
+            if (mode == SD_FILL_IN) {
+                bool has_kick = false;
+                for (size_t i = 0; i < span.count; ++i) {
+                    const FillStrokeC s = fill_stroke(span.first + i);
+                    if (s.piece == DRUM_KICK && (s.position & 127u) == fp.cut_step * 3u) has_kick = true;
                 }
+                if (!has_kick) { PUSH_HIT(DRUM_KICK, fp.cut_step * 0.25f, 0.24f, 82 < kick_cap ? 82 : kick_cap, true, false, false); }
             }
-            if (mode == SD_FILL_IN && g < GROOVE_FORM_PIANOSONG) {
-                bool has_b4_kick = false;
-                for (size_t fi = 0; fi < sc; ++fi) {
-                    if (strokes[fi].piece == DRUM_KICK && fabs(strokes[fi].beat - 3.0) < 0.05) { has_b4_kick = true; break; }
-                }
-                if (!has_b4_kick) {
-                    int kv = fp.mode == FPM_LIGHT_PICKUP ? 62 : (82 < palette.kick_cap ? 82 : palette.kick_cap);
-                    PUSH_HIT(DRUM_KICK, 3.0, 0.24, kv, true, true, false);
-                }
+            for (size_t i = 0; i < span.count; ++i) {
+                const FillStrokeC s = fill_stroke(span.first + i);
+                const unsigned pos = s.position & 127u;
+                if (pos < fp.cut_step * 3u) continue;
+                const bool at_entry = pos == fp.cut_step * 3u;
+                if (at_entry && s.piece == DRUM_KICK && mode == SD_DRUM_DROP && !entry_kick) continue;
+                if (mode == SD_DRUM_DROP && !rhythm.drum_pickup_step && (uint32_t)b*1920u + pos*40u >= rhythm.release_tick) continue;
+                if (s.piece == DRUM_OPEN_HAT && pos >= 36u) bar_ended_oh = true;
+                PUSH_HIT((DrumPiece)s.piece, (float)pos / 12.0f, s.gate_pct / 100.0f, s.velocity,
+                         true, mode == SD_DRUM_DROP && at_entry, (s.position & 128u) != 0u);
             }
-            for (size_t fi = 0; fi < sc; ++fi) {
-                FillStrokeC s = strokes[fi];
-                if (mode == SD_FILL_IN && s.beat < 2.0) continue;
-                if (s.piece == DRUM_OPEN_HAT && s.beat >= 3.0) bar_ended_oh = true;
-                bool is_ens = (fp.mode == FPM_STOP_DROP && fabs(s.beat - 2.0) < 0.05) ||
-                              (s.piece == DRUM_KICK && fabs(s.beat - 2.0) < 0.05) ||
-                              (mode == SD_FILL_IN && s.piece == DRUM_KICK && fabs(s.beat - 3.0) < 0.05);
-                PUSH_HIT(s.piece, s.beat, s.dur, s.vel, true, is_ens, s.unwarped);
-            }
-            if (fp.mode == FPM_SECTION_2BEAT && kit->id == 13u && active_prog == 24u && bctx.next_drum != SD_TACET) {
-                PUSH_HIT(DRUM_REVERSE_CYMBAL, 3.0, 1.0, 82, true, true, false);
+            if (fp.mode == FPM_SECTION_2BEAT && kit->id == 13u && active_prog == 24u && rhythm.allow_swell) {
+                PUSH_HIT(DRUM_REVERSE_CYMBAL, 3.0f, 1.0f, 82, true, true, false);
             }
         }
         prev_ended_oh = bar_ended_oh;
@@ -5036,7 +4822,7 @@ static inline bool render_drum_range(const ChordArray *chords, int bars, const G
     if (!written) finish_drum_range(out, first, gate_first, bars, o);
     *state = (DrumWriteState){ .chord = ch, .rng = rng, .chord_end = next,
                                .next_bar = end_bar, .prev_ended_oh = prev_ended_oh,
-                               .last_fill_mode = last_fill_mode, .last_fill_var = last_fill_var };
+                               .last_fill = last_fill };
     return true;
 }
 
@@ -5052,7 +4838,7 @@ static inline bool render_drum_score(const ChordArray *chords, int bars, const G
     return render_drum_range(chords, bars, o, clock, out, &state, bars, out->count, NULL);
 }
 
-/* Preserve the actual L2 bass interval for consumers on the straight grid.
+/* Preserve the actual L3 bass interval for consumers on the straight grid.
  * Round both endpoints separately, including the jazz 0.67-beat ghost. */
 static inline void bass_grid_gate(PianoNoteEvent *note, float start, float gate, float limit) {
     const int on = (int)lroundf(start * 480);
@@ -5066,6 +4852,7 @@ typedef struct {
     Mulberry32 rng;
     float score_start;
     int prev_root;
+    int prev_walk_pitch;
 } BassWriteState;
 
 /* Check both sides of the landing, respecting each instrument's register. */
@@ -5090,66 +4877,72 @@ static inline bool apply_bass_range(const ChordArray *score, int bars, const Gen
     if (end_slot == state->next_slot) return true;
     size_t first = out->count;
     int g = o->groove_form;
-    int prev_root = state->next_slot ? state->prev_root :
-                    nearest_pitch(o->key_root_pc + score->items[0].rel_bass, 33, 47, 38);
+    const BassRegister reg = clock->contract.bass_register;
+    const int first_root = nearest_pitch(o->key_root_pc + score->items[0].rel_bass, reg, reg.lo + 5 < 41 ? reg.lo + 5 : 41);
+    int prev_root = state->next_slot ? state->prev_root : first_root;
+    int prev_walk_pitch = state->next_slot ? state->prev_walk_pitch : prev_root;
     int cycles = score->items[score->count - 1].cycle_index + 1;
     float score_start = state->score_start;
     Mulberry32 rng = state->next_slot ? state->rng : instrument_rng(o->seed, 0x42415353u);
+    const uint32_t bass_seed = (o->seed ^ 0x42415353u);
+    const int bass_pidx = resolve_bass_pattern_index_c(g, bass_seed);
     GrooveContract c = clock->contract;
     int variant = o->drum_kit_variant == 1, bank = KICK_BASS_BANK[g];
-    bool simple_recipe = o->simple_texture;
-    bool follow_kit = o->drums_enabled && bank >= 0;
+    const bool assembled = is_assembled_song(o);
     const GrooveDrumKitEntry *kit = &GROOVE_DRUM_KITS[drum_kit_index(o)];
     for (size_t i = state->next_slot; i < end_slot; ++i) {
         const ChordSpec *ch = &score->items[i], *next = &score->items[(i + 1) % score->count];
         double dur = ch->duration_beats, start = score_start;
         score_start += (float)dur;
         double energy = ch->section_energy > 0 ? ch->section_energy : phrase_energy(start, ch->cycle_index, cycles, bars);
-        int mode = is_assembled_song(o) ? ch->directive.drum : -1;
-        if (mode == SD_TACET) continue;
-        bool is_fill_in = mode == SD_FILL_IN;
-        bool approach = !is_fill_in && !o->simple_texture && ch->directive.approach && mode != SD_DRUM_DROP && dur >= 1;
-        bool sparse = !approach && mode == SD_STRIPPED;
-        if (is_fill_in && g >= GROOVE_FORM_PIANOSONG) continue;
-        double fill_in_beat4 = floor(start / 4.0) * 4.0 + 3.0;
-        if (is_fill_in && (fill_in_beat4 < start || fill_in_beat4 >= start + dur)) continue;
-        if (sparse && fmod(start,4) != 0 && i && ch->rel_bass == score->items[i-1].rel_bass) continue;
         if (!ch->bass_planned) continue;
+        const int mode = assembled ? ch->directive.drum : -1;
+        const bool bass_sparse = assembled ? (ch->directive.parts & ARR_BASS_SPARSE) != 0 : o->simple_texture;
+        const bool drum_playing = o->drums_enabled && mode != SD_TACET;
+        const bool follow_kit = drum_playing && bank >= 0;
+        const bool is_fill_in = ch->rhythm.bass_entry_tick != 0u;
+        const bool forced = is_fill_in || ch->attack_once;
+        const bool approach = !forced && !bass_sparse && ch->directive.approach && dur >= 1;
+        const bool stripped = !approach && mode == SD_STRIPPED;
+        const bool restrike = stripped && fmod(start,4) != 0 && i && ch->rel_bass == score->items[i-1].rel_bass;
+        if (restrike && !ch->split_seam) continue;
         double grid = chord_change_grid(score, i, start, o, c);
         double next_grid = chord_change_grid(score, i + 1, score_start, o, c);
-        double entry = c.chord_changes.bass_with_piano ? grid : fmax(start, grid);
+        double entry = is_fill_in ? ch->rhythm.bass_entry_tick / 480.0f :
+            c.chord_changes.bass_with_piano ? grid : fmax(start, grid);
         int rhythm_bar = (int)(entry / 4);
         RegularKickGrid rhythm = regular_kick_grid(score, bars, rhythm_bar, o, mode);
         if (rhythm.solo & beat_bit((float)entry)) entry += 0.5f;
         double end = c.chord_changes.bass_with_piano ? next_grid : fmax(score_start, next_grid);
-        double floor_beat = page ? grid : (o->rhythmic_displacement || (!is_assembled_song(o) && is_h44_template(o->tpl))) ? warp_by_groove_bpm(grid, false, c, o->tempo_bpm) : 0;
+        double floor_beat = page ? grid : (o->rhythmic_displacement || (!assembled && is_h44_template(o->tpl))) ? warp_by_groove_bpm(grid, false, c, o->tempo_bpm) : 0;
         double pickup_limit = fmin(end,next_grid);
         float grid_limit = (float)pickup_limit;
         const double change = pickup_limit;
         double cut_at = INFINITY;
-        double end_beat = page ? change : warp_by_groove_bpm(change, false, c, o->tempo_bpm);
+        double end_beat = page ? change : round_beat(warp_by_groove_bpm(change, false, c, o->tempo_bpm));
         if (mode >= 0) {
             double bar_start = floor(start / 4)*4;
-            const float cut = (float)bar_start + (mode == SD_DRUM_DROP ? 2.75f : 4.0f);
+            const float cut = ch->rhythm.release_tick ? ch->rhythm.release_tick / 480.0f : (float)bar_start + 4.0f;
             cut_at = cut;
             grid_limit = fminf(grid_limit, cut);
-            end_beat = fmin(end_beat,cut);
-            floor_beat = fmax(floor_beat,is_fill_in ? fill_in_beat4 : bar_start);
+            end_beat = fmin(end_beat, page ? cut : round_beat(warp_by_groove_bpm(cut, false, c, o->tempo_bpm)));
+            floor_beat = fmax(floor_beat,is_fill_in ? entry : bar_start);
         }
-        if (ch->backing_rest_bar) {
+        if (ch->backing_rest_bar && !ch->rhythm.release_tick) {
             int base = (ch->backing_rest_bar - 1) * 4;
             pickup_limit = fmin(pickup_limit, base + 2.95);
             cut_at = fmin(cut_at, base + 2.96);
             grid_limit = fminf(grid_limit, base + 2.96f);
-            end_beat = fmin(end_beat, base + 2.96);
+            end_beat = fmin(end_beat, page ? cut_at : round_beat(warp_by_groove_bpm(cut_at, false, c, o->tempo_bpm)));
         }
-        int root = line_bass_midi(score,i,o->key_root_pc);
-        if (!root) root = nearest_pitch(o->key_root_pc + ch->rel_bass, 33, 47, prev_root);
-        int next_root = line_bass_midi(score,(i+1)%score->count,o->key_root_pc);
-        if (!next_root) next_root = nearest_pitch(o->key_root_pc + next->rel_bass, 33, 47, root);
+        int root = line_bass_midi(score,i,o->key_root_pc,reg);
+        if (!root) root = nearest_pitch(o->key_root_pc + ch->rel_bass, reg, prev_root);
+        int next_root = line_bass_midi(score,(i+1)%score->count,o->key_root_pc,reg);
+        if (!next_root) next_root = i + 1 == score->count ? first_root :
+            nearest_pitch(o->key_root_pc + next->rel_bass, reg, root);
         int chord_root = o->key_root_pc + ch->rel_root;
         int third_iv = has_iv(ch, 3) ? 3 : has_iv(ch, 4) ? 4 : has_iv(ch, 5) ? 5 : 2;
-        bool has_dim5 = has_iv(ch, 6) || has_iv(ch, 18);
+        bool has_dim5 = has_iv(ch, 6); /* 18 = #11 */
         bool has_p5   = has_iv(ch, 7) || has_iv(ch, 19);
         bool has_aug5 = has_iv(ch, 8) || has_iv(ch, 20);
         int fifth_iv = (!has_p5 && has_dim5) ? 6 : (!has_p5 && has_aug5) ? 8 : has_aug5 ? (has_iv(ch, 10) ? 10 : 8) : 7;
@@ -5160,26 +4953,35 @@ static inline bool apply_bass_range(const ChordArray *score, int bars, const Gen
         int fifth = altered && !answer_iv ? root : chord_tone_above(chord_root + answer_iv, root, g == GROOVE_FORM_JAZZ ? 50 : 47);
         unsigned scale = chord_absolute_scale(ch,o);
         unsigned avoid_mask = bass_approach_avoid_mask(ch, o);
+        unsigned slot_avoid = host_chord_avoid(ch->quality_id, pc12(chord_root));
+        unsigned strict_avoid = (avoid_mask | slot_avoid) & ~(1u << pc12(o->key_root_pc + ch->rel_bass));
+        unsigned rel_chord_mask = 1u;
+        for (size_t ivk = 0; ivk < ch->interval_count; ++ivk) rel_chord_mask |= 1u << pc12(ch->intervals[ivk]);
+        unsigned effective_scale = scale | rotate_mask12(rel_chord_mask, chord_root);
+        unsigned safe_scale = effective_scale & ~strict_avoid;
+        int safe_fifth = ((strict_avoid & (1u << pc12(fifth))) || !(effective_scale & (1u << pc12(fifth)))) ? root : fifth;
+        const int melodic_ceil = reg.hi;
         const SlotTonalCtxC *tctx = &ch->tonal_ctx;
         bool is_local_borrow = lcolor_is_borrow(tctx->local_color);
         size_t next_idx = (i + 1) % score->count;
+        bool is_prep_ii = (tctx->ton_phase == TPHASE_PREP_II);
         bool is_ton_dom = (tctx->ton_phase == TPHASE_DOM_V || tctx->ton_phase == TPHASE_SUB_V) &&
                           tctx->ton_end_slot == (int16_t)next_idx;
-        unsigned rel_chord_mask = 1u;
-        for (size_t ivk = 0; ivk < ch->interval_count; ++ivk) rel_chord_mask |= 1u << pc12(ch->intervals[ivk]);
-        unsigned chord_tone_safe_scale = rotate_mask12(rel_chord_mask, chord_root) & ~avoid_mask;
-        unsigned safe_scale = scale & ~avoid_mask;
-        unsigned walk_safe_scale = !has_iv(ch, 1) ? (scale & ~(avoid_mask & ~(1u << pc12(chord_root + 2)))) : safe_scale;
-        int vel_base = CLAMP((int)floor((double)(BASS_MIDI_PROFILES[g].base_vel - 16) + energy * 22.0 + 0.5), 54, 98);
+        unsigned chord_tone_safe_scale = rotate_mask12(rel_chord_mask, chord_root) & ~strict_avoid;
+        unsigned walk_safe_scale = !has_iv(ch, 1) ? (scale & ~(strict_avoid & ~(1u << pc12(chord_root + 2)))) : safe_scale;
+        const ArrangementInstrumentsC bass_inst = resolve_l1_instruments(o);
+        int vel_base = CLAMP((int)floor((double)(bass_inst.bass.base_vel - 16) + energy * 22.0 + 0.5), 54, 98);
         bool allow_chromatic = !(g >= GROOVE_FORM_PIANOSONG || g == GROOVE_FORM_POP_16TH_BALLAD);
         int last_pitch = root;
-        const uint32_t bass_seed = (o->seed ^ 0x42415353u);
+        double prev_slot_beat = -1.0, prev_slot_gate = 0.0, prev_slot_limit = 0.0;
+        float prev_slot_grid_limit = 0.0f;
         bool sustain = g >= GROOVE_FORM_PIANOSONG;
+        bool sustain_pedal = sustain && (bass_pidx == 0 || bass_sparse || stripped || energy < 0.68 || dur < 4.0);
         const float pedal_energy = (float)energy;
         const bool quiet_dom = is_ton_dom && pedal_energy >= 0.45f && pedal_energy < 0.62f;
         const float app = score_start - 1.0f;
-        bool pedal_approach = sustain && !o->simple_texture && dur >= 4 && next_root != root &&
-                              (quiet_dom || (!sparse && pedal_energy >= 0.62f)) &&
+        bool pedal_approach = ch->rhythm.allow_bass_approach && sustain_pedal && !bass_sparse && dur >= 4 && next_root != root &&
+                              (quiet_dom || (!stripped && pedal_energy >= 0.62f)) &&
                               app > entry && app < pickup_limit && app < cut_at;
         if (pedal_approach) {
             const int app_bar = (int)(app / 4);
@@ -5187,34 +4989,35 @@ static inline bool apply_bass_range(const ChordArray *score, int bars, const Gen
                 regular_kick_grid(score, bars, app_bar, o, mode);
             pedal_approach = !(dest.solo & beat_bit(app));
         }
-        double window = is_fill_in || sparse || approach ? dur : follow_kit ? end - start : dur;
-        for (double offset = 0; offset < window; offset += sustain || is_fill_in ? dur : 4) {
-            double length = sustain || is_fill_in ? dur : fmin(4, window - offset);
+        double window = is_fill_in || stripped || approach ? dur : follow_kit ? end - start : dur;
+        for (double offset = 0; offset < window; offset += sustain_pedal || is_fill_in ? dur : 4) {
+            double length = sustain_pedal || is_fill_in ? dur : fmin(4, window - offset);
             int len = recipe_index(follow_kit || is_fill_in ? 4 : length);
             if (len < 0) {
                 out->count = first;
                 return false;
             }
-            PatternSpan span = simple_recipe
+            const int eff_pidx = sustain_pedal ? 0 : bass_pidx;
+            PatternSpan span = bass_sparse
                 ? bass_simple_spans[g * ${recipeBeats.length} + len]
-                : bass_spans[g * ${recipeBeats.length} + len];
-            const BassStroke *rows = simple_recipe ? bass_simple_rows : bass_rows;
+                : bass_spans[(g * MAX_BASS_PATTERNS_C + eff_pidx) * ${recipeBeats.length} + len];
+            const BassStroke *rows = bass_sparse ? bass_simple_rows : bass_rows;
             if (follow_kit) {
                 int phase = (int)((start + offset) * 2) % 16;
-                span = o->simple_texture
+                span = bass_sparse
                     ? kick_bass_simple_spans[(bank * 2 + variant) * 16 + phase]
-                    : kick_bass_spans[(bank * 2 + variant) * 16 + phase];
-                rows = o->simple_texture ? kick_bass_simple_rows : kick_bass_rows;
+                    : kick_bass_spans[((bank * MAX_BASS_PATTERNS_C + bass_pidx) * 2 + variant) * 16 + phase];
+                rows = bass_sparse ? kick_bass_simple_rows : kick_bass_rows;
             }
-            const BassStroke fill_in_pickup = {(uint8_t)lround((fill_in_beat4 - start) * 4.0), B_ROOT, -6, 100, 0.85f};
+            const BassStroke entrance = {0, B_ROOT, ch->attack_once ? 6 : -6, 100, ch->attack_once ? 0.70f : 0.85f};
             const BassStroke sustained_root = {0,B_ROOT,-8,100,(float)(dur-0.12)};
             const BassStroke lead_in[] = {{0,B_ROOT,-4,100,(float)(dur-0.58)},{(uint8_t)(4*dur-2),B_APPROACH,-6,100,0.38f}};
             const BassStroke lead_in_held = {0,B_ROOT,-4,100,(float)(dur-0.14)};
-            int next_mode = (i + 1 < score->count && is_assembled_song(o)) ? score->items[i + 1].directive.drum : -1;
-            bool next_enters_band = (next_mode == SD_GROOVE || next_mode == SD_DRIVE);
+            int next_mode = (i + 1 < score->count && assembled) ? score->items[i + 1].directive.drum : -1;
+            bool next_enters_band = ch->rhythm.allow_bass_approach && (next_mode == SD_GROOVE || next_mode == SD_DRIVE);
             const BassStroke jz_two_feel[] = {
                 {0, B_ROOT, -6, 100, 1.88f},
-                {8, B_FIFTH, -10, 100, (next_enters_band && !o->simple_texture) ? 0.90f : 1.85f},
+                {8, B_FIFTH, -10, 100, (next_enters_band && !bass_sparse) ? 0.90f : 1.85f},
                 {12, B_APPROACH, -8, 100, 0.85f}
             };
             const BassStroke pop_half_verse[] = {
@@ -5222,11 +5025,7 @@ static inline bool apply_bass_range(const ChordArray *score, int bars, const Gen
                 {8, B_ROOT, -10, 100, 1.85f}
             };
             if (approach) {
-                const int chord_bar_idx = (int)floor(start / 4.0);
-                const uint8_t ch_fm = (chord_bar_idx == rhythm_bar)
-                    ? rhythm.fill_mode : regular_kick_grid(score, bars, chord_bar_idx, o, mode).fill_mode;
-                const bool ch_full_fill = (ch_fm == FPM_PHRASE_1BEAT || ch_fm == FPM_SECTION_2BEAT);
-                if (g != GROOVE_FORM_JAZZ && ch_full_fill) {
+                if (!ch->rhythm.allow_bass_approach) {
                     span = (PatternSpan){0, 1};
                     rows = &lead_in_held;
                 } else {
@@ -5234,12 +5033,12 @@ static inline bool apply_bass_range(const ChordArray *score, int bars, const Gen
                     rows = lead_in;
                 }
             }
-            if (is_fill_in) { span = (PatternSpan){0,1}; rows = &fill_in_pickup; }
-            if (sparse && !pedal_approach) {
-                if (mode == SD_STRIPPED && (g == GROOVE_FORM_JAZZ || g == GROOVE_FORM_JAZZ_BOSSA) && dur >= 4.0) {
-                    span = (PatternSpan){0, (uint16_t)(next_enters_band && !o->simple_texture ? 3 : 2)};
+            if (forced) { span = (PatternSpan){0,1}; rows = &entrance; }
+            if (stripped && !pedal_approach) {
+                if (jazz && dur >= 4.0f) {
+                    span = (PatternSpan){0, (uint16_t)(next_enters_band && !bass_sparse ? 3 : 2)};
                     rows = jz_two_feel;
-                } else if (mode == SD_STRIPPED && !o->simple_texture && g == GROOVE_FORM_POP && dur >= 4.0) {
+                } else if (!bass_sparse && g == GROOVE_FORM_POP && dur >= 4.0f) {
                     span = (PatternSpan){0, 2};
                     rows = pop_half_verse;
                 } else {
@@ -5250,95 +5049,211 @@ static inline bool apply_bass_range(const ChordArray *score, int bars, const Gen
             const bool next_slot = offset + length >= window;
             int target = next_slot ? next_root : root;
             const uint16_t target_slot = (uint16_t)(next_slot ? (i+1) % score->count : i);
+
+            /* L3 Bass Turnaround Fill Bank (eligible 4-bar phrase ends, zero malloc via stack buffer) */
+            BassStroke fill_buf[16];
+            int active_fill = -1;
+            uint8_t fill_start_step = 16;
+            const int phrase_bar = (int)((start + offset) / 4.0) + 1;
+            const RegularKickGrid phrase_rhythm = (phrase_bar - 1 == rhythm_bar)
+                ? rhythm : regular_kick_grid(score, bars, phrase_bar - 1, o, mode);
+            const int section_bar = assembled ? phrase_rhythm.bar_in_sec + 1 : phrase_bar;
+            const uint8_t fill_pool_len = GROOVE_BASS_FILL_COUNT[g];
+            const bool allow_fill_kind = (follow_kit || g == GROOVE_FORM_JAZZ_BOSSA)
+                ? (phrase_rhythm.kind == 0) : (phrase_rhythm.kind <= 1);
+            const bool can_fill = !forced && !stripped && !approach && !bass_sparse && !sustain_pedal &&
+                length >= 4.0 && next_slot &&
+                (section_bar % 4 == 0) && energy >= 0.68 &&
+                target != root && pc12(ch->rel_bass) == pc12(ch->rel_root) &&
+                !is_local_borrow &&
+                phrase_rhythm.allow_bass_approach &&
+                allow_fill_kind &&
+                fill_pool_len > 0u &&
+                ((((unsigned)(phrase_bar / 4) + (bass_seed >> 4)) % 3u) != 2u);
+            if (can_fill) {
+                int chosen_fill = GROOVE_BASS_FILL_POOL[g][((unsigned)(phrase_bar / 4) + (bass_seed >> 8)) % fill_pool_len];
+                PatternSpan fspan = bass_fill_spans[chosen_fill * 2 + (g == GROOVE_FORM_JAZZ ? 1 : 0)];
+                fill_start_step = bass_fill_rows[fspan.first].step;
+                bool fill_safe = true;
+                uint16_t fill_step_mask = 0u;
+                for (uint16_t fk = 0; fk < fspan.count; ++fk) {
+                    uint8_t fs = bass_fill_rows[fspan.first + fk].step;
+                    uint16_t fbit = (uint16_t)(1u << fs);
+                    const float at = (float)(start + offset) + fs * 0.25f;
+                    if (((phrase_rhythm.solo | phrase_rhythm.bass_rest_mask) & fbit) ||
+                        at >= pickup_limit || at + 0.04f >= cut_at) {
+                        fill_safe = false;
+                        break;
+                    }
+                    fill_step_mask |= fbit;
+                }
+                if (fill_safe && follow_kit) {
+                    uint16_t pulse_tail = (uint16_t)(phrase_rhythm.pulse & ((~0u << fill_start_step) & 0xffffu));
+                    if (pulse_tail & (uint16_t)(~fill_step_mask)) fill_safe = false;
+                }
+                if (fill_safe) {
+                    active_fill = chosen_fill;
+                    uint16_t kept_n = 0;
+                    for (uint16_t k = 0; k < span.count && kept_n < 12; ++k) {
+                        BassStroke cand_s = rows[span.first + k];
+                        if (cand_s.step < fill_start_step) fill_buf[kept_n++] = cand_s;
+                    }
+                    for (uint16_t fk = 0; fk < fspan.count && kept_n < 16; ++fk) {
+                        fill_buf[kept_n++] = bass_fill_rows[fspan.first + fk];
+                    }
+                    span = (PatternSpan){ 0, kept_n };
+                    rows = fill_buf;
+                }
+            }
+
+            int two_feel_answer = safe_fifth;
+            if (g == GROOVE_FORM_JAZZ_BOSSA && !bass_sparse &&
+                (bass_pidx == 0 || abs(safe_fifth - target) >= 8 || abs(safe_fifth - root) >= 8)) {
+                int third = pick_chord_color_midi_c(chord_root, third_iv, root, reg.lo, reg.hi, safe_scale, safe_fifth);
+                int cost3 = 2 * abs(third - root) + abs(2 * third - root - target) +
+                            (third == root ? 20 : 0) + (phrase_bar % 2 == 0 ? 2 : 0);
+                int cost5 = 2 * abs(safe_fifth - root) + abs(2 * safe_fifth - root - target) + (safe_fifth == root ? 20 : 0);
+                if (cost3 < cost5) two_feel_answer = third;
+            }
+            const bool jazz_walk4_bar = (g == GROOVE_FORM_JAZZ && !bass_sparse && !is_fill_in && !stripped && !approach &&
+                length >= 4.0 && pc12(ch->rel_bass) == pc12(ch->rel_root));
             for (size_t j = 0; j < span.count; ++j) {
                 BassStroke s = rows[span.first + j];
                 double written = start + offset + s.step / 4.0;
                 int bar = (int)(written / 4) + 1;
-                if (follow_kit && !is_fill_in && !sparse && !approach && written >= end) continue;
+                if (follow_kit && !is_fill_in && !stripped && !approach && written >= end) continue;
                 double beat = written == start ? entry : written;
                 if ((int)(beat / 4) != rhythm_bar) {
                     rhythm_bar = (int)(beat / 4);
                     rhythm = regular_kick_grid(score, bars, rhythm_bar, o, mode);
                 }
                 const uint16_t bit = beat_bit((float)beat);
-                if (follow_kit && !is_fill_in && !sparse && !approach && written != start &&
-                    s.degree != B_APPROACH && !(rhythm.pulse & bit)) continue;
                 const int sb_bar_idx = bar - 1;
                 const RegularKickGrid sb_rhythm = (sb_bar_idx == rhythm_bar)
                     ? rhythm : regular_kick_grid(score, bars, sb_bar_idx, o, mode);
+                const uint16_t sb_bit = beat_bit((float)written);
+                const bool is_fill_stroke = active_fill >= 0 && s.step >= fill_start_step;
+                if (follow_kit && !is_fill_in && !stripped && !approach && written != start &&
+                    s.degree != B_APPROACH && !(sb_rhythm.pulse & sb_bit)) {
+                    if (!is_fill_stroke && (active_fill >= 0 || !sb_rhythm.allow_bass_approach ||
+                        sb_rhythm.kind != 0 || ((sb_rhythm.kicks | sb_rhythm.solo) & sb_bit))) continue;
+                    if (sb_rhythm.bass_rest_mask & sb_bit) continue;
+                }
                 const bool is_fill_bar = sb_rhythm.kind != 0;
-                const bool is_full_fill_bar = (sb_rhythm.fill_mode == FPM_PHRASE_1BEAT || sb_rhythm.fill_mode == FPM_SECTION_2BEAT);
-                if (!is_fill_in && !sparse && !approach && s.degree == B_APPROACH && (
-                    (g != GROOVE_FORM_JAZZ && is_full_fill_bar) ||
+                if (!is_fill_in && !stripped && !approach && s.degree == B_APPROACH && (
+                    !sb_rhythm.allow_bass_approach ||
                     (g == GROOVE_FORM_JAZZ_BOSSA && (is_fill_bar || target == root)) ||
-                    ((g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_POP_16TH_BALLAD) && target == root)))
-                    continue;
-                bool anchor = g == GROOVE_FORM_BOOMBAP && s.degree == B_FIFTH && bar % 2;
-                bool is_last_pop = s.degree == B_STRONG_EIGHTH && (s.step / 4.0) >= length - 0.51;
-                if (s.degree == B_STRONG_EIGHTH && energy < 0.68 && (s.step % 4) != 0 && !is_last_pop)
+                    ((g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_POP_16TH_BALLAD ||
+                      g == GROOVE_FORM_LOFI_HALFTIME || g == GROOVE_FORM_RNB_HALFTIME ||
+                      (g == GROOVE_FORM_RNB && bass_pidx > 0)) && target == root)))
                     continue;
                 const unsigned step_in_bar = (unsigned)(written * 4) % 16;
-                if (!o->simple_texture && s.degree == B_STRONG_EIGHTH && written != start) {
-                    if (mode == SD_GROOVE && energy < 0.90) {
-                        if ((bar % 2 == 1) && step_in_bar == 6) continue;
-                        if ((bar % 2 == 0) && step_in_bar == 2) continue;
-                    } else if (mode == SD_DRIVE && (bar % 2 == 1) && step_in_bar == 2) {
-                        continue;
-                    }
-                    if ((mode == SD_GROOVE || mode == SD_DRIVE) && is_full_fill_bar &&
-                        (step_in_bar == 12 || (sb_rhythm.fill_mode == FPM_SECTION_2BEAT && step_in_bar >= 12))) {
-                        continue;
-                    }
-                }
+                if (!bass_sparse && !is_fill_in && !stripped && !approach && g == GROOVE_FORM_POP &&
+                    written != start && s.degree != B_APPROACH && (sb_rhythm.bass_rest_mask & (1u << step_in_bar)))
+                    continue;
+                if (!bass_sparse && !is_fill_in && !stripped && !approach && g == GROOVE_FORM_POP &&
+                    bass_pidx == 1 && !is_fill_stroke && s.degree == B_OCTAVE && energy < 0.68)
+                    continue;
+                const bool preview = g == GROOVE_FORM_JAZZ && s.degree == B_GHOST;
+                const bool syncopation = preview || (g == GROOVE_FORM_JAZZ_BOSSA && s.degree == B_THIRD && s.step == 6);
+                if (syncopation && (is_local_borrow || is_fill_bar || !sb_rhythm.allow_bass_approach ||
+                    active_fill >= 0 || (sb_rhythm.bass_rest_mask & sb_bit))) continue;
+                bool anchor = g == GROOVE_FORM_BOOMBAP && bass_pidx == 0 && s.degree == B_FIFTH && bar % 2;
+                bool is_last_pop = s.degree == B_STRONG_EIGHTH && (s.step / 4.0) >= length - 0.51;
+                if (s.degree == B_STRONG_EIGHTH && (s.step % 4) != 0 && !is_last_pop &&
+                    (energy < 0.68 || (mode >= 0 && step_in_bar == 2) ||
+                    (mode == SD_GROOVE && step_in_bar == 6))) continue;
                 if (!anchor && s.chance < 100 && rng_next(&rng) >= s.chance / 100.0) continue;
                 if ((written != start && beat <= entry) || beat >= pickup_limit || (rhythm.solo & bit)) continue;
                 int pitch = root, accent = s.accent;
                 double gate = s.gate;
                 bool add_pedal_approach = false;
-                bool jazz_walk4 = (g == GROOVE_FORM_JAZZ && !o->simple_texture && !is_fill_in && !sparse && !approach && length >= 4.0 && pc12(ch->rel_bass) == pc12(ch->rel_root));
+                bool jazz_walk4 = jazz_walk4_bar;
+                int arc_dir = 1;
+                if (jazz_walk4) {
+                    int delta = target - root;
+                    if (is_prep_ii || (is_ton_dom && next_slot)) {
+                        arc_dir = delta >= 0 ? 1 : -1;
+                    } else if (root <= 37) {
+                        arc_dir = 1;
+                    } else if (prev_walk_pitch >= 49) {
+                        arc_dir = -1;
+                    } else {
+                        arc_dir = ((((bar - 1) / 2 + (int)(bass_seed & 3u)) & 1) == 0) ? 1 : -1;
+                    }
+                }
                 int walk_contour = jazz_walk4 ? (((bar + (int)(bass_seed & 7u)) % 4 + 4) % 4) : 0;
                 if (jazz_walk4) {
                     int delta = target - root;
                     if (is_local_borrow) {
                         walk_contour = (walk_contour & 1) ? 3 : 0;
                     } else {
-                        if (delta >= 3 && walk_contour == 2) walk_contour = (bar & 1) ? 1 : 0;
+                        if (arc_dir > 0 && walk_contour == 2) walk_contour = (bar & 1) ? 1 : 0;
+                        else if (arc_dir < 0 && walk_contour == 1) walk_contour = (bar & 1) ? 2 : 3;
+                        if (root >= 45 && delta <= -5) walk_contour = 2;
+                        else if (delta >= 3 && walk_contour == 2) walk_contour = (bar & 1) ? 1 : 0;
                         else if (delta <= -3 && walk_contour == 1) walk_contour = (bar & 1) ? 2 : 3;
                         if (is_ton_dom && next_slot && walk_contour == 3 && abs(delta) >= 3) {
                             walk_contour = delta >= 3 ? ((bar & 1) ? 1 : 0) : ((bar & 1) ? 2 : 0);
                         }
                     }
                 }
+                const bool use_jazz_enclosure = sb_rhythm.allow_bass_approach && jazz_walk4 && !is_local_borrow && target != root &&
+                    (active_fill == BF_JAZZ_ENCLOSURE || (bass_pidx == 1 && active_fill < 0 && (bar % 2 == 0)));
+                const bool use_double_chrom = sb_rhythm.allow_bass_approach && !is_local_borrow && target != root &&
+                    (active_fill == BF_DOUBLE_CHROM || (jazz_walk4 && bass_pidx == 1 && active_fill < 0 && (bar % 4 == 3)));
+                const int enclosure_side = (bar & 1) ? 1 : -1;
                 uint8_t intent = BASS_INTENT_ANCHOR;
-                switch (s.degree) {
+                switch (preview ? B_FIFTH : s.degree) {
                 case B_THIRD: {
-                    intent = BASS_INTENT_WALK;
-                    int def3 = walking_tone(third_pc == pc12(root) ? chord_root : third_pc, last_pitch, target);
-                    if (walk_contour == 1) {
-                        int c1 = root + 2, c2 = root + 1;
-                        pitch = (c1 >= 33 && c1 <= 55 && (walk_safe_scale & (1u << pc12(c1)))) ? c1
-                              : (c2 >= 33 && c2 <= 55 && (walk_safe_scale & (1u << pc12(c2)))) ? c2 : def3;
-                    } else if (walk_contour == 2) {
-                        int db = root >= 37 ? root : root + 12;
-                        int c1 = db - 2, c2 = db - 1;
-                        pitch = (c1 >= 33 && c1 <= 55 && (walk_safe_scale & (1u << pc12(c1)))) ? c1
-                              : (c2 >= 33 && c2 <= 55 && (walk_safe_scale & (1u << pc12(c2)))) ? c2 : def3;
-                        if (abs(pitch - last_pitch) >= 8) pitch = def3;
-                    } else if (walk_contour == 3) {
-                        pitch = walking_tone(chord_root + fifth_iv, last_pitch, target);
+                    if (g == GROOVE_FORM_JAZZ) {
+                        intent = BASS_INTENT_WALK;
+                        int def3 = walking_tone(third_pc == pc12(root) ? chord_root : third_pc, last_pitch, target, reg.lo);
+                        if (walk_contour == 1) {
+                            int c1 = root + 2, c2 = root + 1;
+                            pitch = (c1 >= 33 && c1 <= 55 && (walk_safe_scale & (1u << pc12(c1)))) ? c1
+                                  : (c2 >= 33 && c2 <= 55 && (walk_safe_scale & (1u << pc12(c2)))) ? c2 : def3;
+                        } else if (walk_contour == 2) {
+                            int db = root >= 37 ? root : root + 12;
+                            int c1 = db - 2, c2 = db - 1;
+                            pitch = (c1 >= 33 && c1 <= 55 && (walk_safe_scale & (1u << pc12(c1)))) ? c1
+                                  : (c2 >= 33 && c2 <= 55 && (walk_safe_scale & (1u << pc12(c2)))) ? c2 : def3;
+                            if (abs(pitch - last_pitch) >= 8) pitch = def3;
+                        } else if (walk_contour == 3) {
+                            pitch = walking_tone(chord_root + fifth_iv, last_pitch, target, reg.lo);
+                        } else {
+                            pitch = def3;
+                        }
                     } else {
-                        pitch = def3;
+                        intent = BASS_INTENT_ANSWER;
+                        pitch = pick_chord_color_midi_c(chord_root, third_iv, root, reg.lo, melodic_ceil, safe_scale, safe_fifth);
+                        if (syncopation && (pitch == two_feel_answer || pitch == root ||
+                            abs(root - pitch) > 7 || abs(two_feel_answer - pitch) > 7)) continue;
                     }
                     break;
                 }
                 case B_FIFTH:
-                    intent = !sparse && g == GROOVE_FORM_JAZZ ? BASS_INTENT_WALK : BASS_INTENT_ANSWER;
-                    if (sparse) {
-                        pitch = fifth;
+                    intent = !stripped && g == GROOVE_FORM_JAZZ ? BASS_INTENT_WALK : BASS_INTENT_ANSWER;
+                    if (stripped) {
+                        pitch = safe_fifth;
                     } else if (g == GROOVE_FORM_JAZZ) {
-                        int def5 = walking_tone(chord_root + fifth_iv, last_pitch, target);
-                        int def3b = walking_tone(third_pc, last_pitch, target);
-                        if (walk_contour == 1 || walk_contour == 3) {
+                        int def5 = walking_tone(chord_root + fifth_iv, last_pitch, target, reg.lo);
+                        int def3b = walking_tone(third_pc, last_pitch, target, reg.lo);
+                        int picked_special = -1;
+                        if (use_jazz_enclosure) {
+                            int c2 = target + enclosure_side * 2, c1 = target + enclosure_side * 1;
+                            int ec = (c2 >= 33 && c2 <= 55 && (walk_safe_scale & (1u << pc12(c2)))) ? c2
+                                   : (c1 >= 33 && c1 <= 55 && (walk_safe_scale & (1u << pc12(c1)))) ? c1 : -1;
+                            if (ec >= reg.lo && ec != last_pitch && abs(ec - last_pitch) <= 7) picked_special = ec;
+                        } else if (use_double_chrom) {
+                            int dir = target >= last_pitch ? 1 : -1;
+                            int d2 = target - dir * 2;
+                            int dc = (d2 >= 33 && d2 <= 55 && (walk_safe_scale & (1u << pc12(d2)))) ? d2 : -1;
+                            if (dc >= reg.lo && dc != last_pitch && abs(dc - last_pitch) <= 7) picked_special = dc;
+                        }
+                        if (picked_special >= reg.lo) {
+                            pitch = picked_special;
+                        } else if (walk_contour == 1 || walk_contour == 3) {
                             pitch = def3b;
                         } else if (walk_contour == 2) {
                             int c1 = last_pitch - 2, c2 = last_pitch - 1;
@@ -5350,16 +5265,21 @@ static inline bool apply_bass_range(const ChordArray *score, int bars, const Gen
                         if (pitch == last_pitch || abs(pitch - last_pitch) >= 8 || abs(pitch - target) >= 8) {
                             int dir = target >= last_pitch ? 1 : -1;
                             unsigned bridge_mask = is_local_borrow ? chord_tone_safe_scale : walk_safe_scale;
-                            int w1 = last_pitch + dir * 2, w2 = last_pitch + dir, w3 = target - dir * 2, w4 = target - dir * 3;
-                            const int bc[6] = {
+                            int w1 = last_pitch + dir * 2, w2 = last_pitch + dir, w3 = last_pitch + dir * 3, w4 = last_pitch + dir * 4;
+                            int w5 = target - dir * 2, w6 = target - dir * 3, w7 = target - dir * 4, w8 = target - dir * 5;
+                            const int bc[10] = {
                                 def5, def3b,
                                 (w1 >= 33 && w1 <= 55 && (bridge_mask & (1u << pc12(w1)))) ? w1 : -1,
                                 (w2 >= 33 && w2 <= 55 && (bridge_mask & (1u << pc12(w2)))) ? w2 : -1,
                                 (w3 >= 33 && w3 <= 55 && (bridge_mask & (1u << pc12(w3)))) ? w3 : -1,
-                                (w4 >= 33 && w4 <= 55 && (bridge_mask & (1u << pc12(w4)))) ? w4 : -1
+                                (w4 >= 33 && w4 <= 55 && (bridge_mask & (1u << pc12(w4)))) ? w4 : -1,
+                                (w5 >= 33 && w5 <= 55 && (bridge_mask & (1u << pc12(w5)))) ? w5 : -1,
+                                (w6 >= 33 && w6 <= 55 && (bridge_mask & (1u << pc12(w6)))) ? w6 : -1,
+                                (w7 >= 33 && w7 <= 55 && (bridge_mask & (1u << pc12(w7)))) ? w7 : -1,
+                                (w8 >= 33 && w8 <= 55 && (bridge_mask & (1u << pc12(w8)))) ? w8 : -1
                             };
                             int best_p = pitch, best_c = 10000;
-                            for (int bi = 0; bi < 6; ++bi) {
+                            for (int bi = 0; bi < 10; ++bi) {
                                 int cand = bc[bi];
                                 if (cand < 33 || cand > 55 || cand == last_pitch) continue;
                                 int cin = abs(cand - last_pitch), cout = abs(cand - target);
@@ -5368,98 +5288,187 @@ static inline bool apply_bass_range(const ChordArray *score, int bars, const Gen
                             }
                             pitch = best_p;
                         }
-                    } else if (g == GROOVE_FORM_JAZZ_BOSSA && !o->simple_texture) {
-                        double mid = (root + target) * 0.5;
-                        int cand3 = chord_tone_above(chord_root + third_iv, root, 47);
-                        double cost5 = fabs((double)(fifth - root)) + fabs((double)fifth - mid) + (fifth == root ? 10.0 : 0.0);
-                        double cost3 = fabs((double)(cand3 - root)) + fabs((double)cand3 - mid) + (cand3 == root ? 10.0 : 0.0) + (bar % 2 == 0 ? 1.0 : 0.0);
-                        pitch = cost3 < cost5 ? cand3 : fifth;
-                    } else if (!o->simple_texture && (g == GROOVE_FORM_RNB || g == GROOVE_FORM_BOOMBAP) && (bar % 2 == 0) && has_iv(ch, 10)) {
+                    } else if (use_double_chrom && active_fill == BF_DOUBLE_CHROM && s.step >= 12) {
+                        int dir = target >= last_pitch ? 1 : -1;
+                        int d2 = target - dir * 2;
+                        int dc = (d2 >= 33 && d2 <= 47 && (safe_scale & (1u << pc12(d2)))) ? d2 : -1;
+                        pitch = (dc >= reg.lo && dc != last_pitch) ? dc : safe_fifth;
+                    } else if (g == GROOVE_FORM_JAZZ_BOSSA && !bass_sparse && !is_fill_stroke) {
+                        pitch = two_feel_answer;
+                    } else if (!bass_sparse && active_fill < 0 &&
+                               (g == GROOVE_FORM_RNB || g == GROOVE_FORM_BOOMBAP || g == GROOVE_FORM_RNB_HALFTIME) &&
+                               (bar % 2 == 0) && has_iv(ch, 10)) {
                         int low_b7 = root - 2;
-                        pitch = (low_b7 >= 33 && !(avoid_mask & (1u << pc12(low_b7)))) ? low_b7 : fifth;
+                        pitch = (low_b7 >= 33 && (safe_scale & (1u << pc12(low_b7)))) ? low_b7 : safe_fifth;
                     } else {
-                        pitch = fifth;
+                        pitch = safe_fifth;
                     }
                     break;
+                case B_OCTAVE:
+                    intent = BASS_INTENT_ANSWER;
+                    if (root + 12 <= reg.hi) pitch = root + 12;
+                    else if (last_pitch != root) pitch = root;
+                    else pitch = pick_chord_color_midi_c(chord_root, third_iv, root, reg.lo, reg.hi, safe_scale, safe_fifth);
+                    if (pitch == last_pitch && !is_fill_stroke && !(follow_kit && (sb_rhythm.pulse & sb_bit))) continue;
+                    break;
+                case B_SIXTH: {
+                    intent = BASS_INTENT_ANSWER;
+                    int p6 = pick_chord_color_midi_c(chord_root, 9, root, reg.lo, melodic_ceil, safe_scale, -1);
+                    if (p6 < 0) p6 = pick_chord_color_midi_c(chord_root, 8, root, reg.lo, melodic_ceil, safe_scale, -1);
+                    if (p6 < 0) p6 = pick_chord_color_midi_c(chord_root, 10, root, reg.lo, melodic_ceil, safe_scale, -1);
+                    pitch = p6 >= 0 ? p6 : safe_fifth;
+                    break;
+                }
+                case B_B7: {
+                    intent = BASS_INTENT_ANSWER;
+                    int p7 = -1;
+                    if (last_pitch <= root) {
+                        int low_b7 = root - 2;
+                        if (low_b7 >= reg.lo && (safe_scale & (1u << pc12(low_b7)))) p7 = low_b7;
+                    }
+                    if (p7 < 0) p7 = pick_chord_color_midi_c(chord_root, 10, root, reg.lo, melodic_ceil, safe_scale, -1);
+                    if (p7 < 0) p7 = pick_chord_color_midi_c(chord_root, 11, root, reg.lo, melodic_ceil, safe_scale, -1);
+                    pitch = p7 >= 0 ? p7 : safe_fifth;
+                    break;
+                }
+                case B_GHOST:
+                    intent = BASS_INTENT_ANSWER;
+                    break;
                 case B_CHROMATIC:
-                    if (target == root) {
+                    if (!sb_rhythm.allow_bass_approach) {
+                        pitch = safe_fifth != last_pitch ? safe_fifth : root != last_pitch ? root :
+                            pick_chord_color_midi_c(chord_root, third_iv, root, reg.lo, reg.hi, chord_tone_safe_scale, root);
                         intent = BASS_INTENT_WALK;
-                        int down = target - 2, up = target + 2;
+                    } else if (target == root) {
+                        intent = BASS_INTENT_WALK;
+                        int down = target - 2, up = target + 2, down1 = target - 1, up1 = target + 1;
                         unsigned repeat_mask = is_local_borrow ? chord_tone_safe_scale : safe_scale;
-                        if (down >= 33 && (repeat_mask & (1u << pc12(down)))) pitch = down;
-                        else if (up <= 55 && (repeat_mask & (1u << pc12(up)))) pitch = up;
-                        else pitch = (avoid_mask & (1u << pc12(fifth))) ? root : fifth;
+                        if (down >= 33 && down != last_pitch && (repeat_mask & (1u << pc12(down)))) pitch = down;
+                        else if (up <= 55 && up != last_pitch && (repeat_mask & (1u << pc12(up)))) pitch = up;
+                        else if (down1 >= 33 && down1 != last_pitch && (repeat_mask & (1u << pc12(down1)))) pitch = down1;
+                        else if (up1 <= 55 && up1 != last_pitch && (repeat_mask & (1u << pc12(up1)))) pitch = up1;
+                        else if (safe_fifth != last_pitch && safe_fifth != root) pitch = safe_fifth;
+                        else pitch = pick_chord_color_midi_c(chord_root, third_iv, root, reg.lo, 55, repeat_mask, safe_fifth);
                     } else {
-                        pitch = nearest_approach(root, last_pitch, target, scale, avoid_mask, true);
+                        int hi_walk = g == GROOVE_FORM_JAZZ ? 55 : 47;
+                        int special_lead = -1;
+                        if (use_jazz_enclosure) {
+                            int enc_lead = target - enclosure_side * 1;
+                            if (enc_lead >= reg.lo && enc_lead <= hi_walk && enc_lead != last_pitch &&
+                                abs(enc_lead - last_pitch) <= 7 && !(strict_avoid & (1u << pc12(enc_lead)))) {
+                                special_lead = enc_lead;
+                            }
+                        } else if (use_double_chrom) {
+                            int dir = target >= last_pitch ? 1 : -1;
+                            int lead1 = target - dir * 1;
+                            if (lead1 >= reg.lo && lead1 <= hi_walk && lead1 != last_pitch &&
+                                abs(lead1 - last_pitch) <= 7 && !(strict_avoid & (1u << pc12(lead1)))) {
+                                special_lead = lead1;
+                            }
+                        }
+                        pitch = special_lead >= reg.lo
+                            ? special_lead
+                            : nearest_approach(root, last_pitch, target, scale, strict_avoid, g == GROOVE_FORM_JAZZ);
                         intent = abs(pitch - target) == 1 ? BASS_INTENT_CHROMATIC : BASS_INTENT_APPROACH;
                     }
                     break;
                 case B_APPROACH:
-                    intent = BASS_INTENT_APPROACH;
-                    pitch = safe_bass_approach(root, target, scale, fifth, allow_chromatic, avoid_mask,
-                        is_fill_in || approach ? root : last_pitch);
+                    if (!is_fill_in && !stripped && !approach && target == root &&
+                        (g == GROOVE_FORM_POP || g >= GROOVE_FORM_PIANOSONG)) {
+                        intent = BASS_INTENT_ANSWER;
+                        pitch = safe_fifth;
+                    } else {
+                        intent = BASS_INTENT_APPROACH;
+                        pitch = safe_bass_approach(root, target, scale, safe_fifth, allow_chromatic, strict_avoid,
+                            is_fill_in || approach ? root : last_pitch);
+                    }
                     break;
                 case B_STRONG_EIGHTH:
                     accent = fmod(written, 2) == 0 ? 8 : (fmod(written, 1) != 0 ? -11 : 0);
-                    if (energy < 0.68 && (s.step % 4) == 0) gate = 0.88;
-                    if (is_last_pop && target != root) {
+                    if ((s.step % 4) == 0) gate = 0.88;
+                    if (is_last_pop && target != root && sb_rhythm.allow_bass_approach) {
                         intent = BASS_INTENT_APPROACH;
-                        pitch = safe_bass_approach(root, target, scale, fifth, allow_chromatic, avoid_mask, last_pitch);
+                        pitch = safe_bass_approach(root, target, scale, safe_fifth, allow_chromatic, strict_avoid, last_pitch);
                         accent = -4;
-                    } else if (!o->simple_texture && is_last_pop && target == root && length >= 4.0 && mode >= 0 && fifth != root) {
+                    } else if (!bass_sparse && is_last_pop && target == root && length >= 4.0 && mode >= 0 && safe_fifth != root) {
                         intent = BASS_INTENT_ANSWER;
-                        pitch = fifth;
+                        pitch = safe_fifth;
                         accent = -6;
-                    } else if (!o->simple_texture && energy >= 0.88 && length >= 4.0 && target != root && step_in_bar == 12) {
+                    } else if (!bass_sparse && energy >= 0.88 && length >= 4.0 && target != root && step_in_bar == 12 && last_pitch != safe_fifth) {
                         intent = BASS_INTENT_ANSWER;
-                        pitch = fifth;
+                        pitch = safe_fifth;
                         accent = -2;
-                    } else if (written > start && fmod(written, 4) == 2.5 && (energy > 0.85 || (!o->simple_texture && mode >= 0 && energy >= 0.72 && (bar % 2 == 0)))) {
+                    } else if (written > start && fmod(written, 4) == 2.5 && (energy > 0.85 || (!bass_sparse && mode >= 0 && energy >= 0.72 && (bar % 2 == 0)))) {
                         intent = BASS_INTENT_ANSWER;
-                        pitch = fifth;
+                        if (!bass_sparse && energy >= 0.85 && (bar % 2 == 1) && root + 12 <= reg.hi) {
+                            pitch = root + 12;
+                        } else {
+                            pitch = safe_fifth;
+                        }
                     }
                     break;
                 case B_PEDAL:
-                    if (sparse) accent = -8;
+                    if (stripped) accent = -8;
                     add_pedal_approach = pedal_approach;
                     if (add_pedal_approach) gate = (float)length - 1.05f;
                     break;
                 }
-                const double beat_in_bar = beat - rhythm_bar * 4.0;
-                const bool pulse_hit = follow_kit && !!(rhythm.pulse & bit);
-                const bool kick_hit = !!(rhythm.kicks & bit);
-                const bool ensemble_drum_anchor =
-                    o->drums_enabled && (
-                        (mode == SD_STRIPPED && g != GROOVE_FORM_PIANOSONG && (beat_in_bar == 0.0 || beat_in_bar == 2.0)) ||
-                        (mode == SD_FILL_IN && beat_in_bar == 3.0) ||
-                        (mode == SD_DRUM_DROP && beat_in_bar == 2.0) ||
-                        (rhythm.fill_mode == FPM_SECTION_2BEAT && beat_in_bar == 2.0)
-                    );
-                const bool lock_kick =
-                    ensemble_drum_anchor ||
-                    (kick_hit && (pulse_hit || (beat_in_bar == 0.0 && (g == GROOVE_FORM_JAZZ_BOSSA || g == GROOVE_FORM_JAZZ || g == GROOVE_FORM_PIANOSONG_CINEMATIC)))) ||
-                    (g == GROOVE_FORM_JAZZ && fmod(beat_in_bar, 1.0) == 0.0 && kick_hit) ||
-                    (beat_in_bar == 2.0 && kick_hit && (g == GROOVE_FORM_JAZZ_BOSSA || g == GROOVE_FORM_POP || g == GROOVE_FORM_PIANOSONG_CINEMATIC));
+                if (s.degree == B_STRONG_EIGHTH && mode >= 0 && (s.step % 4) != 0 &&
+                    !is_last_pop && pitch == last_pitch && !(sb_rhythm.anchors & sb_bit)) continue;
+                if (!jazz && !altered && !is_fill_stroke && s.degree != B_GHOST && intent == BASS_INTENT_ANSWER &&
+                    abs(pitch - last_pitch) > 7 && pitch != root + 12) {
+                    const bool next_fifth = j + 1 < span.count && rows[span.first + j + 1].degree == B_FIFTH;
+                    int best = pitch;
+                    for (int m = reg.lo; m <= reg.hi; ++m) {
+                        if (m == last_pitch || (next_fifth && m == safe_fifth) || abs(m - last_pitch) > 7) continue;
+                        if (!(chord_tone_safe_scale & scale & (1u << pc12(m)))) continue;
+                        if (abs(best - last_pitch) > 7 || abs(m - pitch) < abs(best - pitch)) best = m;
+                    }
+                    pitch = best;
+                }
+                if (preview) {
+                    if (root == last_pitch || root == pitch || abs(root - last_pitch) > 7 || abs(root - pitch) > 7) continue;
+                    pitch = root;
+                    intent = BASS_INTENT_WALK;
+                }
+                const bool lock_kick = (rhythm.anchors & bit) != 0;
+                const bool pulse_hit = follow_kit && (rhythm.pulse & bit);
                 const bool lock = lock_kick || pulse_hit;
                 double pocket = o->drums_enabled && !lock
                                     ? clamp_pocket_beats_by_bpm(c.bass_pocket_offset_beats, o->tempo_bpm, 12)
                                     : 0;
-                double hum = lock ? 0 : (2 * rng_next(&rng) - 1) * HUMANIZE_BEATS[g];
+                double hum = lock || restrike ? 0 : (2 * rng_next(&rng) - 1) * HUMANIZE_BEATS[g];
                 double at = page ? beat : fmax(
                     floor_beat,
                     round_beat(fmax(0, round_beat(warp_by_groove_bpm(beat, false, c, o->tempo_bpm) + pocket)) + hum));
                 if (end_beat - at <= 0.04) continue;
-                int vel = vel_base + accent +
-                          (int)floor((2 * rng_next(&rng) - 1) * 3 + 0.5);
+                int base_v = s.degree == B_GHOST ? (vel_base + accent < 44 ? 44 : vel_base + accent) : (vel_base + accent);
+                int vel = base_v +
+                          (restrike ? 0 : (int)floor((2 * rng_next(&rng) - 1) * 3 + 0.5));
                 double gate_limit = end_beat - at - 0.02, snare = floor(beat/4)*4 + 2;
-                const bool breath = g == GROOVE_FORM_RNB_HALFTIME && o->drums_enabled &&
+                const bool breath = g == GROOVE_FORM_RNB_HALFTIME && drum_playing &&
                     mode != SD_STRIPPED && mode != SD_FILL_IN && (kit->snare_mask & (1u << 8)) && beat < snare;
                 if (breath && at < snare - 0.08) gate_limit = fmin(gate_limit, snare - 0.08 - at);
+                if (prev_slot_beat >= 0.0 && beat > prev_slot_beat && out->count > first) {
+                    double max_prev_gate = beat - prev_slot_beat - 0.0625;
+                    if (max_prev_gate > 0.10 && prev_slot_gate > max_prev_gate) {
+                        prev_slot_gate = max_prev_gate;
+                        PianoNoteEvent *prev_n = &out->items[out->count - 1];
+                        prev_n->duration_beats = round_beat(fmin(prev_slot_gate, prev_slot_limit));
+                        bass_grid_gate(prev_n, (float)prev_slot_beat, (float)prev_slot_gate, prev_slot_grid_limit);
+                        if (page && page->count > 0 && page->notes[page->count - 1].part == WR_BASS) {
+                            WrittenAttack *pa = &page->notes[page->count - 1];
+                            pa->end = prev_n->grid_tick + prev_n->grid_duration;
+                            pa->bass.gate = written_units(prev_slot_gate);
+                        }
+                    }
+                }
+                double eff_gate = fmax(0.10, gate);
                 PianoNoteEvent note = {
-                    .midi_note = CLAMP(pitch, 32, 55), .start_beat = at,
-                    .duration_beats = round_beat(fmin(fmax(0.10, gate), gate_limit)),
+                    .midi_note = CLAMP(pitch, reg.lo - 1, 55), .start_beat = at,
+                    .duration_beats = round_beat(fmin(eff_gate, gate_limit)),
                     .velocity = CLAMP(vel, 34, 108), .chord_index = (uint16_t)i,
-                    .original_pitch = CLAMP(pitch, 32, 55), .is_pickup = s.degree == B_APPROACH,
+                    .original_pitch = CLAMP(pitch, reg.lo - 1, 55), .is_pickup = (intent == BASS_INTENT_APPROACH && s.degree == B_APPROACH),
                     .bass_intent = intent
                 };
                 if (intent == BASS_INTENT_APPROACH || intent == BASS_INTENT_CHROMATIC) {
@@ -5468,15 +5477,19 @@ static inline bool apply_bass_range(const ChordArray *score, int bars, const Gen
                 }
                 float limit = grid_limit - 0.02f;
                 if (breath) limit = fminf(limit, (float)snare - 0.08f);
-                bass_grid_gate(&note, (float)beat, fmaxf(0.10f, (float)gate), limit);
+                bass_grid_gate(&note, (float)beat, (float)eff_gate, limit);
                 if (page && !written_bass(page, &note, !lock ? 0 : lock_kick ? 1 : 2,
-                        fmax(0.10, gate), floor_beat, change, cut_at, breath ? snare : INFINITY, hum)) return false;
+                        eff_gate, floor_beat, change, cut_at, breath ? snare : INFINITY, hum)) return false;
                 if (!note_array_push(out, note)) {
                     out->count = first;
                     return false;
                 }
+                prev_slot_beat = beat;
+                prev_slot_gate = eff_gate;
+                prev_slot_limit = gate_limit;
+                prev_slot_grid_limit = limit;
                 prev_root = root;
-                last_pitch = note.midi_note;
+                if (!preview) last_pitch = note.midi_note;
                 if (add_pedal_approach) {
                     double app_written = written + length - 1.0;
                     if (app_written > entry && app_written < pickup_limit) {
@@ -5486,16 +5499,30 @@ static inline bool apply_bass_range(const ChordArray *score, int bars, const Gen
                             floor_beat,
                             round_beat(fmax(0, round_beat(warp_by_groove_bpm(app_written, false, c, o->tempo_bpm) + app_pocket)) + app_hum));
                         if (end_beat - app_at > 0.04) {
-                            int app_pitch = safe_bass_approach(root, target, scale, fifth, allow_chromatic, avoid_mask, last_pitch);
+                            if (prev_slot_beat >= 0.0 && app_written > prev_slot_beat && out->count > first) {
+                                double max_prev_gate = app_written - prev_slot_beat - 0.0625;
+                                if (max_prev_gate > 0.10 && prev_slot_gate > max_prev_gate) {
+                                    prev_slot_gate = max_prev_gate;
+                                    PianoNoteEvent *prev_n = &out->items[out->count - 1];
+                                    prev_n->duration_beats = round_beat(fmin(prev_slot_gate, prev_slot_limit));
+                                    bass_grid_gate(prev_n, (float)prev_slot_beat, (float)prev_slot_gate, prev_slot_grid_limit);
+                                    if (page && page->count > 0 && page->notes[page->count - 1].part == WR_BASS) {
+                                        WrittenAttack *pa = &page->notes[page->count - 1];
+                                        pa->end = prev_n->grid_tick + prev_n->grid_duration;
+                                        pa->bass.gate = written_units(prev_slot_gate);
+                                    }
+                                }
+                            }
+                            int app_pitch = safe_bass_approach(root, target, scale, safe_fifth, allow_chromatic, strict_avoid, last_pitch);
                             if (quiet_dom)
-                                app_pitch = nearest_approach(app_pitch, last_pitch, target, scale, avoid_mask, false);
+                                app_pitch = nearest_approach(app_pitch, last_pitch, target, scale, strict_avoid, false);
                             int app_vel = vel_base - 10 +
                                           (int)floor((2 * rng_next(&rng) - 1) * 3 + 0.5);
                             PianoNoteEvent app_note = {
-                                .midi_note = CLAMP(app_pitch, 32, 55), .start_beat = app_at,
+                                .midi_note = CLAMP(app_pitch, reg.lo - 1, 55), .start_beat = app_at,
                                 .duration_beats = round_beat(fmin(0.88, end_beat - app_at - 0.02)),
                                 .velocity = CLAMP(app_vel, 34, 108), .chord_index = (uint16_t)i,
-                                .original_pitch = CLAMP(app_pitch, 32, 55), .bass_intent = BASS_INTENT_APPROACH,
+                                .original_pitch = CLAMP(app_pitch, reg.lo - 1, 55), .bass_intent = BASS_INTENT_APPROACH,
                                 .bass_target_slot = target_slot, .bass_target_midi = (uint8_t)target
                             };
                             bass_grid_gate(&app_note, (float)app_written, 0.88f, grid_limit - 0.02f);
@@ -5505,11 +5532,16 @@ static inline bool apply_bass_range(const ChordArray *score, int bars, const Gen
                                 out->count = first;
                                 return false;
                             }
+                            prev_slot_beat = app_written;
+                            prev_slot_gate = 0.88;
+                            prev_slot_limit = end_beat - app_at - 0.02;
+                            prev_slot_grid_limit = grid_limit - 0.02f;
                             last_pitch = app_note.midi_note;
                         }
                     }
                 }
             }
+            if (jazz_walk4_bar) prev_walk_pitch = last_pitch;
         }
     }
     if (!page) close_pitched_gates(out, gate_first, bars * 4, true, transport_step_ticks((float)o->tempo_bpm));
@@ -5523,7 +5555,8 @@ static inline bool apply_bass_range(const ChordArray *score, int bars, const Gen
         if (prev->grid_duration > limit) prev->grid_duration = limit;
     }
     *state = (BassWriteState){ .next_slot = end_slot, .rng = rng,
-                               .score_start = score_start, .prev_root = prev_root };
+                               .score_start = score_start, .prev_root = prev_root,
+                               .prev_walk_pitch = prev_walk_pitch };
     return true;
 }
 
@@ -5544,9 +5577,10 @@ ${compHost.replace('#include "gemini_comp.h"', '').replace('#include "comp_plan.
 typedef struct {
     NoteArray *out;
     uint16_t chord;
+    uint32_t written, end;
 } CompHostContext;
 
-/* Desktop L3 clock shared by Comp and PAD. Quantize the beat once, then
+/* Desktop L4 clock shared by Comp and PAD. Quantize the beat once, then
  * round an onset to the nearest tick or floor an exclusive Comp gate. */
 static inline double host_grid_position(int32_t grid, bool rh, const GeneratorOptions *o, const MasterClockBus *clock) {
     return fmax(0, round_beat(warp_by_groove_bpm(grid/480.0, rh, clock->contract, o->tempo_bpm))) * 480;
@@ -5556,21 +5590,15 @@ static inline bool comp_host_note(void *context, int pitch, int lh, int vel, int
     CompHostContext *ctx = context;
     PianoNoteEvent n = {
         .midi_note = pitch, .is_rh = !lh, .start_beat = on / 480.0, .duration_beats = (off - on) / 480.0,
+        /* In the uncommitted grip buffer retain the window end and original
+         * gate until phrase edits finish. The writer replaces both below. */
+        .grid_tick = (uint32_t)on < ctx->written ? ctx->written : ctx->end,
+        .grid_duration = (uint32_t)(off - on),
         .velocity = vel, .chord_index = ctx->chord, .original_pitch = pitch, .comp_flags = flags,
         .jitter_ticks = jitter, .roll_ms = roll, .group_id = group
     };
     return note_array_push(ctx->out, n);
 }
-static inline uint16_t host_chord_avoid(ChordQualityId quality, int root) {
-    /* Workbench harmony adapter. Firmware supplies the resolved mask from its HarmonicPlan. */
-    static const uint16_t ESP_RODATA host_avoids[QUAL_COUNT] = {
-        ${Object.values(CHORD_QUALITY_REGISTRY).map(q => '['+q.cEnumName+']='+resolveChordKbContract({
-          symbol: 'C' + q.suffix, rootPc: 0, intervals: [...q.intervals], category: 'diatonic', functionLabel: ''
-        },0,false).avoid).join(',')}
-    };
-    return (uint16_t)rotate_mask12(host_avoids[quality], root);
-}
-
 static inline ga_comp_chord_t afe_score_chord(const ChordSpec *ch, const GeneratorOptions *o, bool final) {
     int root = pc12(o->key_root_pc + ch->rel_root);
     uint32_t intervals = 0;
@@ -5580,16 +5608,6 @@ static inline ga_comp_chord_t afe_score_chord(const ChordSpec *ch, const Generat
                       host_chord_avoid(ch->quality_id, root));
     grip.guide = ch->comp_guide;
     return grip;
-}
-
-static inline AuditionTextureId section_texture(const GeneratorOptions *o, const ChordSpec *ch, AuditionTextureId tex) {
-    static const uint8_t slots[][3] = {
-        ${GROOVE_MODES.map(g => '{'+([0,1,2] as const).map(t => ['groove_pulse','groove_comp','groove_flow'].indexOf(sectionTexture(GROOVE_MODE_META[g].bankGroove,g,t))).join(',')+'}').join(',')}
-    };
-    static const uint8_t simple_slots[5] = { 0, 1, 2, 2, 2 };
-    if (!is_assembled_song(o) || o->lock_comp_texture) return tex;
-    if (o->simple_texture) return (AuditionTextureId)simple_slots[o->groove_form / 2];
-    return (AuditionTextureId)slots[o->groove_form][ch->directive.tier];
 }
 
 /* Zero-initialise once per song. The voicer runs one slot ahead of phrasing.
@@ -5607,7 +5625,7 @@ static inline bool voice_comp_until(const NoteArray *bass, AuditionTextureId tex
                                     CompWriteState *state, size_t limit, size_t first) {
     CompWindowPlayer player = {.state = state->grip};
     if (!state->voiced_slot) ga_comp_state_init(&player.state);
-    CompHostContext ctx = {out, 0};
+    CompHostContext ctx = {.out = out};
     int cycles = score->items[score->count - 1].cycle_index + 1;
     size_t low = 0;
     float written = state->voiced_beat;
@@ -5626,14 +5644,13 @@ static inline bool voice_comp_until(const NoteArray *bass, AuditionTextureId tex
         double energy = ch->section_energy > 0 ? ch->section_energy : phrase_energy(written, ch->cycle_index, cycles, bars);
         uint32_t seed = o->seed ^ 0x5049414eu ^ ((uint32_t)ch->cycle_index * 0x9e3779b9u);
         for (double at = written; at < stop;) {
+            if (ch->attack_once && at != written) break;
             int bar = (int)(at / 4);
             double until = fmin(stop, (bar + 1) * 4);
             double entry = at == written ? chord_change_grid(score, i, at, o, clock->contract) : at;
             double end = until == stop ? chord_change_grid(score, i + 1, until, o, clock->contract) : until;
-            if (is_assembled_song(o) && ch->directive.drum == SD_DRUM_DROP) end = fmin(end, bar*4 + 2.85);
-            if (o->drums_enabled && o->drum_fill_enabled && clock->contract.comp_fill_action == COMP_FILL_CLEAR_BEAT4 &&
-                (!is_assembled_song(o) || ch->directive.drum != SD_TACET) &&
-                full_bar_fill_kind_c(score, bars, bar, is_assembled_song(o), o)) end = fmin(end, bar*4 + 3);
+            const RegularKickGrid grid = regular_kick_grid(score, bars, bar, o, -1);
+            if (grid.comp_end_tick) end = fminf((float)end, grid.comp_end_tick / 480.0f);
             if (entry >= end) { at = until; continue; }
             const uint32_t on = (uint32_t)lroundf((float)entry * 480);
             const uint32_t off = (uint32_t)lroundf((float)end * 480);
@@ -5650,13 +5667,16 @@ static inline bool voice_comp_until(const NoteArray *bass, AuditionTextureId tex
                 }
             }
             bool lock_pattern = is_assembled_song(o) && o->lock_comp_texture && o->afe_pattern;
-            int use = lock_pattern ? GA_REGULAR : !o->drums_enabled || (is_assembled_song(o) && ch->directive.drum == SD_TACET) ? GA_DRUMS_OFF :
-                      o->drum_fill_enabled && full_bar_fill_kind_c(score, bars, bar, is_assembled_song(o), o) > 0u ? GA_DRUM_FILL : GA_REGULAR;
+            int use = lock_pattern ? GA_REGULAR : comp_solo(o,ch) ? GA_DRUMS_OFF :
+                      grid.kind ? GA_DRUM_FILL : GA_REGULAR;
             int dens = is_assembled_song(o) && !o->lock_comp_texture ? ch->directive.tier : (int)tex;
-            if (o->simple_texture && !o->afe_pattern) dens |= (int)GA_DENSITY_SIMPLE_FLAG;
+            if (comp_sparse(o, ch) && !o->afe_pattern) dens |= (int)GA_DENSITY_SIMPLE_FLAG;
+            ctx.written = (uint32_t)lroundf((float)at * 480);
+            ctx.end = (uint32_t)lroundf(fminf((float)until, (float)end) * 480);
             int id = comp_play_window(&player, o->groove_form, o->drum_kit_variant, seed, use, ch->comp_pattern,
                 !o->afe_pattern, o->afe_narrow, actual, bass_high, bass_avoids, dens, energy, 1, at, until - at, entry, end,
-                HUMANIZE_BEATS[o->groove_form], comp_host_note, &ctx);
+                HUMANIZE_BEATS[o->groove_form], ch->attack_once, ch->split_seam,
+                comp_host_note, &ctx);
             if (id < 0) { out->count = first; return false; }
             at = until;
         }
@@ -5733,8 +5753,8 @@ static inline bool write_comp_range(const NoteArray *bass, AuditionTextureId tex
         cursor += ch->duration_beats;
         size_t from = pos;
         while (pos < voiced && scratch->items[pos].chord_index == i) ++pos;
-        if (from == pos || ch->directive.hold || ch->directive.bridge_bar ||
-            (assembled && (ch->directive.drum == SD_DRUM_DROP || ch->directive.drum == SD_FILL_IN))) continue;
+        if (from == pos || ch->directive.hold || ch->directive.bridge_bar || ch->attack_once ||
+            (assembled && ch->directive.drum == SD_FILL_IN)) continue;
         int bar = (int)ceil(cursor/4);
         uint8_t fill = 0u;
         if (o->drums_enabled && o->drum_fill_enabled && !(assembled && ch->directive.drum == SD_TACET))
@@ -5777,12 +5797,11 @@ static inline bool write_comp_range(const NoteArray *bass, AuditionTextureId tex
                     }
             }
         }
-        AuditionTextureId slot = section_texture(o,ch,tex);
         bool legato = g >= GROOVE_FORM_RNB;
         bool changed = next && (ch->rel_root != next->rel_root || ch->rel_bass != next->rel_bass ||
                                 ch->quality_id != next->quality_id);
         double start = chord_change_grid(score,i,written,o,clock->contract);
-        bool connect = !phrase_fill && !o->simple_texture && changed && boundary-start >= 3 && !next->directive.hold && !next->directive.entry &&
+        bool connect = !phrase_fill && comp_connect_allowed(o,ch) && changed && boundary-start >= 3 && !next->directive.hold && !next->directive.entry &&
                        (!assembled || next->directive.drum != SD_DRUM_DROP) &&
                        (g >= GROOVE_FORM_RNB || !assembled || ch->directive.drum == SD_GROOVE || ch->directive.drum == SD_DRIVE);
         unsigned solo = g < 2 && o->drums_enabled ?
@@ -5792,7 +5811,7 @@ static inline bool write_comp_range(const NoteArray *bass, AuditionTextureId tex
             const PianoNoteEvent *b = &bass->items[bass_pos++];
             if (b->chord_index == i) scale &= ~(1u << ((b->midi_note + 1) % 12));
         }
-        PhraseWindow window = {g,assembled ? ch->directive.tier : (int)slot,bar,end,
+        PhraseWindow window = {g,assembled && !o->lock_comp_texture ? ch->directive.tier : (int)tex,bar,end,
             o->afe_narrow ? 60 : 69,scale,targets,
             gate_avoid,solo,legato,connect,0,0};
         ga_comp_chord_t contract = afe_score_chord(ch, o, !next);
@@ -5822,7 +5841,7 @@ static inline bool write_comp_range(const NoteArray *bass, AuditionTextureId tex
     const size_t total = scratch->count;
     if (scratch == out) out->count = first;
     size_t group_end = first;
-    int head = 0;
+    int head = 0, shift = 0, limit_tick = 0;
     /* Input order is current grips, preview, then passing lines. The preview
      * stays on the straight grid until it becomes the following block's head. */
     for (size_t j = first; j < total; ++j) {
@@ -5847,10 +5866,25 @@ static inline bool write_comp_range(const NoteArray *bass, AuditionTextureId tex
             if (anchor->group_id && !(anchor->comp_flags & GA_NOTE_GROUP_HEAD))
                 anchor->comp_flags = (uint8_t)((anchor->comp_flags & ~GA_NOTE_ROLL_MEMBER) | GA_NOTE_GROUP_HEAD);
             bool use_rh_pocket = anchor->group_id && anchor->is_rh;
-            if (!page) head = (int)lround(host_grid_position(grid, use_rh_pocket, o, clock)) + anchor->jitter_ticks;
+            if (!page) {
+                head = (int)lround(host_grid_position(grid, use_rh_pocket, o, clock)) + anchor->jitter_ticks;
+                shift = use_rh_pocket ? head - (int)lround(host_grid_position(grid, false, o, clock)) : 0;
+            }
+            /* Preserve comp_phrase.h's 24-tick breath at the next grip or
+             * window edge. Passing lines have their own edited releases. */
+            limit_tick = use_rh_pocket ? (int)anchor->grid_tick : 0;
+            size_t k = group_end;
+            while (k < voiced && !scratch->items[k].velocity) ++k;
+            if (k < voiced && scratch->items[k].group_id && scratch->items[k].chord_index == anchor->chord_index) {
+                int next_tick = (int)lround(scratch->items[k].start_beat * 480);
+                if (next_tick < limit_tick) limit_tick = next_tick;
+            }
+            limit_tick -= 24;
         }
         PianoNoteEvent ev = *start;
         int gate = (int)lround((ev.start_beat + ev.duration_beats) * 480);
+        const bool free_gate = gate < limit_tick && (int)ev.grid_duration == gate - grid &&
+            !(ev.comp_flags & (GA_NOTE_GRACE | GA_NOTE_RELEASE_BEFORE_SNARE));
         ev.grid_tick = (uint32_t)grid;
         ev.grid_duration = (uint32_t)(gate - grid);
         if (page) {
@@ -5861,19 +5895,30 @@ static inline bool write_comp_range(const NoteArray *bass, AuditionTextureId tex
             a->comp.roll_ms = ev.roll_ms;
             a->comp.jitter = ev.jitter_ticks;
             a->comp.hand = ev.is_rh ? 1 : 2;
+            a->comp.gate_limit = free_gate ? (uint32_t)limit_tick : 0;
             continue;
         }
         int on = head + (int)floor(ev.roll_ms * o->tempo_bpm * 480 / 60000.0 + 0.5);
         int off = (ev.comp_flags & GA_NOTE_GRACE) ? head : (int)floor(host_grid_position(gate, false, o, clock) + 1e-7);
+        if (shift && free_gate) {
+            off += shift;
+            if (shift > 0) {
+                const int ceiling = (int)floor(host_grid_position(limit_tick, false, o, clock) + 1e-7);
+                if (off > ceiling) off = ceiling;
+            }
+        }
         if (off - on < step) continue;
         ev.start_beat = on / 480.0;
         ev.duration_beats = (off - on) / 480.0;
         int stop = score->items[ev.chord_index].comp_stop_bar;
         if (stop) {
-            const int bar_start = (stop - 1) * 4;
-            if (ev.start_beat >= bar_start + 2.90 && ev.start_beat < stop * 4) continue;
-            if (ev.start_beat < bar_start + 2.90 && ev.start_beat + ev.duration_beats > bar_start + 2.94)
-                ev.duration_beats = round_beat(bar_start + 2.94 - ev.start_beat);
+            const RegularKickGrid r = regular_kick_grid(score,bars,stop-1,o,-1);
+            const int32_t base = (stop - 1) * 1920;
+            const float limit = r.release_tick ? (r.release_tick - base) / 480.0f : 2.94f;
+            const int32_t cut = base + (int32_t)lround(480 * round_beat(
+                warp_by_groove_bpm(limit, false, clock->contract, o->tempo_bpm)));
+            if (on >= cut - (int)(0.04f * 480) && on < base + 1920) continue;
+            if (on < cut && off > cut) ev.duration_beats = (cut - on) / 480.0f;
         }
         if (!note_array_push(out,ev)) goto failed;
     }
@@ -5923,12 +5968,13 @@ static inline void render_comp_pedal_range(const PianoNoteEvent *items, size_t c
         const ChordSpec *ch = &score->items[i];
         if (!ch->pedal_intent) continue;
         double start =
-            warp_by_groove_bpm(chord_change_grid(score, i, written, opts, c), false, c, opts->tempo_bpm);
+            round_beat(warp_by_groove_bpm(chord_change_grid(score, i, written, opts, c), false, c, opts->tempo_bpm));
         double end =
-            warp_by_groove_bpm(chord_change_grid(score, i + 1, cursor, opts, c), false, c, opts->tempo_bpm) -
+            round_beat(warp_by_groove_bpm(chord_change_grid(score, i + 1, cursor, opts, c), false, c, opts->tempo_bpm)) -
             0.12;
         const bool follow_release = ch->pedal_intent == 2;
-        if (ch->lift_by_100) end = fmin(end,ch->lift_by_100 / 100.0f);
+        if (ch->lift_by_100) end = fmin(end,round_beat(warp_by_groove_bpm(
+            ch->lift_by_100 / 100.0f, false, c, opts->tempo_bpm)));
         while (pos < count && items[pos].chord_index < i) ++pos;
         if (pos == count || items[pos].chord_index != i) continue;
         start = fmax(start,items[pos].start_beat);
@@ -5955,108 +6001,12 @@ static inline void render_comp_pedal_for_notes(const NoteArray *piano, const Cho
     render_comp_pedal_range(piano->items, piano->count, 0, score->count, 0, score, opts, clock, emit, user);
 }
 
-/* Resolve Ch4 native GM128 PAD program by groove x major/minor and render section-scripted,
-   5D anti-collision PAD notes (zero recursion, zero heap, const ESP_RODATA tables, 1:1 with TS padEngine.ts). */
-static inline uint8_t resolve_pad_program(const GeneratorOptions *o) {
-    if (o->pad_program != 0u) return o->pad_program;
-    bool minor = effective_song_minor(o);
-    const PadPoolSpan *pool = &GROOVE_PAD_POOLS[o->groove_form][minor ? 1 : 0];
-    uint32_t mixed = o->seed ^ 0x50414434u;
-    return pool->programs[mixed % pool->count];
-}
-
-static inline const PadProgramSpec *find_pad_program_spec(uint8_t prog) {
-    for (size_t p = 0; p < ${PAD_PROGRAM_ORDER.length}u; ++p) {
-        if (PAD_PROGRAMS[p].program == prog) return &PAD_PROGRAMS[p];
-    }
-    return &PAD_PROGRAMS[9]; /* PC 89 Warm Pad fallback */
-}
-
+/* L3 PAD performer reads L1's dispatched ArrangementInstrumentsC (zero timbre selection in L3). */
 static inline bool pad_is_enabled(const GeneratorOptions *o) {
-    if (o->simple_texture) return false;
+    if (!is_assembled_song(o) && o->simple_texture) return false;
     if (o->pad_mode == 2u) return false;
     if (o->pad_mode == 1u) return true;
     return ((int)o->groove_form / 2) != 1;
-}
-
-typedef struct {
-    uint8_t tier;
-    uint8_t swell;
-    bool cut_before_fill;
-} PadSlotPlanC;
-
-static inline PadSlotPlanC resolve_pad_slot_plan_c(int style, int groove, int profile, int bar_in_sec,
-                                                   int sec_bars, bool is_final_body, bool dramatic) {
-    if (profile < 0) {
-        if (sec_bars >= 8 && bar_in_sec < 4) return (PadSlotPlanC){0u, 0u, false};
-        bool last_bar = (bar_in_sec == sec_bars - 1);
-        if (style == 0) return (PadSlotPlanC){2u, 0u, last_bar};
-        return (PadSlotPlanC){2u, last_bar ? 2u : 0u, false};
-    }
-
-    bool is_intro = (profile >= SP_IN_NONE && profile < SP_OUT_BUTTON);
-    bool is_outro = (profile >= SP_OUT_BUTTON);
-    bool last_of_sec = (bar_in_sec == sec_bars - 1);
-    bool last_two = (bar_in_sec >= sec_bars - 2);
-    bool second_half = (bar_in_sec >= 4);
-
-    if (style == 1) {
-        if (is_intro || is_outro || profile == SP_A1) return (PadSlotPlanC){0u, 0u, false};
-        return (PadSlotPlanC){2u, 0u, false};
-    }
-    if (style == 0) {
-        if (is_intro || profile == SP_A1 || profile == SP_A2) return (PadSlotPlanC){0u, 0u, false};
-        if (profile == SP_C) return (PadSlotPlanC){2u, bar_in_sec == 0 ? 1u : 0u, last_of_sec};
-        if (is_outro) {
-            if (profile == SP_OUT_VAMP_FADE && bar_in_sec < 2) return (PadSlotPlanC){2u, 3u, false};
-            return (PadSlotPlanC){0u, 0u, false};
-        }
-        return (PadSlotPlanC){2u, 0u, last_of_sec};
-    }
-    if (style == 2) {
-        if (is_intro) return profile == SP_IN_DOM_HOLD ? (PadSlotPlanC){2u, 1u, false} : (PadSlotPlanC){0u, 0u, false};
-        if (profile == SP_A1 || profile == SP_A2) return (PadSlotPlanC){0u, 0u, false};
-        if (profile == SP_B1) return (PadSlotPlanC){2u, bar_in_sec == 0 ? 1u : 0u, false};
-        if (profile == SP_C) return (PadSlotPlanC){2u, last_of_sec ? 2u : 0u, false};
-        if (is_outro) {
-            if (profile == SP_OUT_HALF_STRIP) return (PadSlotPlanC){0u, 0u, false};
-            return bar_in_sec < 2 ? (PadSlotPlanC){2u, 3u, false} : (PadSlotPlanC){0u, 0u, false};
-        }
-        return (PadSlotPlanC){3u, 0u, false};
-    }
-    if (style == 4) {
-        if (is_intro) return (PadSlotPlanC){0u, 0u, false};
-        if (profile == SP_A1) {
-            if (groove == GROOVE_FORM_PIANOSONG_CINEMATIC && dramatic && last_two) return (PadSlotPlanC){2u, 1u, false};
-            return (PadSlotPlanC){0u, 0u, false};
-        }
-        if (profile == SP_A2) {
-            if (is_final_body) {
-                return second_half ? (PadSlotPlanC){0u, 0u, false} : (PadSlotPlanC){2u, bar_in_sec == 3 ? 3u : 0u, false};
-            }
-            if (groove == GROOVE_FORM_PIANOSONG) return (PadSlotPlanC){1u, 0u, false};
-            return second_half ? (PadSlotPlanC){2u, bar_in_sec == 4 ? 1u : 0u, false} : (PadSlotPlanC){0u, 0u, false};
-        }
-        if (profile == SP_B1) return (PadSlotPlanC){2u, bar_in_sec == 0 ? 1u : 0u, false};
-        if (profile == SP_C) return (PadSlotPlanC){2u, last_of_sec ? 2u : 0u, false};
-        if (is_outro) {
-            if (profile == SP_OUT_HALF_STRIP) return (PadSlotPlanC){0u, 0u, false};
-            if (profile == SP_OUT_VAMP_PEDAL_FADE && bar_in_sec >= 3) return (PadSlotPlanC){0u, 0u, false};
-            return (PadSlotPlanC){2u, 3u, false};
-        }
-        return (PadSlotPlanC){3u, 0u, false};
-    }
-    /* Pop (style == 3) */
-    if (is_intro) return (PadSlotPlanC){0u, 0u, false};
-    if (profile == SP_A1) return (!dramatic && last_two) ? (PadSlotPlanC){2u, 1u, false} : (PadSlotPlanC){0u, 0u, false};
-    if (profile == SP_A2) return second_half ? (PadSlotPlanC){2u, bar_in_sec == 4 ? 1u : 0u, false} : (PadSlotPlanC){0u, 0u, false};
-    if (profile == SP_B1) return (PadSlotPlanC){2u, bar_in_sec == 0 ? 1u : 0u, false};
-    if (profile == SP_C) return (PadSlotPlanC){2u, last_of_sec ? 2u : 0u, false};
-    if (is_outro) {
-        if (profile == SP_OUT_HALF_STRIP) return (PadSlotPlanC){0u, 0u, false};
-        return (PadSlotPlanC){2u, 3u, false};
-    }
-    return (PadSlotPlanC){3u, 0u, false};
 }
 
 enum { PAD_PEDAL, PAD_LINE, PAD_BLOOM, PAD_BLOCK };
@@ -6078,16 +6028,19 @@ static inline bool pad_bit_has(uint32_t lo, uint32_t hi, int midi) {
 }
 
 static inline void plan_pad_slot(ChordSpec *ch, const GeneratorOptions *o, int profile,
-    int local_bar, int length, bool final_body, bool dramatic) {
+    int local_bar, int length, uint8_t pad_row) {
     const int g = o->groove_form;
-    const PadSlotPlanC plan = resolve_pad_slot_plan_c(g / 2, g, profile, local_bar,
-        length, final_body, dramatic);
-    ch->pad_tier = pad_is_enabled(o) ? plan.tier : 0u;
-    ch->pad_swell = plan.swell;
-    ch->pad_motion = resolve_pad_program(o) == 42u ? PAD_LINE : PAD_MOTION[g][profile + 1];
+    /* Assembled PAD rows are generated from the same L1b policy as the TS player. */
+    if (profile < 0 && (length < 8 || local_bar >= 4)) {
+        pad_row = 2u;
+        if (local_bar == length-1) pad_row |= g/2 == 0 ? 16u : 8u;
+    }
+    ch->pad_tier = pad_is_enabled(o) ? (pad_row & 3u) : 0u;
+    ch->pad_swell = (pad_row >> 2u) & 3u;
+    ch->pad_motion = resolve_l1_instruments(o).pad_spec->solo_line ? PAD_LINE : PAD_MOTION[g][profile + 1];
     ch->pad_flags = (local_bar % 4 == 0 ? PAD_START_PHRASE : 0) |
         (profile >= 0 && local_bar == length-1 ? PAD_END_SECTION : 0) |
-        (plan.cut_before_fill ? PAD_CUT_FILL : 0);
+        ((pad_row & 16u) ? PAD_CUT_FILL : 0);
 }
 
 /* G2..B4. Left-hand whole-tone clearance applies to PAD pitches below C4. */
@@ -6129,7 +6082,7 @@ static inline int32_t pad_grid_inversion(const NoteArray *part) {
 
 ${padExpressionSource}
 
-/* L2. Carry only the last grip and the harmonic memory needed for the
+/* L3. Carry only the last grip and the harmonic memory needed for the
  * next slot. Lane indices refer to the unconsumed straight output buffer. */
 typedef struct {
     size_t next_slot, prev_lane_idx[3];
@@ -6217,10 +6170,10 @@ static inline bool pad_write_slots(const ChordArray *score, int bars, const Note
         old_release[k] = out->items[j].pad_release;
     }
     int style = (int)o->groove_form / 2;
-    uint8_t prog = resolve_pad_program(o);
-    const PadProgramSpec *spec = find_pad_program_spec(prog);
+    const ArrangementInstrumentsC inst = resolve_l1_instruments(o);
+    const PadProgramSpec *spec = inst.pad_spec;
     bool effective_minor = effective_song_minor(o);
-    int32_t min_attack_ticks = (prog == 42u) ? 240 : 600;
+    int32_t min_attack_ticks = spec->solo_line ? 240 : 600;
     int cycles = score->items[score->count - 1].cycle_index + 1;
     size_t bass_pos = input->bass_pos, piano_pos = input->piano_pos;
     for (size_t i = w.next_slot; i < end_slot; ++i) {
@@ -6259,7 +6212,7 @@ static inline bool pad_write_slots(const ChordArray *score, int bars, const Note
             pad_reset_lanes(&w);
             continue;
         }
-        const bool cello = prog == 42u;
+        const bool cello = spec->solo_line != 0u;
         const int motion = ch->pad_motion;
         const int32_t hard_cut_tick = (int32_t)ch->pad_cut_tick;
         const bool is_hard_cut = hard_cut_tick > 0 && hard_cut_tick < stop_tick;
@@ -6835,8 +6788,8 @@ static inline bool pad_write_slots(const ChordArray *score, int bars, const Note
         if (energy_pct > 100) energy_pct = 100;
         int style_trim = style == 1 ? -6 : style == 0 ? -4 : style == 2 ? -2 : 0;
         int swell_boost = ch->pad_swell == 2u ? 5 : ch->pad_swell == 3u ? -6 : 0;
-        int vel_lo = prog == 42u ? 48 : 42;
-        int vel_hi = prog == 42u ? 78 : 72;
+        int vel_lo = spec->solo_line ? 48 : 42;
+        int vel_hi = spec->solo_line ? 78 : 72;
         int base_vel = ((int)spec->base_vel * (84 + (energy_pct * 24) / 100)) / 100 + style_trim + swell_boost;
         if (base_vel < vel_lo) base_vel = vel_lo;
         if (base_vel > vel_hi) base_vel = vel_hi;
@@ -7020,7 +6973,7 @@ static inline bool write_pad_score(const ChordArray *score, int bars, const Note
     return true;
 }
 
-/* L3. Recheck actual intervals after swing, rolls and note-offs. A hard
+/* L4. Recheck actual intervals after swing, rolls and note-offs. A hard
  * stop stays absolute. The host may cut a gate but never revoice a part. */
 static inline int32_t pad_host_tick(int32_t grid, const GeneratorOptions *o, const MasterClockBus *clock) {
     return (int32_t)lround(host_grid_position(grid, false, o, clock));
@@ -7061,13 +7014,13 @@ static inline int32_t pad_safe_end(const NoteArray *track, size_t *lo, bool pian
 static inline bool perform_pad_range(const NoteArray *bass, const NoteArray *piano, const GeneratorOptions *o,
                                      const MasterClockBus *clock, NoteArray *out, size_t first, int bars) {
     if (first > out->count) return false;
-    const bool cello = resolve_pad_program(o) == 42u;
+    const bool cello = resolve_l1_instruments(o).pad_spec->solo_line != 0u;
     size_t keep = first, bass_pos = 0, comp_pos = 0;
     for (size_t i = first; i < out->count; ++i) {
         PianoNoteEvent n = out->items[i];
         const int32_t on = pad_host_tick((int32_t)n.grid_tick, o, clock);
         int32_t off = (int32_t)n.grid_tick + n.grid_duration;
-        if (n.pad_release) off = pad_host_tick(off + n.pad_release, o, clock) - n.pad_release;
+        off = pad_host_tick(off + n.pad_release, o, clock) - n.pad_release;
         off = pad_safe_end(bass, &bass_pos, false, cello, n.midi_note, on, off);
         off = pad_safe_end(piano, &comp_pos, true, cello, n.midi_note, on, off);
         if (off - on < (cello ? 240 : 600)) continue;
@@ -7097,6 +7050,34 @@ static inline bool apply_pad_track(const ChordArray *score, int bars, const Note
 ${streamSource}
 _Static_assert(ARR_BEAT_TICKS == ${MIDI_PPQN} && ARR_BAR_TICKS == 4 * ARR_BEAT_TICKS,
                "Stream and MIDI must share straight tick units");
+
+/* Optional repeat on the host, after projection. Keep one zero-initialized
+ * row per MIDI channel across pulls. Supply the first and last FF 51 values
+ * in us/quarter (40..200 BPM) and feed the final MIDI keys in attack order.
+ * For COMP, pass the last CC64 interval if it reaches the seam. A zero return
+ * omits an unplayably short tail, without changing the next downbeat. */
+typedef struct {
+    uint32_t end_tick, first_us, last_us;
+    uint8_t lead[128];
+} MidiLoopGates;
+
+static inline uint32_t loop_note_off_tick(MidiLoopGates *g, uint8_t key, uint32_t on, uint32_t off,
+                                          uint32_t pedal_down, uint32_t *pedal_up) {
+    if (!g || key >= 128 || !g->first_us || !g->last_us) return off;
+    const uint32_t step = 5000u * ARR_BEAT_TICKS;
+    const uint64_t elapsed = (uint64_t)on * g->first_us;
+    if (elapsed < step && !g->lead[key])
+        g->lead[key] = (uint8_t)((step - (uint32_t)elapsed + g->last_us - 1u) / g->last_us);
+    if (!g->lead[key]) return off;
+    if (g->end_tick <= g->lead[key]) return 0;
+    const uint32_t limit = g->end_tick - g->lead[key];
+    if (off > limit) {
+        if (limit <= on || (uint64_t)(limit - on) * g->last_us < step) return 0;
+        off = limit;
+    }
+    if (pedal_up && pedal_down < off && *pedal_up > limit) *pedal_up = limit;
+    return off;
+}
 
 static inline uint32_t fnv_word(uint32_t hash, uint32_t value) {
     for (int i = 0; i < 4; ++i, value >>= 8) hash = (hash ^ (value & 255u)) * 0x01000193u;
@@ -7416,13 +7397,14 @@ int run_harmony_workbench(WorkbenchStorage *memory, int block_bars) {
         return 1;
     }
 
+    const ArrangementInstrumentsC inst = resolve_l1_instruments(&opts);
     printf("Score FNV-1a: %08x | Drum PC: %u | Pad PC: %u (%zu notes)\\n",
            (unsigned)arrangement_digest_end(&memory->digest, &opts, &master_clock, &progression),
-           drum_program(&opts), resolve_pad_program(&opts), pad_count);
+           (unsigned)inst.drum_program, (unsigned)inst.pad_program, pad_count);
     printf("COMP CC64: %zu events\\n", cc64_count);
     printf("PAD CC11: %u dynamic events\\n", (unsigned)memory->digest.expression_count);
     printf("Independent Bass: %zu notes | PC %u | CC74 %u\\n", bass_count,
-           BASS_MIDI_PROFILES[opts.groove_form].program,BASS_MIDI_PROFILES[opts.groove_form].cc74);
+           (unsigned)inst.bass.program, (unsigned)inst.bass.cc74);
     printf("%zu blocks (%d bars), %zu bytes for four tracks, %zu bytes with L1 and digest\\n",
            blocks, block_bars, sizeof(*stream), sizeof(*memory));
 

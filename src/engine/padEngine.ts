@@ -1,8 +1,30 @@
+import { resolveSectionPadPlan } from './sectionArrangement';
+export { resolveSectionPadPlan } from './sectionArrangement';
 import { createPadExpressionWriter, padCurve, type PadExpressionPoint } from './padExpression';
 import type { ArrangementPlan } from './arrangementPlan';
 import { phraseBlocks, type BlockBars } from './phraseBlocks';
 import { closeNoteGates, COMP_GRACE, MIDI_PPQN } from './midiNotes';
 import { activeEnvLayer, activeTonicization } from './tonalContext';
+import {
+  GROOVE_PAD_WHITELIST,
+  PAD_PROGRAM_CATALOG,
+  PAD_PROGRAM_ORDER,
+  resolvePadChannelCc,
+  resolvePadInstrument,
+  resolveStylePadProgram,
+  type PadInstrumentFamily,
+  type PadProgramSpec,
+  type ResolvedPadInstrument,
+} from './instrumentWhitelist';
+export {
+  GROOVE_PAD_WHITELIST as GROOVE_PAD_POOLS,
+  PAD_PROGRAM_CATALOG,
+  PAD_PROGRAM_ORDER,
+  resolvePadChannelCc,
+  resolveStylePadProgram,
+  type PadInstrumentFamily,
+  type PadProgramSpec,
+};
 import type {
   BassNoteEvent,
   ChordEvent,
@@ -18,281 +40,6 @@ import type {
   SongSection,
 } from './types';
 
-export type PadInstrumentFamily = 'organ' | 'cello' | 'strings' | 'choir' | 'synth';
-
-export interface PadProgramSpec {
-  program: PadProgramId;
-  family: PadInstrumentFamily;
-  name: string;
-  enName: string;
-  maxVoices: 1 | 2 | 3;
-  ceilingMidi: number;
-  cc7Volume: number;
-  cc72Release: number;
-  cc74Cutoff: number;
-  cc91Reverb: number;
-  cc93Chorus: number;
-  baseVelocity: number;
-}
-
-/** 15 curated native GM128 (Bank 0) Pad / Strings / Choir / Organ / Cello programs.
- * Level-matched on GM2 / SF2 / SAM5504 concave volume curves so sustained PAD sits smoothly
- * behind Comp & future Lead (~-9..-14 dB below Comp for band pads, ~-7.5..-9.5 dB for solo Cello). */
-export const PAD_PROGRAM_ORDER: readonly PadProgramId[] = [
-  16, 42, 48, 49, 50, 51, 52, 53, 88, 89, 90, 91, 92, 94, 95,
-];
-
-export const PAD_PROGRAM_CATALOG: Record<PadProgramId, PadProgramSpec> = {
-  16: {
-    program: 16,
-    family: 'organ',
-    name: '复古风琴床 (Drawbar Organ)',
-    enName: 'Drawbar Organ',
-    maxVoices: 2,
-    ceilingMidi: 67,
-    cc7Volume: 74,
-    cc72Release: 72,
-    cc74Cutoff: 54,
-    cc91Reverb: 46,
-    cc93Chorus: 34,
-    baseVelocity: 56,
-  },
-  42: {
-    program: 42,
-    family: 'cello',
-    name: '大提琴对位 (Cello)',
-    enName: 'Cello',
-    maxVoices: 1,
-    ceilingMidi: 64,
-    cc7Volume: 84,
-    cc72Release: 74,
-    cc74Cutoff: 70,
-    cc91Reverb: 42,
-    cc93Chorus: 0,
-    baseVelocity: 68,
-  },
-  48: {
-    program: 48,
-    family: 'strings',
-    name: '弦乐合奏 (Strings)',
-    enName: 'String Ensemble 1',
-    maxVoices: 3,
-    ceilingMidi: 71,
-    cc7Volume: 80,
-    cc72Release: 78,
-    cc74Cutoff: 62,
-    cc91Reverb: 48,
-    cc93Chorus: 16,
-    baseVelocity: 62,
-  },
-  49: {
-    program: 49,
-    family: 'strings',
-    name: '慢速弦乐 (Slow Strings)',
-    enName: 'Slow Strings',
-    maxVoices: 3,
-    ceilingMidi: 71,
-    cc7Volume: 80,
-    cc72Release: 84,
-    cc74Cutoff: 62,
-    cc91Reverb: 50,
-    cc93Chorus: 18,
-    baseVelocity: 62,
-  },
-  50: {
-    program: 50,
-    family: 'strings',
-    name: '合成弦乐 (Synth Strings 1)',
-    enName: 'Synth Strings 1',
-    maxVoices: 3,
-    ceilingMidi: 71,
-    cc7Volume: 78,
-    cc72Release: 80,
-    cc74Cutoff: 58,
-    cc91Reverb: 48,
-    cc93Chorus: 26,
-    baseVelocity: 60,
-  },
-  51: {
-    program: 51,
-    family: 'strings',
-    name: '柔合成弦乐 (Synth Strings 2)',
-    enName: 'Synth Strings 2',
-    maxVoices: 3,
-    ceilingMidi: 71,
-    cc7Volume: 84,
-    cc72Release: 82,
-    cc74Cutoff: 62,
-    cc91Reverb: 50,
-    cc93Chorus: 28,
-    baseVelocity: 64,
-  },
-  52: {
-    program: 52,
-    family: 'choir',
-    name: '史诗合唱 (Choir Aahs)',
-    enName: 'Choir Aahs',
-    maxVoices: 2,
-    ceilingMidi: 71,
-    cc7Volume: 76,
-    cc72Release: 82,
-    cc74Cutoff: 58,
-    cc91Reverb: 54,
-    cc93Chorus: 24,
-    baseVelocity: 58,
-  },
-  53: {
-    program: 53,
-    family: 'choir',
-    name: '私密吟唱 (Voice Oohs)',
-    enName: 'Voice Oohs',
-    maxVoices: 2,
-    ceilingMidi: 69,
-    cc7Volume: 76,
-    cc72Release: 80,
-    cc74Cutoff: 58,
-    cc91Reverb: 52,
-    cc93Chorus: 26,
-    baseVelocity: 58,
-  },
-  88: {
-    program: 88,
-    family: 'synth',
-    name: '新世纪氛围 (New Age)',
-    enName: 'Pad 1 (New Age)',
-    maxVoices: 3,
-    ceilingMidi: 71,
-    cc7Volume: 78,
-    cc72Release: 80,
-    cc74Cutoff: 60,
-    cc91Reverb: 52,
-    cc93Chorus: 26,
-    baseVelocity: 60,
-  },
-  89: {
-    program: 89,
-    family: 'synth',
-    name: '温暖模拟垫 (Warm Pad)',
-    enName: 'Pad 2 (Warm)',
-    maxVoices: 3,
-    ceilingMidi: 69,
-    cc7Volume: 80,
-    cc72Release: 84,
-    cc74Cutoff: 60,
-    cc91Reverb: 48,
-    cc93Chorus: 26,
-    baseVelocity: 62,
-  },
-  90: {
-    program: 90,
-    family: 'synth',
-    name: '模拟复音垫 (Polysynth)',
-    enName: 'Pad 3 (Polysynth)',
-    maxVoices: 3,
-    ceilingMidi: 69,
-    cc7Volume: 82,
-    cc72Release: 80,
-    cc74Cutoff: 58,
-    cc91Reverb: 48,
-    cc93Chorus: 28,
-    baseVelocity: 62,
-  },
-  91: {
-    program: 91,
-    family: 'choir',
-    name: '人声合成垫 (Choir Pad)',
-    enName: 'Pad 4 (Choir)',
-    maxVoices: 2,
-    ceilingMidi: 69,
-    cc7Volume: 86,
-    cc72Release: 82,
-    cc74Cutoff: 62,
-    cc91Reverb: 52,
-    cc93Chorus: 28,
-    baseVelocity: 64,
-  },
-  92: {
-    program: 92,
-    family: 'synth',
-    name: '弓弦玻璃 (Bowed Pad)',
-    enName: 'Pad 5 (Bowed)',
-    maxVoices: 3,
-    ceilingMidi: 69,
-    cc7Volume: 82,
-    cc72Release: 86,
-    cc74Cutoff: 62,
-    cc91Reverb: 54,
-    cc93Chorus: 24,
-    baseVelocity: 64,
-  },
-  94: {
-    program: 94,
-    family: 'synth',
-    name: '空灵光环 (Halo Pad)',
-    enName: 'Pad 7 (Halo)',
-    maxVoices: 3,
-    ceilingMidi: 69,
-    cc7Volume: 80,
-    cc72Release: 84,
-    cc74Cutoff: 62,
-    cc91Reverb: 54,
-    cc93Chorus: 28,
-    baseVelocity: 62,
-  },
-  95: {
-    program: 95,
-    family: 'synth',
-    name: '扫频大气 (Sweep Pad)',
-    enName: 'Pad 8 (Sweep)',
-    maxVoices: 3,
-    ceilingMidi: 71,
-    cc7Volume: 78,
-    cc72Release: 86,
-    cc74Cutoff: 60,
-    cc91Reverb: 56,
-    cc93Chorus: 28,
-    baseVelocity: 60,
-  },
-};
-
-/** Groove x [major, minor] native GM128 auto-selection pools (mirrored 1:1 in GNU C17). */
-export const GROOVE_PAD_POOLS: Record<
-  GrooveModeId,
-  readonly [readonly PadProgramId[], readonly PadProgramId[]]
-> = {
-  boombap: [
-    [89, 94],
-    [89, 92, 53],
-  ],
-  lofi_halftime: [
-    [89, 94, 53],
-    [92, 53, 89, 94],
-  ],
-  jazz: [[16], [16]], // Manual preview fallback only (Jazz Seed roll is 0%)
-  jazz_bossa: [[49], [49]], // Manual preview fallback only (Jazz Seed roll is 0%)
-  rnb: [
-    [89, 53, 16, 51],
-    [89, 53, 91, 16],
-  ],
-  rnb_halftime: [
-    [91, 53, 94, 89],
-    [53, 91, 94, 89],
-  ],
-  pop: [
-    [89, 50, 90, 48],
-    [89, 51, 48, 95],
-  ],
-  pop_16th_ballad: [
-    [49, 48, 88, 52],
-    [49, 48, 52, 95],
-  ],
-  pianosong: [[42], [42]],
-  pianosong_cinematic: [
-    [49, 95, 52, 94],
-    [49, 92, 95, 52],
-  ],
-};
-
 export function defaultPadEnabledForStyle(style: GrooveStyleBankId): boolean {
   return style !== 'jazz';
 }
@@ -300,52 +47,12 @@ export function defaultPadEnabledForStyle(style: GrooveStyleBankId): boolean {
 export function isPadActiveForArrangement(
   style: GrooveStyleBankId,
   padEnabled: boolean | undefined,
-  simpleTexture: boolean
+  simpleStandaloneLoop: boolean
 ): boolean {
-  if (simpleTexture) return false;
+  if (simpleStandaloneLoop) return false;
   if (padEnabled === false) return false;
   if (padEnabled === true) return true;
   return defaultPadEnabledForStyle(style);
-}
-
-export function resolveStylePadProgram(
-  _style: GrooveStyleBankId,
-  groove: GrooveModeId,
-  requested: 'auto' | PadProgramId | undefined,
-  seed: number,
-  isMinor = false
-): PadProgramId {
-  if (requested && requested !== 'auto') return requested;
-  const pair = GROOVE_PAD_POOLS[groove];
-  const pool = pair[isMinor ? 1 : 0];
-  const mixed = ((seed >>> 0) ^ 0x50414434) >>> 0;
-  return pool[mixed % pool.length];
-}
-
-export function resolvePadChannelCc(
-  program: PadProgramId,
-  style: GrooveStyleBankId
-): { cc7: number; cc72: number; cc74: number; cc91: number; cc93: number } {
-  const spec = PAD_PROGRAM_CATALOG[program] ?? PAD_PROGRAM_CATALOG[89];
-  let cc7 = spec.cc7Volume;
-  let cc74 = spec.cc74Cutoff;
-  if (style === 'boombap') {
-    cc7 = Math.max(66, cc7 - 3);
-    cc74 = Math.min(cc74, 58);
-  } else if (style === 'rnb') {
-    cc7 = Math.max(68, cc7 - 3);
-    cc74 = Math.min(cc74, 60);
-  } else if (style === 'jazz') {
-    cc7 = Math.max(64, cc7 - 6);
-    cc74 = Math.min(cc74, 58);
-  }
-  return {
-    cc7,
-    cc72: spec.cc72Release,
-    cc74,
-    cc91: spec.cc91Reverb,
-    cc93: spec.cc93Chorus,
-  };
 }
 
 function normPc(pc: number): number {
@@ -432,7 +139,7 @@ export function computePadAvoidMask(
 
 export const PAD_MOTION_LABEL: Record<PadMotion, string> = {
   pedal: '高位持续',
-  line: '歌唱对位',
+  line: '单声部衔接',
   bloom: '错拍浮入',
   block: '宽排长音',
 };
@@ -464,162 +171,6 @@ function bloomDelay(style: GrooveStyleBankId, lane: number, available: number): 
   let delay = style === 'rnb' ? 240 : lane === 0 ? 0 : style === 'boombap' ? 480 : 960;
   while (delay && available - delay < 600) delay = delay > 240 ? delay / 2 : 0;
   return delay;
-}
-
-interface PadSlotPlan {
-  tier: 0 | 1 | 2 | 3;
-  swell: 0 | 1 | 2 | 3; // 0=normal, 1=gentle entrance, 2=crescendo buildup, 3=outro fade
-  cutBeforeFill: boolean;
-}
-
-/**
- * Arranger Style x Section Pad choreography script (1:1 identical with GNU C17 `resolve_pad_slot_plan_c`).
- */
-export function resolveSectionPadPlan(params: {
-  style: GrooveStyleBankId;
-  groove: GrooveModeId;
-  profile: string | null;
-  barInSec: number;
-  secBars: number;
-  isFinalBodySection: boolean;
-  dramatic: boolean;
-  barIdx: number;
-  totalBars: number;
-}): PadSlotPlan {
-  const {
-    style,
-    groove,
-    profile,
-    barInSec,
-    secBars,
-    isFinalBodySection,
-    dramatic,
-    barIdx,
-    totalBars,
-  } = params;
-
-  if (profile === null) {
-    if (totalBars >= 8 && barIdx < 4) {
-      return { tier: 0, swell: 0, cutBeforeFill: false };
-    }
-    const lastBar = barIdx === totalBars - 1;
-    if (style === 'boombap') {
-      return { tier: 2, swell: 0, cutBeforeFill: lastBar };
-    }
-    return { tier: 2, swell: lastBar ? 2 : 0, cutBeforeFill: false };
-  }
-
-  const isIntro = profile.startsWith('in_');
-  const isOutro = profile.startsWith('out_');
-  const lastOfSec = barInSec === secBars - 1;
-  const lastTwo = barInSec >= secBars - 2;
-  const secondHalf = barInSec >= 4;
-
-  if (style === 'jazz') {
-    if (isIntro || isOutro || profile === 'A1') return { tier: 0, swell: 0, cutBeforeFill: false };
-    return { tier: 2, swell: 0, cutBeforeFill: false };
-  }
-
-  if (style === 'boombap') {
-    if (isIntro || profile === 'A1' || profile === 'A2') {
-      return { tier: 0, swell: 0, cutBeforeFill: false };
-    }
-    if (profile === 'C') {
-      return { tier: 2, swell: barInSec === 0 ? 1 : 0, cutBeforeFill: lastOfSec };
-    }
-    if (isOutro) {
-      if (profile === 'out_vamp_fade' && barInSec < 2) {
-        return { tier: 2, swell: 3, cutBeforeFill: false };
-      }
-      return { tier: 0, swell: 0, cutBeforeFill: false };
-    }
-    return { tier: 2, swell: 0, cutBeforeFill: lastOfSec };
-  }
-
-  if (style === 'rnb') {
-    if (isIntro) {
-      return profile === 'in_dom_hold'
-        ? { tier: 2, swell: 1, cutBeforeFill: false }
-        : { tier: 0, swell: 0, cutBeforeFill: false };
-    }
-    if (profile === 'A1' || profile === 'A2') {
-      return { tier: 0, swell: 0, cutBeforeFill: false };
-    }
-    if (profile === 'B1') {
-      return { tier: 2, swell: barInSec === 0 ? 1 : 0, cutBeforeFill: false };
-    }
-    if (profile === 'C') {
-      return { tier: 2, swell: lastOfSec ? 2 : 0, cutBeforeFill: false };
-    }
-    if (isOutro) {
-      if (profile === 'out_half_strip') return { tier: 0, swell: 0, cutBeforeFill: false };
-      return barInSec < 2
-        ? { tier: 2, swell: 3, cutBeforeFill: false }
-        : { tier: 0, swell: 0, cutBeforeFill: false };
-    }
-    return { tier: 3, swell: 0, cutBeforeFill: false };
-  }
-
-  if (style === 'pianosong') {
-    if (isIntro) return { tier: 0, swell: 0, cutBeforeFill: false };
-    if (profile === 'A1') {
-      if (groove === 'pianosong_cinematic' && dramatic && lastTwo) {
-        return { tier: 2, swell: 1, cutBeforeFill: false };
-      }
-      return { tier: 0, swell: 0, cutBeforeFill: false };
-    }
-    if (profile === 'A2') {
-      if (isFinalBodySection) {
-        return secondHalf
-          ? { tier: 0, swell: 0, cutBeforeFill: false }
-          : { tier: 2, swell: barInSec === 3 ? 3 : 0, cutBeforeFill: false };
-      }
-      if (groove === 'pianosong') {
-        return { tier: 1, swell: 0, cutBeforeFill: false };
-      }
-      return secondHalf
-        ? { tier: 2, swell: barInSec === 4 ? 1 : 0, cutBeforeFill: false }
-        : { tier: 0, swell: 0, cutBeforeFill: false };
-    }
-    if (profile === 'B1') {
-      return { tier: 2, swell: barInSec === 0 ? 1 : 0, cutBeforeFill: false };
-    }
-    if (profile === 'C') {
-      return { tier: 2, swell: lastOfSec ? 2 : 0, cutBeforeFill: false };
-    }
-    if (isOutro) {
-      if (profile === 'out_half_strip') return { tier: 0, swell: 0, cutBeforeFill: false };
-      if (profile === 'out_vamp_pedal_fade' && barInSec >= 3) {
-        return { tier: 0, swell: 0, cutBeforeFill: false };
-      }
-      return { tier: 2, swell: 3, cutBeforeFill: false };
-    }
-    return { tier: 3, swell: 0, cutBeforeFill: false };
-  }
-
-  // Pop
-  if (isIntro) return { tier: 0, swell: 0, cutBeforeFill: false };
-  if (profile === 'A1') {
-    return !dramatic && lastTwo
-      ? { tier: 2, swell: 1, cutBeforeFill: false }
-      : { tier: 0, swell: 0, cutBeforeFill: false };
-  }
-  if (profile === 'A2') {
-    return secondHalf
-      ? { tier: 2, swell: barInSec === 4 ? 1 : 0, cutBeforeFill: false }
-      : { tier: 0, swell: 0, cutBeforeFill: false };
-  }
-  if (profile === 'B1') {
-    return { tier: 2, swell: barInSec === 0 ? 1 : 0, cutBeforeFill: false };
-  }
-  if (profile === 'C') {
-    return { tier: 2, swell: lastOfSec ? 2 : 0, cutBeforeFill: false };
-  }
-  if (isOutro) {
-    if (profile === 'out_half_strip') return { tier: 0, swell: 0, cutBeforeFill: false };
-    return { tier: 2, swell: 3, cutBeforeFill: false };
-  }
-  return { tier: 3, swell: 0, cutBeforeFill: false };
 }
 
 interface CandidatePitch {
@@ -657,13 +208,15 @@ function isParallel58(p1: number, p2: number, n1: number, n2: number): boolean {
   return normPc(n2 - n1) === iv1;
 }
 
-// L1 publishes choreography before a note is voiced. Standalone PAD auditions
-// use this same planner, including their section-less first four bars.
+// L3 reads L1b orchestration and L1's dispatched instrument descriptor before voicing a note.
+// Standalone PAD auditions without an ArrangementPlan resolve through the L1 whitelist once.
 export function planPadBars(style: GrooveStyleBankId, groove: GrooveModeId, sections: SongSection[] | undefined,
   arc: DynamicArc | undefined, totalBars: number, enabled: boolean | undefined, simple: boolean,
-  requested: 'auto' | PadProgramId | undefined, seed: number, minor: boolean) {
-  const program = resolveStylePadProgram(style, groove, requested, seed, minor);
-  const active = isPadActiveForArrangement(style, enabled, simple);
+  padInstrument: ResolvedPadInstrument) {
+  const { program, spec } = padInstrument;
+  // A standalone simple loop has no designated peak. In an assembled song
+  // the arranger already assigned the allowed bars and maximum voice count.
+  const active = isPadActiveForArrangement(style, enabled, !sections && simple);
   let lastBody = -1;
   sections?.forEach((s, i) => { if (s.slotRef !== 'intro' && s.slotRef !== 'outro') lastBody = i; });
   let index = 0, start = 0;
@@ -672,25 +225,25 @@ export function planPadBars(style: GrooveStyleBankId, groove: GrooveModeId, sect
       start += sections[index++].bars;
     }
     const sec = sections?.[index], profile = sec?.profile ?? null, barInSec = barIdx - start;
-    const plan = resolveSectionPadPlan({ style, groove, profile, barInSec, secBars: sec?.bars ?? totalBars,
+    const plan = sec?.directives[barInSec]?.parts?.pad ?? resolveSectionPadPlan({ style, groove, profile, barInSec, secBars: sec?.bars ?? totalBars,
       isFinalBodySection: !!sec && index === lastBody, dramatic: arc === 'dramatic', barIdx, totalBars });
-    const motion: PadMotion = program === 42 ? 'line' : resolvePadMotion(groove, profile);
+    const motion: PadMotion = spec.soloLine ? 'line' : resolvePadMotion(groove, profile);
     return Object.freeze({ ...plan, tier: active ? plan.tier : 0, motion, barInSec, lastBar: !!sec && barInSec === sec.bars - 1 });
   });
-  return Object.freeze({ program, active, bars: Object.freeze(bars) });
+  return Object.freeze({ program, spec, active, bars: Object.freeze(bars) });
 }
 
-/** L1 reserves absolute cuts for a drop, an ensemble rest or a section fill.
+/** L3 computes absolute cuts for a drop, an ensemble rest or a section fill.
  * A held slot may span several bars. All cuts use straight ticks at 480 PPQN. */
 export function planPadCutTick(ch: ChordEvent, beforeFill: boolean,
-  barAt: (index: number) => { rhythmRest: boolean; fill: number }) {
+  barAt: (index: number) => { rhythmRest: boolean; fill: number; releaseBeat?: number }) {
   const start = ticks(ch.timing?.scoreStart ?? ch.beatStart);
   const end = start + ticks(ch.timing?.scoreDuration ?? ch.durationBeats);
   const first = Math.floor(start / 1920);
-  if (ch.directive?.drum === 'drum_drop') return first * 1920 + 1320;
   for (let b = first; b * 1920 < end; ++b) {
     if (start >= b * 1920 + 1392) continue;
     const bar = barAt(b);
+    if (bar.releaseBeat !== undefined) return ticks(bar.releaseBeat);
     if (bar.rhythmRest) return b * 1920 + 1380;
     if (beforeFill && bar.fill === 2) return b * 1920 + 1404;
   }
@@ -699,6 +252,7 @@ export function planPadCutTick(ch: ChordEvent, beforeFill: boolean,
 
 interface PadOptions {
   arrangement?: ArrangementPlan;
+  padInstrument?: ResolvedPadInstrument;
   padPlan?: ReturnType<typeof planPadBars>;
   chords: ChordEvent[];
   pianoNotes: PianoNoteEvent[];
@@ -767,7 +321,7 @@ function intervalReader<T extends TimedKey>(keys: readonly T[]) {
   };
 }
 
-/** L2. Publish only finalized notes. A held voice or a possible passing step
+/** L3. Publish only finalized notes. A held voice or a possible passing step
  * can delay publication of a suffix of the previous block, never edit it
  * after it has been handed to the caller. All times are straight ticks.
  * A streaming caller supplies a fresh read-only window before each block. */
@@ -794,14 +348,18 @@ export function* writePadBlocks(params: PadOptions, blockBars: BlockBars = 4,
   } = params;
 
   const totalBars = Math.max(1, Math.ceil(totalBeats / 4));
-  const { program: padProgram, active, bars } = params.arrangement?.pad ?? params.padPlan ??
-    planPadBars(style, groove, sections, arc, totalBars, padEnabled, simpleTexture, requestedProgram, seed, isMinor);
+  const resolvedPad = params.arrangement?.pad ?? params.padPlan ??
+    planPadBars(
+      style, groove, sections, arc, totalBars, padEnabled, simpleTexture,
+      params.padInstrument ?? resolvePadInstrument(style, groove, requestedProgram, seed, isMinor)
+    );
+  const { program: padProgram, spec, active, bars } = resolvedPad;
 
   if (!active || chords.length === 0) {
     return {
       totalBeats,
       padProgram,
-      padModeLabel: simpleTexture
+      padModeLabel: simpleTexture && !params.arrangement
         ? '简洁档留白'
         : padEnabled === false
           ? '本曲未编入 / 关闭'
@@ -811,9 +369,8 @@ export function* writePadBlocks(params: PadOptions, blockBars: BlockBars = 4,
     };
   }
 
-  const spec = PAD_PROGRAM_CATALOG[padProgram] ?? PAD_PROGRAM_CATALOG[89];
   const totalEndTick = Math.round(totalBeats * MIDI_PPQN);
-  const minAttackTicks = padProgram === 42 ? 240 : 600;
+  const minAttackTicks = spec.minAttackTicks;
 
   let bassAt = intervalReader(pull ? [] : bassNotes);
   let compAt = intervalReader(pull ? [] : pianoNotes);
@@ -979,7 +536,7 @@ export function* writePadBlocks(params: PadOptions, blockBars: BlockBars = 4,
 
     let compRhLo = 0;
     let compRhHi = 0;
-    const cello = padProgram === 42;
+    const cello = spec.soloLine;
     const passTick = scoreStartTick + scoreDurTick - (cello ? 480 : 960);
     let compBlocked = 0;
     let passBlocked = 0;
@@ -1527,8 +1084,7 @@ export function* writePadBlocks(params: PadOptions, blockBars: BlockBars = 4,
     const styleTrim =
       style === 'jazz' ? -6 : style === 'boombap' ? -4 : style === 'rnb' ? -2 : 0;
     const swellBoost = plan.swell === 2 ? 5 : plan.swell === 3 ? -6 : 0;
-    const velLo = padProgram === 42 ? 48 : 42;
-    const velHi = padProgram === 42 ? 78 : 72;
+    const [velLo, velHi] = spec.velRange;
     const baseVel = Math.max(
       velLo,
       Math.min(
@@ -1667,7 +1223,7 @@ export function generatePadScore(params: PadOptions, blockBars: BlockBars = 4): 
   return collector.finish(step.value);
 }
 
-/** L3 only projects the written attacks and expression. An early release is
+/** L4 only projects the written attacks and expression. An early release is
  * a finger lift before a boundary, never a separate swung subdivision.
  * The safety pass may shorten a tail, but cannot select a replacement pitch. */
 export function performPadScore(score: PadScore, project: (beat: number) => number,
@@ -1677,13 +1233,14 @@ export function performPadScore(score: PadScore, project: (beat: number) => numb
   const converted: PadNoteEvent[] = [];
   const bassAt = intervalReader(bass);
   const compAt = intervalReader(piano);
-  const minGate = padProgram === 42 ? 240 : 600;
+  const spec = PAD_PROGRAM_CATALOG[padProgram] ?? PAD_PROGRAM_CATALOG[89];
+  const minGate = spec.minAttackTicks;
   for (const [idx, n] of score.notes.entries()) {
     const on = at(n.onTick);
-    let off = n.releaseLead ? at(n.offTick + n.releaseLead) - n.releaseLead : n.offTick;
+    let off = at(n.offTick + n.releaseLead) - n.releaseLead;
     for (const { n: b, on: from } of bassAt(on, off)) {
       const gap = n.midi - b.midi;
-      if ((padProgram !== 42 && gap < 10) || (padProgram === 42 && n.midi < 53) || normPc(gap) === 1)
+      if ((!spec.soloLine && gap < 10) || (spec.soloLine && n.midi < 53) || normPc(gap) === 1)
         off = Math.min(off, from - 6);
     }
     for (const { n: p, on: from, off: to } of compAt(on, off)) {

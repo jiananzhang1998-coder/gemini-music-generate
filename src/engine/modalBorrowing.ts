@@ -27,21 +27,19 @@ export function countBorrowedSlots(chords: readonly ChordEvent[]) {
 }
 
 // Same source modes for local substitutions and longer phrases. A zero weight
-// permits the local idiom only. Local ids refer to the L2 substitution rules.
+// permits the local idiom only. Local ids refer to the M2.1 borrow planner kinds.
 export const BORROW_MODES = [
   [
-    { mode: 'Aeolian', shift: 3, weight: 55, local: [1, 2, 3, 5, 6, 10] },
-    { mode: 'Phrygian', shift: 8, weight: 30, local: [] },
-    { mode: 'Dorian', shift: 10, weight: 15, local: [] },
+    { mode: 'Aeolian', shift: 3, weight: 50, local: [1, 2, 3, 5, 6, 7, 8, 9, 10] },
+    { mode: 'Mixolydian', shift: 5, weight: 30, local: [4] },
+    { mode: 'Phrygian', shift: 8, weight: 20, local: [] },
   ],
   [
-    { mode: 'Ionian', shift: 9, weight: 55, local: [16] },
-    { mode: 'Lydian', shift: 4, weight: 25, local: [] },
-    { mode: 'Mixolydian', shift: 2, weight: 20, local: [] },
+    { mode: 'Subdominant', shift: 5, weight: 45, local: [] },
+    { mode: 'Ionian', shift: 9, weight: 40, local: [16, 17] },
+    { mode: 'Mixolydian', shift: 2, weight: 15, local: [] },
     { mode: 'Dorian', shift: 0, weight: 0, local: [11, 15] },
     { mode: 'Phrygian', shift: 0, weight: 0, local: [13] },
-    // The #11 on bVI is already in natural minor. It is a chord extension.
-    { mode: 'Aeolian', shift: 0, weight: 0, local: [14] },
   ],
 ];
 
@@ -57,8 +55,15 @@ export function selectDomainShift(minor: boolean, roll: number) {
 // Index zero means no local substitution. A nonzero id locks the phrase
 // to one source mode, including when both local substitutions are available.
 export const LOCAL_BORROW_MODE = BORROW_MODES.map(rows =>
-  Array.from({ length: 17 }, (_, k) => 1 + rows.findIndex(row => row.local.includes(k))));
+  Array.from({ length: 18 }, (_, k) => 1 + rows.findIndex(row => row.local.includes(k))));
 
 // Fraction of already colored song sections open to an additional M1 gesture,
 // in 256ths. Order: Lo-Fi, Jazz, R&B, Pop, PianoSong.
 export const OVERLAY_LIMIT = [64, 256, 208, 144, 208] as const;
+
+// First-pass (A1/B1) probability gates in 256ths for recurring sections, leaving
+// canvas room for reprises (A2/B2) to inherit and complement without muddiness.
+// Order: Lo-Fi, Jazz, R&B, Pop, PianoSong.
+export const FIRST_PASS_CLEAN_LIMIT = [90, 166, 128, 128, 128] as const;
+export const FIRST_PASS_SEMI_LIMIT = 64;
+export const FIRST_PASS_TON_PREF = [128, 166, 140, 140, 128] as const;

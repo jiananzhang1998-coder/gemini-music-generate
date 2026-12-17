@@ -29,23 +29,23 @@ export const DEFAULT_AUDITION_BY_GROOVE: Record<GrooveModeId, GrooveAuditionText
   pianosong_cinematic: 'groove_comp',
 };
 
-/** L1 assigns the window. L2 may require dry fingers or a shorter release.
+/** L3 derives release limits from the agreed window. L4 applies them.
  * All limits are in straight beats. The first reserved beat wins for long slots. */
 export function planCompRelease(ch: ChordEvent, groove: GrooveModeId, contract: GrooveContract,
-  barAt: (index: number) => { stop: boolean; rhythmRest: boolean; fill: boolean; cutStep: number }) {
+  barAt: (index: number) => { stop: boolean; rhythmRest: boolean; fill: boolean; cutStep: number; releaseBeat?: number }) {
   const start = ch.timing?.scoreStart ?? ch.beatStart;
   const end = start + (ch.timing?.scoreDuration ?? ch.durationBeats);
   const dry = !!ch.directive?.hold || ch.directive?.drum === 'fill_in' ||
     !(groove.startsWith('pop') || groove.startsWith('pianosong') || groove === 'rnb_halftime');
   let follow = false, stopBar = 0, restBar = 0;
-  let lift = ch.directive?.drum === 'drum_drop' ? (ch.bar-1)*4 + 2.72 : Infinity;
+  let lift = Infinity;
   for (let b = ch.bar-1; b*4 < end; ++b) {
     const bar = barAt(b);
     if (start < b*4 + 2.90) {
       if (bar.rhythmRest && !restBar) restBar = b+1;
       if (bar.stop && !stopBar) {
         stopBar = b+1;
-        lift = Math.min(lift, b*4 + 2.90);
+        lift = Math.min(lift, bar.releaseBeat ?? b*4 + 2.90);
       }
     }
     if (!bar.fill) continue;
@@ -64,6 +64,7 @@ export function generatePedalsForTexture(
   fillBarsSet: Set<number>,
   performance?: { notes: readonly PianoNoteEvent[]; passingStarts: ReadonlyMap<string, number>;
     fillCuts?: ReadonlyMap<number, number>; stopTimeBars?: ReadonlySet<number>;
+    project?: (beat: number) => number;
     slots?: readonly { release: ReturnType<typeof planCompRelease> }[] }
 ): SustainPedalEvent[] {
   const pedals: SustainPedalEvent[] = [];
@@ -92,8 +93,9 @@ export function generatePedalsForTexture(
     if (dry.has(chord.id) || intent.pedal === 'dry') continue;
     const start = chord.beatStart;
     const attack = Math.max(start, performance ? firstKey.get(chord.id) ?? Infinity : start);
+    const lift = intent.liftBy === undefined ? Infinity : performance?.project?.(intent.liftBy) ?? intent.liftBy;
     let effectiveEnd = Math.min(start + chord.durationBeats - 0.12,
-      (performance?.passingStarts.get(chord.id) ?? Infinity) - 0.04, intent.liftBy ?? Infinity);
+      (performance?.passingStarts.get(chord.id) ?? Infinity) - 0.04, lift);
     if (intent.pedal === 'follow_release') effectiveEnd = Math.min(effectiveEnd, lastRelease.get(chord.id) ?? Infinity);
     const release = lastRelease.get(chord.id);
     if (release !== undefined && Math.round((effectiveEnd - release) * 480) >= 192) effectiveEnd = release;

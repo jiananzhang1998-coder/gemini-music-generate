@@ -54,7 +54,7 @@ test('Ch4 PAD catalog uses strictly native GM128 Bank 0 programs with valid fami
   assert.equal(resolveStylePadProgram('jazz', 'jazz_bossa', 'auto', 789, true), 49);
 });
 
-// The arranger silences PAD on simple takes, even with a manual PAD request.
+// Force the full section choreography when a test needs more than a single voice.
 const withPad = (seed: number) => ({
   ...resolveSeedToConfig(seed), textureComplexity: 'complex' as const, padEnabled: true,
 });
@@ -79,15 +79,19 @@ test('Ch4 PAD honors Seed style probabilities, complexity gate, Jazz purity, sec
     }
   }
 
-  // 1. Simple texture turns PAD off via Arranger across all styles; complex obeys Seed roll and explicit toggle.
+  // 1. Explicit assignment permits a thin bed only where L1b assigned one.
   for (const style of STYLES) {
     const seed = findSeedMatching({ style, textureComplexity: 'complex' }, 100)!;
     const baseCfg = resolveSeedToConfig(seed);
     const simpleSong = generateProgression({ ...baseCfg, padEnabled: true, textureComplexity: 'simple' });
-    assert.equal(simpleSong.activePadEnabled, false, `${style} simple must silence PAD`);
-    assert.equal(simpleSong.padNotes.length, 0);
+    const plan = simpleSong.arrangementPlan!;
+    assert.ok(simpleSong.activePadEnabled && simpleSong.padNotes.length > 0);
+    assert.ok(plan.bars.every(b => b.pad.tier <= 1));
     for (const sec of simpleSong.sectionPlan!.sections) {
-      assert.equal(sec.voiceMask & SECTION_VOICES.pad, 0);
+      const ids = new Set(plan.slots.slice(sec.firstSlot, sec.firstSlot+sec.slotCount).map(s => s.harmony.id));
+      const played = simpleSong.padNotes.some(note => ids.has(note.chordId));
+      assert.equal(!!(sec.voiceMask & SECTION_VOICES.pad), played);
+      if (played) assert.ok(plan.bars.slice(sec.firstBar-1, sec.lastBar).some(b => b.pad.tier === 1));
     }
 
     if (style === 'jazz') {
@@ -225,21 +229,21 @@ test('Bloom staggers new voices by style and shortens delays before cuts. Block 
 });
 
 test('Line connects actual targets in steps and stays monophonic in Cantabile and manual Bossa', () => {
-  for (const seed of [5, 7, 20, 26]) {
-    const song = generateProgression(withPad(seed));
+  const ov701 = { templateA: 'jazz_8_modal_so_what', templateB: 'jazz_autumn_leaves_8', templateC: 'jazz_min_251_8' } as const;
+  for (const seed of [7, 5, 701, 20]) {
+    const song = generateProgression(seed === 701 ? { ...withPad(seed), ...ov701 } : withPad(seed));
     const line = song.padNotes;
     assert.equal(song.padProgram, seed === 5 || seed === 7 ? 42 : 49);
-    if (seed === 20) {
-      // Gm9 -> C13sus4: E4 is the only scale step between D4 and F4,
-      // and F4 in the sustained Comp would clash with it in the last two beats.
-      const bar = song.chords.find(c => c.bar === 13)!;
+    if (seed === 701) {
+      // Sustained F4 in Comp blocks a passing step between G4 (67) and E4 (64).
+      const bar = song.chords.find(c => c.bar === 31)!;
       const start = bar.timing!.scoreStart + 2;
       assert.ok(song.notes.some(n => n.chordId === bar.id && n.hand === 'RH' && n.midi === 65 &&
         n.startBeat >= start && n.durationBeats * MIDI_PPQN >= 168));
       const sustained = line.filter(n => n.chordId === bar.id);
-      assert.deepEqual(sustained.map(n => n.midi), [62]);
+      assert.deepEqual(sustained.map(n => n.midi), [67]);
       assert.ok(sustained[0].durationBeats > 3);
-    } else if (seed === 5) {
+    } else if (seed === 7) {
       assert.ok(line.length > 0);
     } else {
       assert.ok(line.some(n => n.isPassing));
@@ -261,7 +265,7 @@ test('Line connects actual targets in steps and stays monophonic in Cantabile an
 });
 
 test('Cantabile releases before the solo fill and remembers the last interval at the next entry', () => {
-  const song = generateProgression({ ...withPad(14), bassMode: 'on' });
+  const song = generateProgression({ ...withPad(39), bassMode: 'on' });
   const last = song.chords.filter(c => c.bar === 36).at(-1)!;
   const next = song.chords.find(c => c.bar === 37)!;
   const from = song.padNotes.find(n => n.chordId === last.id)!;
@@ -269,16 +273,18 @@ test('Cantabile releases before the solo fill and remembers the last interval at
   assert.ok(song.fillBars.includes(36) && from.startBeat + from.durationBeats <= 143);
   assert.equal(to.startBeat, 144);
   const bass = [last, next].map(ch => song.bassNotes.find(n => n.chordId === ch.id)!.midi);
-  assert.deepEqual(bass, [40, 39]);
+  assert.deepEqual(bass, [47, 44]);
   assert.equal((from.midi - bass[0]) % 12, 7);
   assert.notEqual((to.midi - bass[1]) % 12, 7);
 });
 
-test('Manual jazz organ keeps the major third on B7alt when the #9 is excluded', () => {
-  const song = generateProgression(withPad(1951));
-  const alt = song.chords.find(c => c.bar === 13 && c.symbol === 'B7alt')!;
+test('Manual jazz organ keeps the major third on Eb7alt when the #9 is excluded', () => {
+  const song = generateProgression({
+    ...withPad(51), templateA: 'jazz_8_dorian_vamp_cadence', templateB: 'rnb_8_just_two_of_us', templateC: 'jazz_autumn_leaves_8',
+  });
+  const alt = song.chords.find(c => c.bar === 20 && c.symbol === 'Eb7alt')!;
   assert.equal(song.padProgram, 16);
-  assert.ok(song.padNotes.some(n => n.motion === 'block' && n.chordId === alt.id && n.midi === 63));
+  assert.ok(song.padNotes.some(n => n.motion === 'block' && n.chordId === alt.id && n.midi === 55));
 });
 
 test('5D anti-collision & H44 musicality invariants hold across 200 assembled songs', () => {

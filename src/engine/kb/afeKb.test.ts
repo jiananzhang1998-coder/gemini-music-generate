@@ -100,9 +100,9 @@ test('afeStandaloneContract enforces declared subset of scale and disjoint 4-way
   checkDom('7#11', 'Lydian Dominant');
 });
 
-test('all 67 copied H44 prototypes are structurally valid and all 81 workbench progressions remain intact', () => {
-  assert.equal(TEMPLATE_ORDER.length, 81);
-  assert.equal(H44_IDS.length, 39);
+test('all 67 copied H44 prototypes are structurally valid and all 105 workbench progressions remain intact', () => {
+  assert.equal(TEMPLATE_ORDER.length, 105);
+  assert.equal(H44_IDS.length, 41);
   for (const proto of AFE_H44_PROTOTYPES) {
     let beats = 0;
     for (const slot of proto.slots) {

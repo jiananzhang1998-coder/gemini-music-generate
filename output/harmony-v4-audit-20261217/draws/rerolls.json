@@ -1,0 +1,1056 @@
+{
+  "N": 999999,
+  "style": {
+    "perStyle": {
+      "pop": {
+        "n": 199520,
+        "A": {
+          "pairs": 199520,
+          "id": 12701,
+          "opening": 17116
+        },
+        "B": {
+          "pairs": 199520,
+          "id": 10645,
+          "opening": 12139
+        },
+        "C": {
+          "pairs": 199520,
+          "id": 22894,
+          "opening": 22894
+        },
+        "combo": 553,
+        "any": 38984,
+        "allOpenings": 753,
+        "sameAB": 1528,
+        "sameAC": 3008
+      },
+      "pianosong": {
+        "n": 200807,
+        "A": {
+          "pairs": 200807,
+          "id": 15172,
+          "opening": 20581
+        },
+        "B": {
+          "pairs": 200807,
+          "id": 11224,
+          "opening": 13018
+        },
+        "C": {
+          "pairs": 200807,
+          "id": 22561,
+          "opening": 22561
+        },
+        "combo": 592,
+        "any": 40963,
+        "allOpenings": 876,
+        "sameAB": 2003,
+        "sameAC": 3512
+      },
+      "boombap": {
+        "n": 200348,
+        "A": {
+          "pairs": 200348,
+          "id": 11909,
+          "opening": 15428
+        },
+        "B": {
+          "pairs": 18145,
+          "id": 1150,
+          "opening": 1323
+        },
+        "C": {
+          "pairs": 200348,
+          "id": 16770,
+          "opening": 18480
+        },
+        "combo": 1166,
+        "any": 27386,
+        "allOpenings": 1679,
+        "sameAB": 155,
+        "sameAC": 2070
+      },
+      "rnb": {
+        "n": 199699,
+        "A": {
+          "pairs": 199699,
+          "id": 12986,
+          "opening": 16596
+        },
+        "B": {
+          "pairs": 199699,
+          "id": 11441,
+          "opening": 13302
+        },
+        "C": {
+          "pairs": 199699,
+          "id": 17436,
+          "opening": 20330
+        },
+        "combo": 491,
+        "any": 34975,
+        "allOpenings": 811,
+        "sameAB": 1778,
+        "sameAC": 2414
+      },
+      "jazz": {
+        "n": 199625,
+        "A": {
+          "pairs": 199625,
+          "id": 15852,
+          "opening": 26395
+        },
+        "B": {
+          "pairs": 91938,
+          "id": 12890,
+          "opening": 12890
+        },
+        "C": {
+          "pairs": 199625,
+          "id": 29081,
+          "opening": 29267
+        },
+        "combo": 1160,
+        "any": 47658,
+        "allOpenings": 1974,
+        "sameAB": 2244,
+        "sameAC": 4361
+      }
+    },
+    "perMode": {
+      "pop/major": {
+        "n": 129775,
+        "A": {
+          "pairs": 129775,
+          "id": 8337,
+          "opening": 11311
+        },
+        "B": {
+          "pairs": 129775,
+          "id": 6513,
+          "opening": 7875
+        },
+        "C": {
+          "pairs": 129775,
+          "id": 14961,
+          "opening": 14961
+        },
+        "combo": 172,
+        "any": 26326,
+        "allOpenings": 268,
+        "sameAB": 743,
+        "sameAC": 1581
+      },
+      "pop/minor": {
+        "n": 69745,
+        "A": {
+          "pairs": 69745,
+          "id": 4364,
+          "opening": 5805
+        },
+        "B": {
+          "pairs": 69745,
+          "id": 4132,
+          "opening": 4264
+        },
+        "C": {
+          "pairs": 69745,
+          "id": 7933,
+          "opening": 7933
+        },
+        "combo": 381,
+        "any": 12658,
+        "allOpenings": 485,
+        "sameAB": 785,
+        "sameAC": 1427
+      },
+      "pianosong/minor": {
+        "n": 80296,
+        "A": {
+          "pairs": 80296,
+          "id": 6431,
+          "opening": 8947
+        },
+        "B": {
+          "pairs": 80296,
+          "id": 5265,
+          "opening": 5599
+        },
+        "C": {
+          "pairs": 80296,
+          "id": 8016,
+          "opening": 8016
+        },
+        "combo": 399,
+        "any": 15604,
+        "allOpenings": 570,
+        "sameAB": 1150,
+        "sameAC": 1620
+      },
+      "boombap/major": {
+        "n": 90226,
+        "A": {
+          "pairs": 90226,
+          "id": 4179,
+          "opening": 5472
+        },
+        "B": {
+          "pairs": 8063,
+          "id": 346,
+          "opening": 432
+        },
+        "C": {
+          "pairs": 90226,
+          "id": 4640,
+          "opening": 6350
+        },
+        "combo": 268,
+        "any": 8553,
+        "allOpenings": 529,
+        "sameAB": 43,
+        "sameAC": 528
+      },
+      "pianosong/major": {
+        "n": 120511,
+        "A": {
+          "pairs": 120511,
+          "id": 8741,
+          "opening": 11634
+        },
+        "B": {
+          "pairs": 120511,
+          "id": 5959,
+          "opening": 7419
+        },
+        "C": {
+          "pairs": 120511,
+          "id": 14545,
+          "opening": 14545
+        },
+        "combo": 193,
+        "any": 25359,
+        "allOpenings": 306,
+        "sameAB": 853,
+        "sameAC": 1892
+      },
+      "rnb/minor": {
+        "n": 99951,
+        "A": {
+          "pairs": 99951,
+          "id": 6353,
+          "opening": 8389
+        },
+        "B": {
+          "pairs": 99951,
+          "id": 7762,
+          "opening": 8461
+        },
+        "C": {
+          "pairs": 99951,
+          "id": 11509,
+          "opening": 11509
+        },
+        "combo": 368,
+        "any": 20755,
+        "allOpenings": 561,
+        "sameAB": 1064,
+        "sameAC": 1510
+      },
+      "jazz/major": {
+        "n": 119540,
+        "A": {
+          "pairs": 119540,
+          "id": 9941,
+          "opening": 19283
+        },
+        "B": {
+          "pairs": 55069,
+          "id": 8465,
+          "opening": 8465
+        },
+        "C": {
+          "pairs": 119540,
+          "id": 20990,
+          "opening": 20990
+        },
+        "combo": 717,
+        "any": 32716,
+        "allOpenings": 1407,
+        "sameAB": 1267,
+        "sameAC": 2922
+      },
+      "rnb/major": {
+        "n": 99748,
+        "A": {
+          "pairs": 99748,
+          "id": 6633,
+          "opening": 8207
+        },
+        "B": {
+          "pairs": 99748,
+          "id": 3679,
+          "opening": 4841
+        },
+        "C": {
+          "pairs": 99748,
+          "id": 5927,
+          "opening": 8821
+        },
+        "combo": 123,
+        "any": 14220,
+        "allOpenings": 250,
+        "sameAB": 714,
+        "sameAC": 904
+      },
+      "boombap/minor": {
+        "n": 110122,
+        "A": {
+          "pairs": 110122,
+          "id": 7730,
+          "opening": 9956
+        },
+        "B": {
+          "pairs": 10082,
+          "id": 804,
+          "opening": 891
+        },
+        "C": {
+          "pairs": 110122,
+          "id": 12130,
+          "opening": 12130
+        },
+        "combo": 898,
+        "any": 18833,
+        "allOpenings": 1150,
+        "sameAB": 112,
+        "sameAC": 1542
+      },
+      "jazz/minor": {
+        "n": 80085,
+        "A": {
+          "pairs": 80085,
+          "id": 5911,
+          "opening": 7112
+        },
+        "B": {
+          "pairs": 36869,
+          "id": 4425,
+          "opening": 4425
+        },
+        "C": {
+          "pairs": 80085,
+          "id": 8091,
+          "opening": 8277
+        },
+        "combo": 443,
+        "any": 14942,
+        "allOpenings": 567,
+        "sameAB": 977,
+        "sameAC": 1439
+      }
+    }
+  },
+  "mode": {
+    "perStyle": {
+      "pop": {
+        "n": 199520,
+        "A": {
+          "pairs": 199520,
+          "id": 25062,
+          "opening": 33827
+        },
+        "B": {
+          "pairs": 199520,
+          "id": 21733,
+          "opening": 24286
+        },
+        "C": {
+          "pairs": 199520,
+          "id": 45763,
+          "opening": 45763
+        },
+        "combo": 1282,
+        "any": 76580,
+        "allOpenings": 1794,
+        "sameAB": 3320,
+        "sameAC": 6476
+      },
+      "pianosong": {
+        "n": 200807,
+        "A": {
+          "pairs": 200807,
+          "id": 30748,
+          "opening": 41745
+        },
+        "B": {
+          "pairs": 200807,
+          "id": 23262,
+          "opening": 25781
+        },
+        "C": {
+          "pairs": 200807,
+          "id": 44250,
+          "opening": 44250
+        },
+        "combo": 1348,
+        "any": 81329,
+        "allOpenings": 1944,
+        "sameAB": 4399,
+        "sameAC": 7229
+      },
+      "boombap": {
+        "n": 200348,
+        "A": {
+          "pairs": 200348,
+          "id": 23573,
+          "opening": 30508
+        },
+        "B": {
+          "pairs": 18228,
+          "id": 2244,
+          "opening": 2450
+        },
+        "C": {
+          "pairs": 200348,
+          "id": 32335,
+          "opening": 36077
+        },
+        "combo": 2271,
+        "any": 53338,
+        "allOpenings": 3287,
+        "sameAB": 297,
+        "sameAC": 4109
+      },
+      "rnb": {
+        "n": 199699,
+        "A": {
+          "pairs": 199699,
+          "id": 26163,
+          "opening": 33434
+        },
+        "B": {
+          "pairs": 199699,
+          "id": 23019,
+          "opening": 25242
+        },
+        "C": {
+          "pairs": 199699,
+          "id": 34764,
+          "opening": 40605
+        },
+        "combo": 1022,
+        "any": 70111,
+        "allOpenings": 1681,
+        "sameAB": 3624,
+        "sameAC": 4816
+      },
+      "jazz": {
+        "n": 199625,
+        "A": {
+          "pairs": 199625,
+          "id": 31000,
+          "opening": 49554
+        },
+        "B": {
+          "pairs": 92342,
+          "id": 25414,
+          "opening": 25414
+        },
+        "C": {
+          "pairs": 199625,
+          "id": 55278,
+          "opening": 55747
+        },
+        "combo": 2367,
+        "any": 91737,
+        "allOpenings": 3810,
+        "sameAB": 4570,
+        "sameAC": 8518
+      }
+    },
+    "perMode": {
+      "pop/major": {
+        "n": 129775,
+        "A": {
+          "pairs": 129775,
+          "id": 12709,
+          "opening": 17276
+        },
+        "B": {
+          "pairs": 129775,
+          "id": 10001,
+          "opening": 12162
+        },
+        "C": {
+          "pairs": 129775,
+          "id": 23096,
+          "opening": 23096
+        },
+        "combo": 229,
+        "any": 40505,
+        "allOpenings": 386,
+        "sameAB": 1083,
+        "sameAC": 2424
+      },
+      "pop/minor": {
+        "n": 69745,
+        "A": {
+          "pairs": 69745,
+          "id": 12353,
+          "opening": 16551
+        },
+        "B": {
+          "pairs": 69745,
+          "id": 11732,
+          "opening": 12124
+        },
+        "C": {
+          "pairs": 69745,
+          "id": 22667,
+          "opening": 22667
+        },
+        "combo": 1053,
+        "any": 36075,
+        "allOpenings": 1408,
+        "sameAB": 2237,
+        "sameAC": 4052
+      },
+      "pianosong/minor": {
+        "n": 80296,
+        "A": {
+          "pairs": 80296,
+          "id": 16218,
+          "opening": 22438
+        },
+        "B": {
+          "pairs": 80296,
+          "id": 13445,
+          "opening": 13831
+        },
+        "C": {
+          "pairs": 80296,
+          "id": 20121,
+          "opening": 20121
+        },
+        "combo": 1035,
+        "any": 39241,
+        "allOpenings": 1439,
+        "sameAB": 3032,
+        "sameAC": 4092
+      },
+      "boombap/major": {
+        "n": 90226,
+        "A": {
+          "pairs": 90226,
+          "id": 9451,
+          "opening": 12243
+        },
+        "B": {
+          "pairs": 8072,
+          "id": 784,
+          "opening": 901
+        },
+        "C": {
+          "pairs": 90226,
+          "id": 10295,
+          "opening": 14037
+        },
+        "combo": 632,
+        "any": 19111,
+        "allOpenings": 1193,
+        "sameAB": 101,
+        "sameAC": 1236
+      },
+      "pianosong/major": {
+        "n": 120511,
+        "A": {
+          "pairs": 120511,
+          "id": 14530,
+          "opening": 19307
+        },
+        "B": {
+          "pairs": 120511,
+          "id": 9817,
+          "opening": 11950
+        },
+        "C": {
+          "pairs": 120511,
+          "id": 24129,
+          "opening": 24129
+        },
+        "combo": 313,
+        "any": 42088,
+        "allOpenings": 505,
+        "sameAB": 1367,
+        "sameAC": 3137
+      },
+      "rnb/minor": {
+        "n": 99951,
+        "A": {
+          "pairs": 99951,
+          "id": 12731,
+          "opening": 16879
+        },
+        "B": {
+          "pairs": 99951,
+          "id": 15543,
+          "opening": 16196
+        },
+        "C": {
+          "pairs": 99951,
+          "id": 22985,
+          "opening": 22985
+        },
+        "combo": 786,
+        "any": 41424,
+        "allOpenings": 1185,
+        "sameAB": 2201,
+        "sameAC": 3017
+      },
+      "jazz/major": {
+        "n": 119540,
+        "A": {
+          "pairs": 119540,
+          "id": 16403,
+          "opening": 31871
+        },
+        "B": {
+          "pairs": 55368,
+          "id": 14284,
+          "opening": 14284
+        },
+        "C": {
+          "pairs": 119540,
+          "id": 34921,
+          "opening": 34921
+        },
+        "combo": 1182,
+        "any": 54526,
+        "allOpenings": 2301,
+        "sameAB": 2085,
+        "sameAC": 4795
+      },
+      "rnb/major": {
+        "n": 99748,
+        "A": {
+          "pairs": 99748,
+          "id": 13432,
+          "opening": 16555
+        },
+        "B": {
+          "pairs": 99748,
+          "id": 7476,
+          "opening": 9046
+        },
+        "C": {
+          "pairs": 99748,
+          "id": 11779,
+          "opening": 17620
+        },
+        "combo": 236,
+        "any": 28687,
+        "allOpenings": 496,
+        "sameAB": 1423,
+        "sameAC": 1799
+      },
+      "boombap/minor": {
+        "n": 110122,
+        "A": {
+          "pairs": 110122,
+          "id": 14122,
+          "opening": 18265
+        },
+        "B": {
+          "pairs": 10156,
+          "id": 1460,
+          "opening": 1549
+        },
+        "C": {
+          "pairs": 110122,
+          "id": 22040,
+          "opening": 22040
+        },
+        "combo": 1639,
+        "any": 34227,
+        "allOpenings": 2094,
+        "sameAB": 196,
+        "sameAC": 2873
+      },
+      "jazz/minor": {
+        "n": 80085,
+        "A": {
+          "pairs": 80085,
+          "id": 14597,
+          "opening": 17683
+        },
+        "B": {
+          "pairs": 36974,
+          "id": 11130,
+          "opening": 11130
+        },
+        "C": {
+          "pairs": 80085,
+          "id": 20357,
+          "opening": 20826
+        },
+        "combo": 1185,
+        "any": 37211,
+        "allOpenings": 1509,
+        "sameAB": 2485,
+        "sameAC": 3723
+      }
+    }
+  },
+  "full": {
+    "perStyle": {
+      "pop": {
+        "n": 199520,
+        "A": {
+          "pairs": 199520,
+          "id": 24830,
+          "opening": 33475
+        },
+        "B": {
+          "pairs": 199520,
+          "id": 21906,
+          "opening": 24414
+        },
+        "C": {
+          "pairs": 199520,
+          "id": 45412,
+          "opening": 45412
+        },
+        "combo": 1276,
+        "any": 76253,
+        "allOpenings": 1772,
+        "sameAB": 3386,
+        "sameAC": 6257
+      },
+      "pianosong": {
+        "n": 200807,
+        "A": {
+          "pairs": 200807,
+          "id": 30742,
+          "opening": 41429
+        },
+        "B": {
+          "pairs": 200807,
+          "id": 23872,
+          "opening": 26409
+        },
+        "C": {
+          "pairs": 200807,
+          "id": 43755,
+          "opening": 43755
+        },
+        "combo": 1332,
+        "any": 81584,
+        "allOpenings": 1923,
+        "sameAB": 4452,
+        "sameAC": 7064
+      },
+      "boombap": {
+        "n": 200348,
+        "A": {
+          "pairs": 200348,
+          "id": 23572,
+          "opening": 30486
+        },
+        "B": {
+          "pairs": 18209,
+          "id": 2195,
+          "opening": 2411
+        },
+        "C": {
+          "pairs": 200348,
+          "id": 32161,
+          "opening": 35846
+        },
+        "combo": 2224,
+        "any": 53146,
+        "allOpenings": 3230,
+        "sameAB": 320,
+        "sameAC": 4054
+      },
+      "rnb": {
+        "n": 199699,
+        "A": {
+          "pairs": 199699,
+          "id": 26267,
+          "opening": 33493
+        },
+        "B": {
+          "pairs": 199699,
+          "id": 22756,
+          "opening": 24953
+        },
+        "C": {
+          "pairs": 199699,
+          "id": 34692,
+          "opening": 40571
+        },
+        "combo": 1033,
+        "any": 70015,
+        "allOpenings": 1690,
+        "sameAB": 3576,
+        "sameAC": 4780
+      },
+      "jazz": {
+        "n": 199625,
+        "A": {
+          "pairs": 199625,
+          "id": 30901,
+          "opening": 49543
+        },
+        "B": {
+          "pairs": 91877,
+          "id": 25089,
+          "opening": 25089
+        },
+        "C": {
+          "pairs": 199625,
+          "id": 55547,
+          "opening": 55990
+        },
+        "combo": 2213,
+        "any": 91678,
+        "allOpenings": 3515,
+        "sameAB": 4459,
+        "sameAC": 8588
+      }
+    },
+    "perMode": {
+      "pop/major": {
+        "n": 129775,
+        "A": {
+          "pairs": 129775,
+          "id": 12510,
+          "opening": 17132
+        },
+        "B": {
+          "pairs": 129775,
+          "id": 10071,
+          "opening": 12221
+        },
+        "C": {
+          "pairs": 129775,
+          "id": 23048,
+          "opening": 23048
+        },
+        "combo": 237,
+        "any": 40350,
+        "allOpenings": 383,
+        "sameAB": 1133,
+        "sameAC": 2330
+      },
+      "pop/minor": {
+        "n": 69745,
+        "A": {
+          "pairs": 69745,
+          "id": 12320,
+          "opening": 16343
+        },
+        "B": {
+          "pairs": 69745,
+          "id": 11835,
+          "opening": 12193
+        },
+        "C": {
+          "pairs": 69745,
+          "id": 22364,
+          "opening": 22364
+        },
+        "combo": 1039,
+        "any": 35903,
+        "allOpenings": 1389,
+        "sameAB": 2253,
+        "sameAC": 3927
+      },
+      "pianosong/minor": {
+        "n": 80296,
+        "A": {
+          "pairs": 80296,
+          "id": 16266,
+          "opening": 22225
+        },
+        "B": {
+          "pairs": 80296,
+          "id": 13656,
+          "opening": 14037
+        },
+        "C": {
+          "pairs": 80296,
+          "id": 19835,
+          "opening": 19835
+        },
+        "combo": 1019,
+        "any": 39349,
+        "allOpenings": 1425,
+        "sameAB": 3040,
+        "sameAC": 4015
+      },
+      "boombap/major": {
+        "n": 90226,
+        "A": {
+          "pairs": 90226,
+          "id": 9537,
+          "opening": 12343
+        },
+        "B": {
+          "pairs": 8081,
+          "id": 739,
+          "opening": 866
+        },
+        "C": {
+          "pairs": 90226,
+          "id": 10168,
+          "opening": 13853
+        },
+        "combo": 634,
+        "any": 19055,
+        "allOpenings": 1167,
+        "sameAB": 93,
+        "sameAC": 1219
+      },
+      "pianosong/major": {
+        "n": 120511,
+        "A": {
+          "pairs": 120511,
+          "id": 14476,
+          "opening": 19204
+        },
+        "B": {
+          "pairs": 120511,
+          "id": 10216,
+          "opening": 12372
+        },
+        "C": {
+          "pairs": 120511,
+          "id": 23920,
+          "opening": 23920
+        },
+        "combo": 313,
+        "any": 42235,
+        "allOpenings": 498,
+        "sameAB": 1412,
+        "sameAC": 3049
+      },
+      "rnb/minor": {
+        "n": 99951,
+        "A": {
+          "pairs": 99951,
+          "id": 12889,
+          "opening": 17047
+        },
+        "B": {
+          "pairs": 99951,
+          "id": 15431,
+          "opening": 16094
+        },
+        "C": {
+          "pairs": 99951,
+          "id": 22902,
+          "opening": 22902
+        },
+        "combo": 803,
+        "any": 41422,
+        "allOpenings": 1190,
+        "sameAB": 2184,
+        "sameAC": 3020
+      },
+      "jazz/major": {
+        "n": 119540,
+        "A": {
+          "pairs": 119540,
+          "id": 16376,
+          "opening": 32003
+        },
+        "B": {
+          "pairs": 55085,
+          "id": 14123,
+          "opening": 14123
+        },
+        "C": {
+          "pairs": 119540,
+          "id": 34955,
+          "opening": 34955
+        },
+        "combo": 1093,
+        "any": 54496,
+        "allOpenings": 2095,
+        "sameAB": 2023,
+        "sameAC": 4847
+      },
+      "rnb/major": {
+        "n": 99748,
+        "A": {
+          "pairs": 99748,
+          "id": 13378,
+          "opening": 16446
+        },
+        "B": {
+          "pairs": 99748,
+          "id": 7325,
+          "opening": 8859
+        },
+        "C": {
+          "pairs": 99748,
+          "id": 11790,
+          "opening": 17669
+        },
+        "combo": 230,
+        "any": 28593,
+        "allOpenings": 500,
+        "sameAB": 1392,
+        "sameAC": 1760
+      },
+      "boombap/minor": {
+        "n": 110122,
+        "A": {
+          "pairs": 110122,
+          "id": 14035,
+          "opening": 18143
+        },
+        "B": {
+          "pairs": 10128,
+          "id": 1456,
+          "opening": 1545
+        },
+        "C": {
+          "pairs": 110122,
+          "id": 21993,
+          "opening": 21993
+        },
+        "combo": 1590,
+        "any": 34091,
+        "allOpenings": 2063,
+        "sameAB": 227,
+        "sameAC": 2835
+      },
+      "jazz/minor": {
+        "n": 80085,
+        "A": {
+          "pairs": 80085,
+          "id": 14525,
+          "opening": 17540
+        },
+        "B": {
+          "pairs": 36792,
+          "id": 10966,
+          "opening": 10966
+        },
+        "C": {
+          "pairs": 80085,
+          "id": 20592,
+          "opening": 21035
+        },
+        "combo": 1120,
+        "any": 37182,
+        "allOpenings": 1420,
+        "sameAB": 2436,
+        "sameAC": 3741
+      }
+    }
+  }
+}

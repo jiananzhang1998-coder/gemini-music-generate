@@ -1,3 +1,5 @@
+import { afeScaleMaskByName } from './kb/afeKb';
+import { hasDom7SusIntervals, hasDominant7Intervals } from './harmonyIntervals';
 import type {
   BorrowScope,
   ChordEvent,
@@ -38,8 +40,16 @@ function rotateMask12(mask: number, shift: number): number {
   return ((mask << s) | (mask >>> (12 - s))) & 0xfff;
 }
 
-export function tonalModeMask12(tonicPc: number, mode: TonalModeId): number {
-  return rotateMask12(TONAL_MODE_RELATIVE_MASK[mode], tonicPc);
+// A one-chord color can use a scale outside the seven environment modes.
+// Keep those extra scales out of the environment enum and native layer ABI.
+const COLOR_MODE_MASK = {
+  ...TONAL_MODE_RELATIVE_MASK,
+  'melodic minor': afeScaleMaskByName('Melodic Minor'),
+};
+type ColorModeId = keyof typeof COLOR_MODE_MASK;
+
+export function tonalModeMask12(tonicPc: number, mode: ColorModeId): number {
+  return rotateMask12(COLOR_MODE_MASK[mode], tonicPc);
 }
 
 export function createHomeKey(keyRootPc: number, isMinor: boolean): TonalHomeKey {
@@ -80,14 +90,18 @@ export function isLocalBorrowColor(color: LocalColorKind): boolean {
 }
 
 /* ============================================================================
- * 2. Authored Baseline Tags for ALL 81 Base Templates (Berklee-Audited)
+ * 2. Authored Baseline Tags for All Base Templates
  *    Compile-time exhaustive over `TemplateId` + runtime/test validation gate:
  *    adding ANY new template requires explicit baseline tags here!
  * ========================================================================== */
 
 export type AuthoredSlotTag =
   | { readonly kind: 'home_dominant' } // 小调本调和声小调属 V7/V7b9/V7alt -> i，或大调本调变化属 V7b9/V7b13/V7alt -> I（0 层）
-  | { readonly kind: 'local_color'; readonly color: Exclude<LocalColorKind, 'none'> }
+  | {
+      readonly kind: 'local_color';
+      readonly color: Exclude<LocalColorKind, 'none'>;
+      readonly mode?: ColorModeId; // Source mode on the domain tonic, for this slot alone.
+    }
   | {
       readonly kind: 'mode_shift';
       readonly relTonic: number; // semitones above template tonic (0..11)
@@ -111,9 +125,10 @@ export interface AuthoredTemplateTagSpec {
 const CLEAN: AuthoredTemplateTagSpec = { slots: {} };
 const HOME_DOM: AuthoredSlotTag = { kind: 'home_dominant' };
 
-const color = (c: Exclude<LocalColorKind, 'none'>): AuthoredSlotTag => ({
+const color = (c: Exclude<LocalColorKind, 'none'>, mode?: ColorModeId): AuthoredSlotTag => ({
   kind: 'local_color',
   color: c,
+  ...(mode ? { mode } : {}),
 });
 
 const envShift = (
@@ -154,7 +169,7 @@ const tonIi = (relTarget: number, targetMinor: boolean, targetOffset = 2): Autho
 });
 
 /**
- * Exhaustive Berklee-audited baseline tonal tags for all 81 templates.
+ * Exhaustive baseline tonal tags for all templates.
  *
  * Rules enforced by TypeScript (`Record<TemplateId, ...>`) + `validateAuthoredTemplateTonalTags`:
  * - Clean diatonic & home dominant (including minor harmonic V7 -> i, major altered V7b9/b13/alt -> I) => 0 layer.
@@ -178,7 +193,7 @@ export const AUTHORED_TEMPLATE_TONAL_TAGS: Readonly<Record<TemplateId, AuthoredT
   blue_bossa: {
     slots: {
       3: HOME_DOM,                // G7(b9) -> Cm(maj7) (home harmonic minor V)
-      4: color('borrowed_chord'), // Cm(maj7) melodic minor tonic color
+      4: color('borrowed_chord', 'melodic minor'), // Cm(maj7)
     },
   },
   rhythm_changes_a: {
@@ -284,7 +299,6 @@ export const AUTHORED_TEMPLATE_TONAL_TAGS: Readonly<Record<TemplateId, AuthoredT
     slots: {
       1: color('passing_chromatic'), // Dbdim7 (#Idim7)
       3: color('passing_chromatic'), // Ebdim7 (#IIdim7)
-      4: color('borrowed_chord'),    // Em9 (raised 9th color)
       5: tonV(2, true),              // A7alt -> Dm9
       7: color('backdoor_cadence'),  // Fm9 -> Bb13 -> C6(9)
       8: color('backdoor_cadence'),  // Bb13 -> C6(9)
@@ -348,12 +362,144 @@ export const AUTHORED_TEMPLATE_TONAL_TAGS: Readonly<Record<TemplateId, AuthoredT
       2: envShift(0, 'dorian', true, 1), // Cm11
       3: envShift(0, 'dorian', true, 1), // F13
       4: envShift(0, 'dorian', true, 1), // Bbmaj9 (all tones diatonic to C Dorian)
-      7: HOME_DOM,                       // G9sus4 -> Cm11
     },
   },
   pop_8_mixolydian_plagal: {
     slots: {
-      1: color('borrowed_chord'), // Bbadd9 (bVII Mixolydian/parallel minor borrow)
+      1: color('borrowed_chord', 'mixolydian'), // Bbadd9 (bVII)
+    },
+  },
+  pop_8_komuro_6451: CLEAN,
+  pop_8_minor_velvet_verse: CLEAN,
+  lofi_8_nujabes_2536: CLEAN,
+  rnb_8_minor_velvet_bridge: CLEAN,
+  jazz_8_diatonic_bridge: CLEAN,
+  pop_8_creep_sigh: {
+    slots: {
+      1: color('special_dominant'), // E7 deceptive III7 -> Fmaj9
+      3: color('borrowed_chord'),   // Fm6(9) parallel minor iv
+    },
+  },
+  pop_8_marunouchi_citypop: {
+    slots: {
+      1: tonV(9, true),          // E7alt -> Am9
+      3: tonIi(5, false),        // Gm7 (ii/IV) -> C13 -> Fmaj9
+      4: tonV(5, false, 3, 1),   // C13 (V/IV) -> Fmaj9
+      6: tonV(9, true),          // E7alt -> Am9
+    },
+  },
+  pop_8_dorian_rock_minor: {
+    slots: {
+      0: envShift(0, 'dorian', true, 1),
+      1: envShift(0, 'dorian', true, 1),
+      2: envShift(0, 'dorian', true, 1),
+      3: envShift(0, 'dorian', true, 1),
+      4: envShift(0, 'dorian', true, 1),
+      5: envShift(0, 'dorian', true, 1),
+      6: envShift(0, 'dorian', true, 1),
+      7: envShift(0, 'dorian', true, 1),
+    },
+  },
+  lofi_8_jazzhop_minor_circle: {
+    slots: {
+      1: tonIi(3, false),      // Fm9 (ii/bIII) -> Bb13 -> Ebmaj9
+      2: tonV(3, false, 3, 1), // Bb13 (V/bIII) -> Ebmaj9
+    },
+  },
+  lofi_4_dilla_slide: {
+    slots: {
+      1: color('passing_chromatic'), // Bbm9 parallel minor-9th slide
+    },
+  },
+  rnb_8_gospel_736: {
+    slots: {
+      1: tonIi(9, true),       // Bm7b5 (ii/vi) -> E7alt -> Am9
+      2: tonV(9, true, 3, 1),  // E7alt (V/vi) -> Am9
+      4: tonIi(5, false),      // Gm7 (ii/IV) -> C13 -> Fmaj9
+      5: tonV(5, false, 3, 1), // C13 (V/IV) -> Fmaj9
+      7: tonIi(2, true),       // Em7 (ii/ii) -> A7alt -> Dm9
+      8: tonV(2, true, 3, 1),  // A7alt (V/ii) -> Dm9
+    },
+  },
+  jazz_8_misty_standard: {
+    slots: {
+      1: tonIi(5, false),            // Gm7 (ii/IV) -> C13 -> Fmaj9
+      2: tonV(5, false, 3, 1),       // C13 (V/IV) -> Fmaj9
+      4: color('backdoor_cadence'),  // Fm9 -> Bb9(#11) -> Cmaj9
+      5: color('backdoor_cadence'),  // Bb9(#11) -> Cmaj9
+      7: tonV(2, true),              // A7alt -> Dm9
+    },
+  },
+  jazz_8_lady_bird_bridge: {
+    slots: {
+      1: color('backdoor_cadence'), // Fm9 -> Bb9(#11) -> Cmaj9
+      2: color('backdoor_cadence'), // Bb9(#11) -> Cmaj9
+      4: tonIi(8, false),           // Bbm9 (ii/bVI) -> Eb13 -> Abmaj9
+      5: tonV(8, false, 3, 1),      // Eb13 (V/bVI) -> Abmaj9
+      6: color('borrowed_chord'),   // Abmaj9 parallel minor bVI
+      7: tonIi(2, true),            // Em7 (ii/ii) -> A7alt -> Dm9
+      8: tonV(2, true, 3, 1),       // A7alt (V/ii) -> Dm9
+    },
+  },
+  piano_8_ghibli_lydian: {
+    slots: {
+      1: color('borrowed_chord', 'lydian'), // Dadd9/C (II over tonic pedal)
+      5: color('passing_chromatic'), // F#dim7 (#ivdim7) -> Cmaj9/G
+    },
+  },
+  piano_8_chromatic_mediant: {
+    slots: {
+      1: color('borrowed_chord'), // Abmaj9
+      2: color('borrowed_chord'), // Ebmaj9
+      3: color('borrowed_chord'), // Bbadd9
+      5: color('borrowed_chord'), // Fm6(9)
+    },
+  },
+  piano_8_neapolitan_minor: {
+    slots: {
+      3: color('borrowed_chord'), // Dbmaj7(#11) Neapolitan bII
+      6: HOME_DOM,                // G7(b9) -> Cm9
+    },
+  },
+  piano_8_minor_chromatic_sigh: {
+    slots: {
+      1: color('passing_chromatic', 'melodic minor'), // Gm(maj7)/F# chromatic line cliché
+      3: color('passing_chromatic', 'melodic minor'), // Em7(b5) viø7 (E Locrian nat2)
+      5: color('borrowed_chord'),                     // Ebm6 relative-major iv6 sigh (Eb Dorian = Bb Aeolian)
+      7: HOME_DOM,                                    // D7 -> Gm(add9)
+    },
+  },
+  pop_8_minor_hotel_descent: {
+    slots: {
+      1: HOME_DOM,                           // F#7/A# (V6/5) chromatic bass descent
+      3: color('borrowed_chord', 'dorian'),  // E9/G# Dorian IV9/3
+      7: HOME_DOM,                           // F#7(b9) -> Bm9
+    },
+  },
+  jazz_8_minor_valentine_cliche: {
+    slots: {
+      1: color('passing_chromatic', 'melodic minor'), // Cm(maj7) inner-voice line cliché
+      3: color('passing_chromatic', 'dorian'),        // Cm6 inner-voice line cliché
+      7: HOME_DOM,                                    // G7alt -> Cm(add9)
+    },
+  },
+  jazz_8_minor_iv_line_cliche: {
+    slots: {
+      1: color('passing_chromatic'), // Cm(maj7)/B iv-line cliché (C Melodic Minor)
+      4: HOME_DOM,                   // D7(b9) -> Gm9
+      7: HOME_DOM,                   // D7alt -> iv/i turnaround
+    },
+  },
+  rnb_8_minor_lament_walk: {
+    slots: {
+      2: color('passing_chromatic', 'melodic minor'), // Dm7(b5) viø7 (D Locrian nat2)
+      7: HOME_DOM,                                    // C7(b13) -> Fm9
+    },
+  },
+  pop_8_minor_stairway_epic: {
+    slots: {
+      1: color('passing_chromatic', 'melodic minor'), // Am(maj7)/G# chromatic line cliché
+      3: color('borrowed_chord', 'dorian'),           // D9/F# Dorian IV9/3
     },
   },
 
@@ -371,6 +517,12 @@ export const AUTHORED_TEMPLATE_TONAL_TAGS: Readonly<Record<TemplateId, AuthoredT
   lofi_minor_aeolian_ebb_8: CLEAN,
   lofi_minor_emo_8: CLEAN,
   lofi_251_sus_loop_8: CLEAN,
+  lofi_short_four_cell_4: CLEAN,
+  lofi_minor_iv_sigh_8: {
+    slots: {
+      2: color('borrowed_chord'), // Fm9 parallel minor iv
+    },
+  },
   pop_min_aeolian_8: {
     slots: {
       4: tonIi(3, false),      // Fm9 (ii/bIII) -> Bb7sus4 -> Ebmaj9
@@ -571,6 +723,7 @@ export interface AuthoredBlueprintSnapshot {
   readonly relRoot: number;
   readonly relBass: number;
   readonly intervals: readonly number[];
+  readonly chordScaleIntervals?: number;
   readonly category: string;
   readonly roman: string;
 }
@@ -584,10 +737,15 @@ function fitsMode(bp: AuthoredBlueprintSnapshot, mask: number): boolean {
   return inMode(bp.relRoot) && inMode(bp.relBass) && bp.intervals.every(iv => inMode(bp.relRoot + iv));
 }
 
+// A minor seventh chord by itself cannot distinguish Dorian from Aeolian.
+// Validate the complete written scale as well as the chord tones and bass.
+function fitsAuthoredMode(bp: AuthoredBlueprintSnapshot, mask: number): boolean {
+  return fitsMode(bp, mask) &&
+    (bp.chordScaleIntervals === undefined || rotateMask12(bp.chordScaleIntervals, bp.relRoot) === mask);
+}
+
 function isDominant(intervals: readonly number[]): boolean {
-  // A raised ninth may coexist with the major third. A true sus4 has no third.
-  return hasDegree(intervals, 10) && (hasDegree(intervals, 4) ||
-    (hasDegree(intervals, 5) && !hasDegree(intervals, 3)));
+  return hasDominant7Intervals(intervals) || hasDom7SusIntervals(intervals);
 }
 
 function isDiminishedTarget(intervals: readonly number[]): boolean {
@@ -663,10 +821,12 @@ export function validateAuthoredTemplateTonalTags(
           errors.push(`[${id}] slot #${i} mode_shift group ${tag.groupId} must be contiguous with one tonic and mode`);
         }
         const minorMode = (TONAL_MODE_RELATIVE_MASK[tag.mode] & (1 << 3)) !== 0;
-        if (minorMode !== tag.isMinor || !fitsMode(bp, tonalModeMask12(tag.relTonic, tag.mode))) {
+        if (minorMode !== tag.isMinor || !fitsAuthoredMode(bp, tonalModeMask12(tag.relTonic, tag.mode))) {
           errors.push(`[${id}] slot #${i} does not match the authored ${tag.mode} mode_shift`);
         }
         modeShiftCounts.set(tag.groupId, (modeShiftCounts.get(tag.groupId) ?? 0) + 1);
+      } else if (tag.kind === 'local_color' && tag.mode && !fitsAuthoredMode(bp, tonalModeMask12(0, tag.mode))) {
+        errors.push(`[${id}] slot #${i} does not match the authored ${tag.mode} local_color`);
       } else if (tag.kind === 'tonicization') {
         if (tag.targetOffset !== 1 && tag.targetOffset !== 2) {
           errors.push(`[${id}] slot #${i} tonicization has invalid targetOffset=${tag.targetOffset}`);
@@ -751,6 +911,7 @@ export type RuntimeTonalOpTag =
   | {
       readonly kind: 'local_color';
       readonly color: Exclude<LocalColorKind, 'none'>;
+      readonly mode?: ColorModeId;
       readonly source: Exclude<TonalLayerSource, 'M2_domain'> | 'M2_borrow' | 'M3_passing';
     }
   | {
@@ -933,9 +1094,15 @@ export function buildScoreTonalContexts(
 
   for (let idx = 0; idx < n; idx++) {
     const rec = records?.[idx];
-    const cand = rec?.opTag ?? rec?.authoredTag;
+    const ch = chords[idx];
+    // A written color can acquire a real V/X landing after slicing. Verify that
+    // transition like any other candidate, while preserving explicit operations.
+    const written = rec?.authoredTag;
+    const cand = rec?.opTag ?? (written?.kind === 'local_color' &&
+      ch.borrowedSource === 'secondary_dominant' && ch.localTonalCenterPc !== undefined
+      ? tonV(ch.localTonalCenterPc - keyRootPc, !!ch.appliedTargetMinor)
+      : written);
     if (!cand) {
-      const ch = chords[idx];
       if (ch.category === 'modal_interchange') {
         localColors[idx] = ch.borrowedSource === 'backdoor_dominant' ? 'backdoor_cadence' : 'borrowed_chord';
       } else if (ch.category === 'passing_chromatic') {
@@ -948,10 +1115,9 @@ export function buildScoreTonalContexts(
     const targetPc = normPc(keyRootPc + cand.relTarget);
     // A replacement can preserve the old destination while changing the
     // source. Only the surviving ii, V or tritone substitute may open a layer.
-    const source = chords[idx];
     const degree = cand.phase === 'prep_ii' ? 2 : cand.phase === 'dom_v' ? 7 : 1;
-    if (source.rootPc !== normPc(targetPc + degree) ||
-        !(cand.phase === 'prep_ii' ? isMinorOrHalfDim(source.intervals) : isDominant(source.intervals))) continue;
+    if (ch.rootPc !== normPc(targetPc + degree) ||
+        !(cand.phase === 'prep_ii' ? isMinorOrHalfDim(ch.intervals) : isDominant(ch.intervals))) continue;
     const endSlot = resolveSlotIndex(idx, cand.targetOffset);
     if (endSlot < 0 || chords[endSlot].rootPc !== targetPc) continue;
     // A semitone connector into iiø keeps its chromatic motion without tonicizing iiø.

@@ -25,12 +25,16 @@ export const HarmonyLabPage: React.FC<HarmonyLabPageProps> = ({
   gm128Status,
   onBackToWorkbench,
 }) => {
-  const [activeTechId, setActiveTechId] = useState<HarmonyLabTechniqueId>(HARMONY_LAB_TECHNIQUES[0].id);
-  const [selectedExampleId, setSelectedExampleId] = useState<string>(HARMONY_LAB_EXAMPLES[0].id);
+  const [initialExample] = useState(() => {
+    const id = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('example');
+    return HARMONY_LAB_EXAMPLES.find(e => e.id === id) ?? HARMONY_LAB_EXAMPLES[0];
+  });
+  const [activeTechId, setActiveTechId] = useState<HarmonyLabTechniqueId>(initialExample.techniqueId);
+  const [selectedExampleId, setSelectedExampleId] = useState<string>(initialExample.id);
   const [variant, setVariant] = useState<'plain' | 'colored'>('colored');
-  const [keyRootPc, setKeyRootPc] = useState<number>(HARMONY_LAB_EXAMPLES[0].defaultKeyPc);
-  const [tempoBpm, setTempoBpm] = useState<number>(HARMONY_LAB_EXAMPLES[0].defaultBpm);
-  const [timbre, setTimbre] = useState<HarmonyLabTimbreId>(HARMONY_LAB_EXAMPLES[0].defaultTimbre);
+  const [keyRootPc, setKeyRootPc] = useState<number>(initialExample.defaultKeyPc);
+  const [tempoBpm, setTempoBpm] = useState<number>(initialExample.defaultBpm);
+  const [timbre, setTimbre] = useState<HarmonyLabTimbreId>(initialExample.defaultTimbre);
   const [bassEnabled, setBassEnabled] = useState<boolean>(true);
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -82,8 +86,9 @@ export const HarmonyLabPage: React.FC<HarmonyLabPageProps> = ({
   );
 
   const progression = variant === 'colored' ? coloredProg : plainProg;
-  const plainLabel = activeTechId === 'v3_overlay' ? 'A · 仅借用' : 'A · 原谱';
-  const coloredLabel = activeTechId === 'm2_phrase' ? 'B · 乐句借用' : 'B · 完整和声';
+  const seamExample = activeTechId === 'm3_passing_and_step3' && !!activeExample.excerpt;
+  const plainLabel = seamExample ? 'A · 关闭 M3' : activeTechId === 'v3_overlay' ? 'A · 仅借用' : 'A · 原谱';
+  const coloredLabel = seamExample ? 'B · 开启 M3' : activeTechId === 'm2_phrase' ? 'B · 乐句借用' : 'B · 完整和声';
 
   // Keep pianoAudio synced so both live A/B switching and single-chord previews use the active timbre
   useEffect(() => {
@@ -501,7 +506,8 @@ export const HarmonyLabPage: React.FC<HarmonyLabPageProps> = ({
             {progression.chords.map((ch) => {
               const isActive = activeChordId === ch.id;
               const isSelected = selectedChordId === ch.id;
-              const isHighlight = variant === 'colored' && (ch.harmonyStep === 2 || ch.harmonyStep === 3);
+              const isHighlight = variant === 'colored' && (ch.harmonyStep === 3 ||
+                (seamExample ? ch.step2Module === 'M3_passing' : ch.harmonyStep === 2));
               const pcNames = activeExample.isMinorKey
                 ? ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B']
                 : ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];

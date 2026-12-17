@@ -200,7 +200,7 @@ for (let seed = first; seed <= last; seed++) {
   }
   const padPool = GROOVE_PAD_POOLS[groove][+songMinor];
   assert.ok(padPool.includes(plan.pad.program), tag + ' PAD pool');
-  assert.equal(plan.pad.active, padAssigned && cfg.textureComplexity !== 'simple', tag + ' PAD assignment');
+  assert.equal(plan.pad.active, padAssigned, tag + ' PAD assignment');
   assert.ok(!song.padNotes.length || (plan.pad.active && song.padProgram === plan.pad.program), tag + ' PAD notes');
   n.padDraw += +padAssigned;
   n.padPlanned += +plan.pad.active;

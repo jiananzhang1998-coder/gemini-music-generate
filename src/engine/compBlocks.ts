@@ -59,7 +59,7 @@ export function* writeCompBlocks(plan: Plan, chords: ChordEvent[], bassInput: Ba
   return voicer.summary();
 }
 
-/** Workbench collector. Keep the existing gesture-then-passing order for L3.
+/** Workbench collector. Keep the existing gesture-then-passing order for L4.
  * Only the finished score and its exported metadata accumulate across bars. */
 export function createCompCollector() {
   const notes: PianoNoteEvent[] = [], passing: PianoNoteEvent[] = [];

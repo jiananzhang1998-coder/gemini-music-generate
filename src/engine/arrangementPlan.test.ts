@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createArrangementPlan, generateArrangementScore, generateProgression, performArrangement,
-  CHORD_QUALITY_REGISTRY, TEMPLATE_ORDER } from './harmonyEngine';
+  CHORD_QUALITY_REGISTRY, TEMPLATE_ORDER, warpBeatByGrooveContract } from './harmonyEngine';
 import { afePatterns } from './afeComp';
 import { AFE_DRUM_KITS, GROOVE_MODES } from './corpus100';
 import { SECTION_VOICES } from './sectionPlan';
@@ -15,7 +15,7 @@ const locked = (seed: number, afePattern: number) => ({
 });
 
 test('arrangement retains the full template, chord, drum and regular Comp libraries', () => {
-  assert.equal(new Set(TEMPLATE_ORDER).size, 81);
+  assert.equal(new Set(TEMPLATE_ORDER).size, 105);
   assert.equal(Object.keys(CHORD_QUALITY_REGISTRY).length, 38);
   assert.equal(new Set(AFE_DRUM_KITS.map(k => k.code)).size, 20);
   assert.equal(new Set(GROOVE_MODES.flatMap(g => afePatterns(g).map(p => p.id))).size, 53);
@@ -85,30 +85,32 @@ test('the same L1 plan can be scored and performed twice without changing the wr
   assert.equal(pScore.chords[pSlot].beatStart, 19.5);
 });
 
-test('seed 80 keeps the secondary dominant audible on beat three, including locked PT-00B and AFE-00E', () => {
-  for (const cfg of [resolveSeedToConfig(80), locked(80, 1001), locked(80, 1004)]) {
+test('seed 1742 keeps the secondary dominant audible on beat three, including locked PT-00B and AFE-00E', () => {
+  for (const cfg of [resolveSeedToConfig(1742), locked(1742, 1001), locked(1742, 1004)]) {
     const s = generateProgression(cfg);
-    const split = s.chords.filter(ch => ch.bar === 18);
-    assert.deepEqual(split.map(ch => ch.symbol), ['C#m7', 'A9sus4']);
+    const split = s.chords.filter(ch => ch.bar === 26);
+    assert.deepEqual(split.map(ch => ch.symbol), ['Dm7', 'G7(#9,b13)']);
     const answer = s.notes.filter(n => n.chordId === split[1].id);
-    const guide = answer.filter(n => n.gridTick === tick(70));
-    assert.deepEqual(guide.map(n => n.midi), [55, 62]);
-    assert.equal(tick(guide[0].startBeat) - tick(70), 19);
+    const guide = answer.filter(n => n.gridTick === tick(102));
+    assert.equal(tick(guide[0].startBeat) - tick(102), 13);
     if (cfg.afePattern === 1004) {
+      assert.deepEqual(guide.map(n => n.midi), [59, 65]);
       assert.ok(guide.every(n => tick(n.durationBeats) >= 240));
       assert.deepEqual(s.compPatterns, ['AFE-00E']);
-      assert.equal(s.chords.find(ch => ch.bar === 19)!.timing!.gridStart, 71.5);
-      assert.ok(!s.notes.some(n => n.gridTick === tick(71.75)));
+      assert.equal(s.chords.find(ch => ch.bar === 27)!.timing!.gridStart, 103.5);
+      assert.ok(!s.notes.some(n => n.gridTick === tick(103.75)));
     } else if (cfg.afePattern === 1001) {
+      assert.deepEqual(guide.map(n => n.midi), [59, 65]);
       assert.ok(guide.every(n => tick(n.durationBeats) >= 240));
-      assert.deepEqual(answer.slice(-3).map(n => n.gridTick), [71.25, 71.5, 71.75].map(tick));
-      assert.equal(s.chords.find(ch => ch.bar === 19)!.timing!.gridStart, 72);
+      assert.deepEqual(answer.slice(-3).map(n => n.gridTick), [103.25, 103.5, 103.75].map(tick));
+      assert.equal(s.chords.find(ch => ch.bar === 27)!.timing!.gridStart, 104);
     } else {
       // Auto answer PT-00C articulates beat 3 (>=160 ticks) then restates on 3& + 4e/4&/4a turnaround.
+      assert.deepEqual(guide.map(n => n.midi), [59, 63, 65, 70]);
       assert.ok(guide.every(n => tick(n.durationBeats) >= 160));
-      assert.deepEqual(answer.filter(n => n.gridTick === tick(70.5)).map(n => n.midi), [55, 62]);
-      assert.deepEqual([...new Set(answer.slice(-4).map(n => n.gridTick))], [71.25, 71.5, 71.75].map(tick));
-      assert.equal(s.chords.find(ch => ch.bar === 19)!.timing!.gridStart, 72);
+      assert.deepEqual(answer.filter(n => n.gridTick === tick(102.5)).map(n => n.midi), [59, 65]);
+      assert.deepEqual([...new Set(answer.slice(-4).map(n => n.gridTick))], [103.25, 103.5, 103.75].map(tick));
+      assert.equal(s.chords.find(ch => ch.bar === 27)!.timing!.gridStart, 104);
     }
   }
 });
@@ -162,6 +164,58 @@ test('the release plan distinguishes backing silence, band stops and small fills
   assert.deepEqual([stop.stopBar, stop.restBar, stop.pedal], [24, 24, 'dry']);
   assert.ok(stop.liftBy! < band.bars[23].comp.releaseBy!);
   const song = performArrangement(generateArrangementScore(band));
+  const cut = warpBeatByGrooveContract(band.bars[23].comp.releaseBy!, 'HARMONY', band.contract, false, band.config.tempoBpm);
+  assert.ok(cut > 94.94);
   assert.ok(song.notes.filter(n => n.startBeat >= 92 && n.startBeat < 96)
-    .every(n => n.startBeat + n.durationBeats <= 94.94 + 1 / MIDI_PPQN));
+    .every(n => n.startBeat + n.durationBeats <= cut + 1 / MIDI_PPQN));
+});
+
+test('a drop owns a single beat-three gesture and an independently controlled drum pickup', () => {
+  for (const [seed, bar] of [[8, 8], [9, 12], [16, 12]]) {
+    for (const drumFillEnabled of [true, false]) {
+      const plan = createArrangementPlan({ ...resolveSeedToConfig(seed), drumFillEnabled });
+      const b = plan.bars[bar-1], at = (bar-1)*4+2;
+      assert.equal(b.transition, 'drop');
+      assert.ok(b.stop && b.rhythmRest);
+      assert.equal(b.releaseBeat, at + 0.75);
+      const bridge = plan.slots.find(s => s.timing.scoreStart === at)!;
+      assert.ok(bridge.attackOnce);
+      const written = generateArrangementScore(plan);
+      const keys = written.phrased.notes.filter(n => n.chordId === bridge.harmony.id);
+      assert.ok(keys.length && keys.every(n => n.startBeat === at));
+      assert.deepEqual(written.bassScore.bassNotes.filter(n => n.startBeat >= at && n.startBeat < bar*4)
+        .map(n => [n.startBeat,n.lockKick]), [[at,true]]);
+      const song = performArrangement(written);
+      assert.ok(song.drums.some(n => n.piece === 'kick' && tick(n.startBeat) === tick(at)));
+      assert.ok(song.notes.some(n => n.chordId === bridge.harmony.id && tick(n.startBeat - at) < 32));
+      const limit = warpBeatByGrooveContract(b.releaseBeat, 'HARMONY', plan.contract, false, plan.config.tempoBpm);
+      for (const n of [...song.bassNotes, ...song.notes, ...song.padNotes ?? []]) {
+        if (n.startBeat >= bar*4 || n.startBeat < at-2) continue;
+        assert.ok(tick(n.startBeat+n.durationBeats) <= tick(limit));
+      }
+      assert.ok(song.drums.filter(d => d.bar === bar && d.beatInBar > 2.25)
+        .every(d => drumFillEnabled && d.beatInBar >= 3.45));
+    }
+  }
+});
+
+test('entry, taper and halftime preserve their musical roles without a mandatory fill tier', () => {
+  for (const patch of [{}, {drumFillEnabled:false}, {drumsEnabled:false}, {bassMode:'off' as const}]) {
+    const cfg = { ...resolveSeedToConfig(2), ...patch };
+    const song = generateProgression(cfg);
+    const enabled = cfg.drumsEnabled && cfg.drumFillEnabled;
+    assert.equal(song.drums.some(d => d.piece === 'kick' && d.startBeat === 15), enabled);
+    assert.deepEqual(song.bassNotes.filter(b => b.startBeat >= 12 && b.startBeat < 16).map(b => b.startBeat),
+      enabled && cfg.bassMode !== 'off' ? [15] : []);
+  }
+  const p = createArrangementPlan(resolveSeedToConfig(30));
+  assert.equal(p.bars[43].drumFill.mode,'quiet_taper');
+  assert.ok(generateArrangementScore(p).drumScore.hits.filter(h => h.bar === 44 && h.straightBeatInBar >= 3)
+    .every(h => h.velocity <= 82 && !/mf-|drv-/.test(h.id)));
+  const half = generateArrangementScore(createArrangementPlan({
+    ...resolveSeedToConfig(40), templateA: 'rnb_8_minor_slowjam', templateB: 'lofi_minor_aeolian_ebb_8', templateC: 'lofi_4_dilla_slide',
+  }));
+  const third = half.drumScore.hits.filter(h => h.bar === 18 && h.straightBeatInBar === 2);
+  assert.ok(third.some(h => h.piece === 'side_stick') && !third.some(h => h.piece === 'kick'));
+  assert.equal(half.bassScore.bassNotes.find(n => n.startBeat === 70)?.lockKick, false);
 });

@@ -50,7 +50,7 @@ test('Comp previews Bass across one or more held blocks, including pickups and a
       bars += lengths[i];
       return chord;
     });
-    const planned = planArrangement(config, written, undefined, Array(bars).fill(0.76), minor,
+    const planned = planArrangement(config, written, undefined, Array(bars).fill(0.76), base,
       base.authoredForm, base.originalH44, slots.map(s => s.avoidMask));
     const plan = { ...base, ...planned, totalBeats: bars * 4 };
     assert.equal(plan.slots[1].pickup, lengths[0] === 4 ? 'none' : 'comp');

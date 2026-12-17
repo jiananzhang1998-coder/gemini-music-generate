@@ -8,7 +8,7 @@ import { resolveSeedToConfig } from '../src/engine/seedFunnel';
 import { afeRotateMask12 as rotate, afeScaleMaskByName } from '../src/engine/kb/afeKb';
 import { bassApproachAvoidMask } from '../src/engine/bassPadEngine';
 import { computePadAvoidMask } from '../src/engine/padEngine';
-import { activeTonicization } from '../src/engine/tonalContext';
+import { activeEnvLayer, activeTonicization } from '../src/engine/tonalContext';
 import { beatBit } from '../src/engine/corpus100';
 import { BorrowScope, type ChordEvent } from '../src/engine/types';
 
@@ -26,6 +26,8 @@ const labels: Record<string, number> = {
   authoredAeolianScaleChanged:0, authoredAeolianSourceLost:0, shiftSusRemote:0,
   brokenContext:0, brokenArrival:0, brokenChain:0, brokenProjection:0,
   susNoRemoteTarget:0, susNoFunctionOrDuty:0, backdoorMismatch:0,
+  brokenLayerOrder:0, missingDomainLayer:0, missingBorrowSource:0, missingLocalColor:0,
+  missingM1Layer:0, missingM2Scope:0, unverifiedAppliedLength:0, shortScale:0, dorianMismatch:0,
 };
 const contractChecks = Object.keys(labels);
 if (!labelsOnly) Object.assign(labels, {alteredPitchBass:0, alteredPitchPAD:0, alteredPitchComp:0});
@@ -61,6 +63,19 @@ function checkLabels(plan: Plan) {
       continue;
     }
     const t = activeTonicization(ctx);
+    const env = activeEnvLayer(ctx);
+    if (ctx.tempDepth === 2) {
+      inc(labels, 'threeLayerSlots');
+      if (ctx.tempLayers[0].kind !== 'mode_shift' || ctx.tempLayers[1].kind !== 'tonicization') {
+        note('brokenLayerOrder');
+      }
+    }
+    if (ctx.arrival && ctx.departure) inc(labels, 'pivotSlots');
+    if (ctx.localBorrow || ch.category === 'modal_interchange') {
+      inc(labels, 'borrowedColorOrMode');
+      if (!ch.borrowedFrom || !ch.borrowedSource || ch.borrowedSource === 'none') note('missingBorrowSource');
+    }
+    if (ch.appliedLength && !t) note('unverifiedAppliedLength');
     if (t) {
       const dest = slots[t.endSlot]?.harmony;
       const arrival = dest?.tonalContext?.arrival;
@@ -84,8 +99,13 @@ function checkLabels(plan: Plan) {
     const scope = ch.borrowScope ?? BorrowScope.None;
     if (ch.tonalDomainPc !== (key + shift) % 12) note('wrongDomain');
     if (!ch.chordScaleIntervals || (declared(ch) & ~absScale(ch))) note('invalidScale');
+    if (absScale(ch).toString(2).replaceAll('0', '').length < 7) note('shortScale');
+    if (env.mode === 'dorian' && !t && !ctx.localBorrow && absScale(ch) !== env.scaleMask12) note('dorianMismatch');
     if (!!shift !== (scope === BorrowScope.Phrase || scope === BorrowScope.Section)) note('scopeMismatch');
+    if (scope === BorrowScope.Local && !ctx.localBorrow) note('missingLocalColor');
     if (shift) {
+      if (!('source' in env) || env.source !== 'M2_domain' || env.tonicPc !== ch.tonalDomainPc ||
+          env.startSlot > i || env.endSlot < i) note('missingDomainLayer');
       inc(labels, 'domainSlots');
       if (!ch.modalDomainLabel) note('noDomainText');
       if (ch.step2Module !== 'M2_borrow') inc(labels, 'domainOverlayOrSeam');
@@ -97,12 +117,16 @@ function checkLabels(plan: Plan) {
       }
     }
     if (ch.step2Module === 'M2_borrow') {
+      if (scope === BorrowScope.None) note('missingM2Scope');
       inc(labels, 'M2_' + BorrowScope[scope]);
       if (scope === BorrowScope.Local && plan.minor && ch.qualityId === 'maj9_sh11' &&
           (ch.rootPc - key + 12) % 12 === 8 && !(declared(ch) & ~home)) note('naturalMinorVISharp11');
     }
     if (ch.step2Module === 'M1_tonicize') {
       inc(labels, 'M1');
+      // A V of the current tonic has a resolution duty without adding a temporary center.
+      if (!t && ch.localTonalCenterPc !== env.tonicPc) note('missingM1Layer');
+      else inc(labels, t ? 'M1Tonicized' : 'M1DomainCadence');
       if (shift) inc(labels, 'M1InsideDomain');
       if (ch.localTonalCenterPc === undefined) note('M1NoTarget');
       if (!ch.mustResolve) note('M1NoObligation');

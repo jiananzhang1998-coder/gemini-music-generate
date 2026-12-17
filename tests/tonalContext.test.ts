@@ -18,6 +18,7 @@ import {
   validateAuthoredTemplateTonalTags,
 } from '../src/engine/tonalContext';
 import type { GeneratorConfig, TemplateId } from '../src/engine/types';
+import { toward, writtenScore } from './tonalFixtures';
 
 function singleTemplatePlan(template: TemplateId, keyRootPc = 0) {
   const base = resolveSeedToConfig(1);
@@ -37,12 +38,12 @@ function singleTemplatePlan(template: TemplateId, keyRootPc = 0) {
 }
 
 /* ============================================================================
- * 1. Mandatory Gate for ALL 81 Current Templates & Any Future Progressions
+ * 1. Mandatory Gate for ALL 105 Current Templates & Any Future Progressions
  * ========================================================================== */
 
-test('all 81 base templates pass the mandatory authored tonal tag gate with 0 errors', () => {
-  assert.equal(TEMPLATE_ORDER.length, 81);
-  assert.equal(Object.keys(AUTHORED_TEMPLATE_TONAL_TAGS).length, 81);
+test('all 105 base templates pass the mandatory authored tonal tag gate with 0 errors', () => {
+  assert.equal(TEMPLATE_ORDER.length, 105);
+  assert.equal(Object.keys(AUTHORED_TEMPLATE_TONAL_TAGS).length, 105);
   const errors = validateAuthoredTemplateTonalTags(
     TEMPLATE_ORDER,
     id => buildBaseBlueprints(id, 0),
@@ -192,8 +193,8 @@ test('Rhythm Changes bridge extended dominants keep arrival and departure side-b
  * 3. Full-Song 3-Layer Nesting, M1 Directly on Home, & Benchmark Seeds
  * ========================================================================== */
 
-function slotAt(seed: number, bar: number, beat = 1, keyOverride?: number) {
-  const cfg = resolveSeedToConfig(seed);
+function slotAt(seed: number, bar: number, beat = 1, keyOverride?: number, overrides?: Partial<ReturnType<typeof resolveSeedToConfig>>) {
+  const cfg = { ...resolveSeedToConfig(seed), ...overrides };
   const p = createArrangementPlan(keyOverride === undefined ? cfg : { ...cfg, keyRootPc: keyOverride });
   const targetBeat = (bar - 1) * 4 + (beat - 1);
   const slot = p.slots.find(s => Math.abs(s.timing.scoreStart - targetBeat) < 1e-6);
@@ -201,39 +202,53 @@ function slotAt(seed: number, bar: number, beat = 1, keyOverride?: number) {
   return { p, ch: slot.harmony, ctx: slot.harmony.tonalContext! };
 }
 
-test('#8 M2 domain (depth 1) + nested M1 tonicizations (depth 2) + connector on home (depth 1)', () => {
-  const f7 = slotAt(8, 17, 3.5);
-  const bbm = slotAt(8, 18, 1);
-  const c7 = slotAt(8, 27, 1);
-  const fm = slotAt(8, 28, 1);
-  const bb7 = slotAt(8, 32, 3);
-  const eb = slotAt(8, 33, 1);
+test('#10 M2 domain and nested M1 tonicizations expire before the next Home tonic', () => {
+  const c9 = slotAt(10, 20, 3);
+  const fm = slotAt(10, 21, 1);
+  const e7 = slotAt(10, 26, 1);
+  const am = slotAt(10, 27, 1);
+  const tail = slotAt(10, 28, 1);
+  const back = slotAt(10, 29, 1);
 
-  // Layer 1 = M2 Ab Major, Layer 2 = M1 Bb minor (same pitch class as home, opposite quality!)
-  assert.equal(f7.ctx.tempDepth, 2);
-  assert.equal(activeEnvLayer(f7.ctx).tonicPc, 8);
-  assert.equal(activeTonicization(f7.ctx)?.tonicPc, 10);
-  assert.equal(activeTonicization(f7.ctx)?.isMinor, true);
-  assert.equal(bbm.ctx.tempDepth, 1);
-  assert.equal(bbm.ctx.arrival?.resolvedTargetPc, 10);
-  assert.equal(bbm.ctx.arrival?.resolvedMinor, true);
-
-  // Layer 1 = M2 Ab Major, Layer 2 = M1 F minor
-  assert.equal(c7.ctx.tempDepth, 2);
-  assert.equal(activeEnvLayer(c7.ctx).tonicPc, 8);
-  assert.equal(activeTonicization(c7.ctx)?.tonicPc, 5);
+  // Layer 1 = M2 C Major (+3 from A Major), Layer 2 = M1 F Major
+  assert.equal(c9.ctx.tempDepth, 2);
+  assert.equal(activeEnvLayer(c9.ctx).tonicPc, 0);
+  assert.equal(activeTonicization(c9.ctx)?.tonicPc, 5);
+  assert.equal(activeTonicization(c9.ctx)?.isMinor, false);
   assert.equal(fm.ctx.tempDepth, 1);
   assert.equal(fm.ctx.arrival?.resolvedTargetPc, 5);
+  assert.equal(fm.ctx.arrival?.resolvedMinor, false);
 
-  // Return to Home Bb Major + connector Bb7 -> Ebmaj9 (depth 1 directly on home!)
-  assert.equal(bb7.ctx.tempDepth, 1);
-  assert.equal(activeEnvLayer(bb7.ctx).tonicPc, 10);
-  assert.equal(activeTonicization(bb7.ctx)?.tonicPc, 3);
-  assert.equal(eb.ctx.tempDepth, 0);
-  assert.equal(eb.ctx.arrival?.resolvedTargetPc, 3);
+  // Layer 1 = M2 C Major, Layer 2 = M1 A minor (same pitch class as Home A Major, opposite quality!)
+  assert.equal(e7.ctx.tempDepth, 2);
+  assert.equal(activeEnvLayer(e7.ctx).tonicPc, 0);
+  assert.equal(activeTonicization(e7.ctx)?.tonicPc, 9);
+  assert.equal(activeTonicization(e7.ctx)?.isMinor, true);
+  assert.equal(am.ctx.tempDepth, 1);
+  assert.equal(am.ctx.arrival?.resolvedTargetPc, 9);
+  assert.equal(am.ctx.arrival?.resolvedMinor, true);
+
+  assert.equal(activeEnvLayer(tail.ctx).tonicPc, 0);
+  assert.equal(tail.ch.durationBeats, 4);
+  assert.equal(tail.ctx.departure, undefined);
+  assert.equal(back.ch.rootPc, 9);
+  assert.equal(back.ctx.tempDepth, 0);
+  assert.equal(back.ctx.arrival, undefined);
 });
 
-test('#16 authored backdoor stays depth 0 and M1 into sus4 preserves neutral targetQuality', () => {
+test('#42 a single connector can aim at a non-tonic chord after M2 expires', () => {
+  const tail = slotAt(42, 32), v = slotAt(42, 32, 3), landing = slotAt(42, 33);
+  assert.equal(activeEnvLayer(tail.ctx).tonicPc, 3);
+  assert.equal(v.ctx.tempDepth, 1);
+  assert.equal(activeEnvLayer(v.ctx).tonicPc, 0);
+  assert.equal(activeTonicization(v.ctx)?.tonicPc, 9);
+  assert.equal(v.ch.appliedLength, 2);
+  assert.equal(landing.ctx.tempDepth, 0);
+  assert.equal(landing.ctx.arrival?.resolvedTargetPc, 9);
+  assert.equal(activeEnvLayer(landing.ctx).tonicPc, 0);
+});
+
+test('#16 authored backdoor stays depth 0 and #7 M1 into sus4 preserves neutral targetQuality', () => {
   const em9 = slotAt(16, 18, 1);
   const a13 = slotAt(16, 19, 1);
   assert.equal(em9.ctx.tempDepth, 0);
@@ -241,103 +256,116 @@ test('#16 authored backdoor stays depth 0 and M1 into sus4 preserves neutral tar
   assert.equal(a13.ctx.tempDepth, 0);
   assert.equal(a13.ctx.localColor, 'backdoor_cadence');
 
-  const b13 = slotAt(16, 27, 1);
-  const e9sus4 = slotAt(16, 28, 1);
-  assert.equal(b13.ctx.tempDepth, 2);
-  assert.equal(activeTonicization(b13.ctx)?.tonicPc, 4);
-  assert.equal(activeTonicization(b13.ctx)?.targetQuality, 'neutral');
-  assert.equal(e9sus4.ctx.tempDepth, 1);
-  assert.equal(e9sus4.ctx.arrival?.resolvedQuality, 'neutral');
+  const c9 = slotAt(7, 19, 1);
+  const f9sus4 = slotAt(7, 20, 1);
+  assert.equal(c9.ctx.tempDepth, 1);
+  assert.equal(activeTonicization(c9.ctx)?.tonicPc, 5);
+  assert.equal(activeTonicization(c9.ctx)?.targetQuality, 'neutral');
+  assert.equal(f9sus4.ctx.tempDepth, 0);
+  assert.equal(f9sus4.ctx.arrival?.resolvedQuality, 'neutral');
 });
 
-test('#27 M2.1 single-chord borrowed Dorian IV is depth 0; M1 directly on Home is depth 1', () => {
-  const eb9 = slotAt(27, 25, 1);
-  const c7sus4 = slotAt(27, 25, 3);
-  const fm7 = slotAt(27, 26, 1);
+test('#85 M2.1 single-chord borrowed Dorian IV is depth 0; M1 directly on Home is depth 1', () => {
+  const ov85 = { templateA: 'rnb_8_minor_slowjam', templateB: 'lofi_minor_four_chord_soul_4', templateC: 'rnb_8_minor_velvet_bridge' } as const;
+  const e13 = slotAt(85, 33, 1, undefined, ov85);
+  const cs7 = slotAt(85, 33, 3, undefined, ov85);
+  const fsm7 = slotAt(85, 34, 1, undefined, ov85);
 
-  assert.equal(eb9.ctx.tempDepth, 0);
-  assert.equal(eb9.ctx.localColor, 'borrowed_chord');
-  assert.equal(eb9.ctx.localBorrow, true);
+  assert.equal(e13.ctx.tempDepth, 0);
+  assert.equal(e13.ctx.localColor, 'borrowed_chord');
+  assert.equal(e13.ctx.localBorrow, true);
 
   // M1 directly on clean Home key occupies Layer 1 (tempDepth = 1), NOT waiting for M2!
-  assert.equal(c7sus4.ctx.tempDepth, 1);
-  assert.equal(c7sus4.ctx.tempLayers[0].kind, 'tonicization');
-  assert.equal(c7sus4.ctx.tempLayers[0].tonicPc, 5);
-  assert.equal(c7sus4.ctx.localBorrow, false);
-  assert.equal(fm7.ctx.tempDepth, 0);
-  assert.equal(fm7.ctx.arrival?.resolvedTargetPc, 5);
+  assert.equal(cs7.ctx.tempDepth, 1);
+  assert.equal(cs7.ctx.tempLayers[0].kind, 'tonicization');
+  assert.equal(cs7.ctx.tempLayers[0].tonicPc, 6);
+  assert.equal(cs7.ctx.localBorrow, false);
+  assert.equal(fsm7.ctx.tempDepth, 0);
+  assert.equal(fsm7.ctx.arrival?.resolvedTargetPc, 6);
 });
 
-test('#99 domain own ii-V-i stays depth 1 while buildup sub-bridge ii-subV pushes depth 1 with chainLen 3', () => {
-  // Inside A minor M2 domain, Bm7b5 -> E7(#9) -> Am9 confirms A minor (no fake 2nd layer)
-  assert.equal(slotAt(99, 20, 1).ctx.tempDepth, 1);
-  assert.equal(slotAt(99, 20, 3).ctx.tempDepth, 1);
-  assert.equal(slotAt(99, 21, 1).ctx.tempDepth, 1);
+test('#86 domain own ii-V-I stays depth 1 and #5 preserves its written iiø–V before VI', () => {
+  // Inside Bb Major M2 domain, Cm9 -> F13 -> Bbmaj9 confirms Bb Major (no fake 2nd layer)
+  assert.equal(slotAt(86, 11, 1).ctx.tempDepth, 1);
+  assert.equal(slotAt(86, 12, 1).ctx.tempDepth, 1);
+  assert.equal(slotAt(86, 13, 1).ctx.tempDepth, 1);
 
-  // Bar 32: Bbm9 -> A13(#11) -> Abmaj9 (connector ii-subV-I targeting bVI in Home Cm)
-  const bbm = slotAt(99, 32, 1);
-  const a13 = slotAt(99, 32, 3);
-  const ab = slotAt(99, 33, 1);
-  assert.equal(bbm.ctx.tempDepth, 1);
-  assert.equal(activeTonicization(bbm.ctx)?.phase, 'prep_ii');
-  assert.equal(activeTonicization(bbm.ctx)?.chainLen, 3);
-  assert.equal(activeTonicization(a13.ctx)?.phase, 'sub_v');
-  assert.equal(activeTonicization(a13.ctx)?.chainLen, 3);
-  assert.equal(ab.ctx.tempDepth, 0);
-  assert.equal(ab.ctx.arrival?.resolvedTargetPc, 8);
-  assert.equal(ab.ctx.arrival?.fromChainLen, 3);
+  const ov5 = { templateA: 'jazz_8_minor_line_cliche', templateB: 'pop_8_minor_prechorus_bridge', templateC: 'acg_piano_minor_harmonic_cadence_4' } as const;
+  const ii = slotAt(5, 11, 1, undefined, ov5), v = slotAt(5, 12, 1, undefined, ov5), vi = slotAt(5, 13, 1, undefined, ov5);
+  assert.deepEqual([ii.ch.qualityId, v.ch.rootPc, v.ch.durationBeats, vi.ch.rootPc], ['m7b5', 8, 4, 9]);
+  assert.equal(v.ctx.departure, undefined);
+  assert.equal(vi.ctx.arrival, undefined);
 });
 
-test('#1060 pivot Gm9 carries both M1 arrival and authored relative-major ii departure at depth 2', () => {
-  const d7 = slotAt(1060, 21, 3);
-  const gm9 = slotAt(1060, 22, 1);
-  const c13sus = slotAt(1060, 23, 1);
-  const fmaj9 = slotAt(1060, 24, 1);
-
-  assert.equal(d7.ctx.tempDepth, 2);
-  assert.equal(activeTonicization(d7.ctx)?.tonicPc, 7);
-
-  // Shared pivot chord: catches Gm arrival AND opens authored ii-V-I to F major (depth 2)
-  assert.equal(gm9.ctx.tempDepth, 2);
-  assert.equal(activeEnvLayer(gm9.ctx).tonicPc, 2); // Dm M2 domain
-  assert.equal(gm9.ctx.arrival?.resolvedTargetPc, 7);
-  assert.equal(gm9.ctx.arrival?.resolvedMinor, true);
-  assert.equal(gm9.ctx.departure?.nextTargetPc, 5);
-  assert.equal(gm9.ctx.departure?.role, 'prep_ii');
-
-  assert.equal(c13sus.ctx.tempDepth, 2);
-  assert.equal(activeTonicization(c13sus.ctx)?.chainLen, 3);
-  assert.equal(fmaj9.ctx.tempDepth, 1);
-  assert.equal(fmaj9.ctx.arrival?.resolvedTargetPc, 5);
-  assert.equal(fmaj9.ctx.arrival?.fromChainLen, 3);
+test('written Bm9 → Bb13(#11) → Amaj9 shares a three-slot ii–subV request in C# minor', () => {
+  const [bm, bb13, amaj] = writtenScore(1, true, [
+    [10, 'm9', 0, toward(8, false, 'prep_ii')], [9, 'dom13_sh11', 0, toward(8, false, 'sub_v')], [8, 'maj9'],
+  ]).map(c => c.tonalContext!);
+  assert.equal(bm.tempDepth, 1);
+  assert.equal(activeTonicization(bm)?.phase, 'prep_ii');
+  assert.equal(activeTonicization(bm)?.chainLen, 3);
+  assert.equal(activeTonicization(bb13)?.phase, 'sub_v');
+  assert.equal(activeTonicization(bb13)?.chainLen, 3);
+  assert.equal(amaj.tempDepth, 0);
+  assert.equal(amaj.arrival?.resolvedTargetPc, 9);
+  assert.equal(amaj.arrival?.fromChainLen, 3);
 });
 
-test('#1091 domain-closing C#m9 is never overwritten by the home-return connector F#7(b9)', () => {
-  const csm9 = slotAt(1091, 28, 1);
-  const fs7 = slotAt(1091, 28, 3);
-  const bm9 = slotAt(1091, 29, 1);
+test('#163 pivot Dm9 carries both M1 arrival and authored relative-major ii departure at depth 2', () => {
+  const ov163 = { templateA: 'jazz_8_dorian_vamp_cadence', templateB: 'lofi_minor_aeolian_ebb_8', templateC: 'lofi_8_jazzhop_minor_circle' } as const;
+  const eb9 = slotAt(163, 29, 3.5, undefined, ov163);
+  const dm9 = slotAt(163, 30, 1, undefined, ov163);
+  const g13 = slotAt(163, 31, 1, undefined, ov163);
+  const cmaj9 = slotAt(163, 32, 1, undefined, ov163);
 
-  assert.equal(csm9.ctx.tempDepth, 1);
-  assert.equal(activeEnvLayer(csm9.ctx).tonicPc, 1); // C# minor domain intact
-  assert.equal(activeTonicization(csm9.ctx), undefined);
-  assert.equal(fs7.ctx.tempDepth, 0); // Home B minor return V7 -> i
-  assert.equal(bm9.ctx.tempDepth, 0);
+  assert.equal(eb9.ctx.tempDepth, 2);
+  assert.equal(activeTonicization(eb9.ctx)?.tonicPc, 2);
+
+  // Shared pivot chord: catches Dm arrival AND opens authored ii-V-I to C major (depth 2)
+  assert.equal(dm9.ctx.tempDepth, 2);
+  assert.equal(activeEnvLayer(dm9.ctx).tonicPc, 9); // Am M2 domain
+  assert.equal(dm9.ctx.arrival?.resolvedTargetPc, 2);
+  assert.equal(dm9.ctx.arrival?.resolvedMinor, true);
+  assert.equal(dm9.ctx.departure?.nextTargetPc, 0);
+  assert.equal(dm9.ctx.departure?.role, 'prep_ii');
+
+  assert.equal(g13.ctx.tempDepth, 2);
+  assert.equal(activeTonicization(g13.ctx)?.chainLen, 3);
+  assert.equal(cmaj9.ctx.tempDepth, 1);
+  assert.equal(cmaj9.ctx.arrival?.resolvedTargetPc, 0);
+  assert.equal(cmaj9.ctx.arrival?.fromChainLen, 3);
 });
 
-test('#1043 M3 passing dim7 inside M2 domain keeps depth 1 and sets isPassing', () => {
-  const g7 = slotAt(1043, 31, 1);
-  const cm11 = slotAt(1043, 32, 1);
-  const fsdim = slotAt(1043, 33, 3);
+test('#3 preserves the last M2 chord and #282 can return home through a short V7(b9)', () => {
+  const abm9 = slotAt(3, 16, 1);
+  const dbmaj9 = slotAt(3, 17, 1);
+
+  assert.equal(abm9.ctx.tempDepth, 1);
+  assert.equal(activeEnvLayer(abm9.ctx).tonicPc, 11);
+  assert.equal(activeTonicization(abm9.ctx), undefined);
+  assert.equal(abm9.ch.durationBeats, 4);
+  assert.equal(dbmaj9.ctx.tempDepth, 0);
+  const v = slotAt(282, 24, 3);
+  assert.equal(v.ch.qualityId, 'dom7b9');
+  assert.deepEqual([v.ch.tsdFunction, v.ch.mustResolve, v.ch.appliedLength], ['D', true, 0]);
+  assert.equal(v.ctx.tempDepth, 0);
+  assert.equal(slotAt(282, 25).ctx.tempDepth, 0);
+});
+
+test('#8 M3 passing dim7 inside M2 domain keeps depth 1 and sets isPassing', () => {
+  const g7 = slotAt(8, 27, 1);
+  const cm9 = slotAt(8, 28, 1);
+  const adim = slotAt(8, 29, 3);
 
   assert.equal(g7.ctx.tempDepth, 2);
   assert.equal(activeTonicization(g7.ctx)?.tonicPc, 0);
   assert.equal(activeTonicization(g7.ctx)?.isMinor, true);
-  assert.equal(cm11.ctx.tempDepth, 1);
-  assert.equal(cm11.ctx.arrival?.resolvedTargetPc, 0);
+  assert.equal(cm9.ctx.tempDepth, 1);
+  assert.equal(cm9.ctx.arrival?.resolvedTargetPc, 0);
 
-  assert.equal(fsdim.ctx.tempDepth, 1);
-  assert.equal(fsdim.ctx.isPassing, true);
-  assert.equal(fsdim.ctx.localColor, 'passing_chromatic');
+  assert.equal(adim.ctx.tempDepth, 1);
+  assert.equal(adim.ctx.isPassing, true);
+  assert.equal(adim.ctx.localColor, 'passing_chromatic');
 });
 
 /* ============================================================================
@@ -433,11 +461,11 @@ test('PAD highlights borrowed color tones on +0 localBorrow and keeps bloom fait
 });
 
 test('Jazz 4-Feel Bass outlines declared chord tones on +0 localBorrow and avoids Beat-4 #11 clashes', () => {
-  for (const [seed, bar, sym] of [
-    [208393, 31, 'Gmaj7(#11)'],
-    [75, 39, 'Amaj7(#11)'],
+  for (const [seed, bar, sym, ov] of [
+    [208393, 31, 'Gmaj7(#11)', {}],
+    [355, 27, 'Abmaj7(#11)', { templateA: 'lofi_8_jazzhop_minor_circle', templateB: 'rnb_8_just_two_of_us', templateC: 'jazz_8_minor_line_cliche' }],
   ] as const) {
-    const song = generateProgression(resolveSeedToConfig(seed));
+    const song = generateProgression({ ...resolveSeedToConfig(seed), ...ov });
     const ch = song.chords.find(c => c.bar === bar && c.symbol === sym);
     assert.ok(ch, `Seed #${seed} bar ${bar} ${sym} not found`);
     assert.equal(ch.tonalContext?.localBorrow, true);

@@ -1,18 +1,17 @@
 import { arrangementChecksum } from '../engine/arrangementChecksum';
-import { drumProgram, GROOVE_STYLE_META } from '../engine/corpus100';
+import { getGrooveDrumKit, GROOVE_STYLE_META } from '../engine/corpus100';
 import {
   createArrangementPlan, formatDomainTonic, generateArrangementScore, getRoleHarmonyPool, KEY_OPTIONS,
-  PAD_PROGRAM_CATALOG, performArrangement, resolveBpmAlignedSwingRatio,
+  performArrangement, resolveBpmAlignedSwingRatio,
   TEMPLATE_META, TEMPLATE_ORDER,
 } from '../engine/harmonyEngine';
 import { MIDI_PPQN, transportStepTicks } from '../engine/midiNotes';
-import { GROOVE_PAD_POOLS } from '../engine/padEngine';
 import {
   BRIDGE_LABELS, BRIDGE_POOLS, DRUM_LABELS, INTRO_IDS, INTRO_LABELS, INTRO_WEIGHTS,
   OUTRO_IDS, OUTRO_LABELS, OUTRO_WEIGHTS, STYLES, STYLE_FORM_OPTIONS,
 } from '../engine/sectionArrangement';
 import {
-  getGrooveBpmRange, getUnifiedCompPool, getUnifiedDrumPool, inspectSeedFunnel,
+  getGrooveBpmRange, getUnifiedCompPool, inspectSeedFunnel,
   resolveSeedToConfig, STYLE_FORM_WEIGHTS, STYLE_MINOR_PCT, STYLE_PAD_PCT,
 } from '../engine/styleRoller';
 import { rollSeed, validSeed, type Conditions } from '../workbenchSeed';
@@ -113,7 +112,7 @@ function tonalRows(plan: ReturnType<typeof createArrangementPlan>): DataGroup['r
   return [['主调一级', home], ['临时调域一级', list(entries)], ['域内指向', list(targets)], ['恢复主调', list(returns)]];
 }
 
-/** Project the engine's actual L1 plan, L2 score and L3 performance into the
+/** Project the engine's actual L1b cues, L2 harmony, L3 score and L4 performance into the
  * audit panel. An editable diagram is never an input to music generation. */
 export function traceSeed(seed: number): Trace {
   if (!validSeed(seed)) throw new RangeError('Seed 须为 1 到 4294967295 的整数');
@@ -124,7 +123,7 @@ export function traceSeed(seed: number): Trace {
   const palette = plan.songPalette!;
   const { style, isMinor } = palette;
   const { groove, tempoBpm: bpm } = config;
-  const { kit, contract, bars, structure } = plan;
+  const { kit, contract, bars, structure, instruments } = plan;
   const { stats, totalBars } = song;
   const ix = STYLES.indexOf(style);
   const root = KEY_OPTIONS.find(k => k.pc === config.keyRootPc)!.name;
@@ -177,7 +176,13 @@ export function traceSeed(seed: number): Trace {
   const bass = { auto: '自动', off: '关闭', on: '开启' }[config.bassMode!];
   const bassFeel = { kick_lock: '底鼓锁拍', walking_4: '四拍行走', two_feel: '两拍行走',
     root_5_pulse: '根音与五音', pedal_ballad: '持续低音' }[contract.bassFeel];
-  const pad = 'PC ' + song.padProgram + ' · ' + PAD_PROGRAM_CATALOG[song.padProgram].name.split(' (')[0];
+  const pad = 'PC ' + instruments.pad.program + ' · ' + instruments.pad.spec.name.split(' (')[0];
+  // A muted part still receives a program. Its actual note count belongs to L3/L4.
+  const instrumentRows = (['comp', 'bass', 'drum', 'pad'] as const).map((track): [string, string] => {
+    const label = { comp: 'Comp', bass: 'Bass', drum: 'Drum', pad: 'PAD' }[track];
+    const { whitelist, program } = instruments[track];
+    return [label + ' 白名单', 'PC ' + whitelist.join('、') + ' → PC ' + program];
+  });
   const swing = Math.round(resolveBpmAlignedSwingRatio(contract, bpm) * 1000) / 10 + '%';
   const performed = song.notes.length + song.bassNotes.length + song.drums.length + song.padNotes.length;
   const written = score.phrased.notes.length + score.bassScore.bassNotes.length + score.drumScore.hits.length +
@@ -198,6 +203,7 @@ export function traceSeed(seed: number): Trace {
       ['段落', structureLabel.join(' → ')], ['长度', sections.length+' 段 · '+totalBars+' 小节'],
       ['正文段长', body.map(s=>s.bars).join(' + ')+' 小节'],
       ['连接位置', list(boundaries.map(b=>b.bar))+' 小节末'], ['终止', '第 '+totalBars+' 小节'],
+      ...instrumentRows,
     ],
     L2: [
       ['原谱', pools.map(p=>p.role+' · '+TEMPLATE_META[p.template].title).join(' / ')],
@@ -233,7 +239,7 @@ export function traceSeed(seed: number): Trace {
     complexity: { value: complexity, rows: [
       ['目标选项', '简洁 · 复杂'], ['本曲', complexity],
       ['来源', 'Seed 在风格下独立抽取，简洁与复杂各占一半'],
-      ['下游', '钢琴、鼓与低音密度，过门规模及 PAD 进出'],
+      ['下游', 'L1b 按小节下发鼓组、低音、钢琴和可选 PAD 的层次'],
     ] },
     style: { value: styles[style], rows: [
       ['风格池', STYLES.map(s => styles[s]).join(' · ')], ['本曲', GROOVE_STYLE_META[style].label],
@@ -281,28 +287,33 @@ export function traceSeed(seed: number): Trace {
       ['律动', grooves[groove]], ['速度池', tempo.min + '–' + tempo.max + ' BPM，每档 2 BPM'],
       ['本曲', bpm + ' BPM'], ['摇摆比例', swing],
     ] },
-    drums: { value: kit.code + (song.drums.length ? ' · PC ' + song.drumProgram : ' · 静音'), rows: [
+    drums: { value: kit.code + (song.drums.length ? ' · PC ' + instruments.drum.program : ' · 静音'), rows: [
       ['直拍鼓击', score.drumScore.hits.length+' 击'],
-      ['鼓组池', list(getUnifiedDrumPool(groove, config.popBKitProgram).map(d => d.code))],
+      ['L1 音色白名单', instruments.drum.whitelist.join('、')],
+      ['下发音色', 'PC ' + instruments.drum.program + ' · ' + instruments.drum.timbreFamily],
+      ['鼓组池', list([getGrooveDrumKit(groove, 0).code, getGrooveDrumKit(groove, 1).code])],
       ['本曲', kit.code + ' · ' + kit.name],
-      ['Pop B 抽值', 'PC ' + snap.popBKitProgram + (drumProgram(kit, 16) === drumProgram(kit, 24) ? '，本套件不使用' : '，本套件采用')],
+      ['Pop B 抽值', 'PC ' + snap.popBKitProgram],
       ['计划过门', list(fills.map(b => b.bar))], ['实际鼓过门', list([...drumFills])],
       ['鼓过门变体', list(fills.filter(b => drumFills.has(b.bar)).map(b => b.drumFill.variation))],
       ['钢琴独奏过门', list(fills.filter(b => b.transition === 'solo').map(b => b.bar))],
     ] },
     bass: { value:bassFeel+' · '+score.bassScore.bassNotes.length+' 音', rows:[
+      ['L1 音色白名单', instruments.bass.whitelist.join('、')],
+      ['下发音色', 'PC ' + instruments.bass.program + ' · ' + instruments.bass.timbre],
       ['低音方式',bassFeel], ['声部策略',bass], ['直拍低音',score.bassScore.bassNotes.length+' 音'],
       ['低音计划', plan.slots.filter(s=>s.bass).length+' / '+plan.slots.length+' 槽'],
     ] },
     comp: { value:score.phrased.notes.length+' 音 · 随段自动', rows:[
+      ['L1 音色白名单', instruments.comp.whitelist.join('、')], ['下发音色', 'PC ' + instruments.comp.program],
       ['直拍钢琴',score.phrased.notes.length+' 音'], ['基谱池',list(compCodes)],
       ['实际钢琴谱', list(song.compPatterns??[])],
       ['伴随谱',list((song.compPatterns??[]).filter(code=>!compCodes.includes(code)))],
     ] },
     pad: { value: song.padNotes.length ? pad : '未发声', rows: [
       ['风格概率', STYLE_PAD_PCT[ix] + '%'], ['Seed 抽值', snap.padAssigned ? '开启' : '关闭'],
-      ['自动音色池', list([...GROOVE_PAD_POOLS[groove][+isMinor]])], ['音色', pad],
-      ['编曲计划', plan.pad.active ? '启用' : config.textureComplexity === 'simple' ? '简洁档静音' : '关闭'],
+      ['L1 音色白名单', instruments.pad.whitelist.join('、')], ['下发音色', pad],
+      ['编曲计划', plan.pad.active ? '启用' : '关闭'],
       ['直拍铺底', score.padScore.notes.length + ' 音'],
     ] },
     modulation: { value: 'M1 · M2 · M3 连接', rows: [
@@ -321,7 +332,7 @@ export function traceSeed(seed: number): Trace {
     plan: { value: writtenLabel, rows: [
       ['总长', totalBars + ' 小节 · ' + structure!.phrases.length + ' 个乐句'],
       ['逐段', sections.map(s => s.label + ' ' + s.start + '–' + s.end).join(' · ')],
-      ['段落能量调整', list(bars.filter((b, i) => Math.abs(b.energy -
+      ['和声局部推动', list(bars.filter((b, i) => Math.abs(b.energy -
         palette.sections[b.section].directives[i + 1 - sections[b.section].start].energy) > 1e-6).map(b => b.bar))],
       ['停奏小节', list(bars.filter(b => b.stop || b.transition === 'drop').map(b => b.bar))],
       ['低音计划', plan.slots.filter(s => s.bass).length + ' / ' + plan.slots.length + ' 槽'],
@@ -337,7 +348,7 @@ export function traceSeed(seed: number): Trace {
       ['Comp 谱', list(song.compPatterns??[])],
       ['PAD 抽取', snap.padAssigned ? '抽中' : '未抽中'],
       ['PAD 实奏', song.padNotes.length ? pad+' · '+song.padNotes.length+' 音' :
-        snap.padAssigned && config.textureComplexity==='simple' ? '简洁档静音' : '未发声'],
+        '未发声'],
     ] },
     score: { value: writtenLabel, rows: [
       ['鼓击', String(score.drumScore.hits.length)], ['Bass', score.bassScore.bassNotes.length + ' 音 · ' + bassFeel],

@@ -8,14 +8,13 @@ import type { BassNoteEvent, ChordEvent, PianoNoteEvent } from './types';
 
 type Plan = ReturnType<typeof import('./harmonyEngine').createArrangementPlan>;
 
-/** L2 advances the four players together on the straight grid. Only copies
+/** L3 advances the four players together on the straight grid. Only copies
  * of the planned chords acquire realized grips. A block owns written attacks
  * including pickups. PAD can publish an older hold once its end is known. */
 export function* writeArrangementBlocks(plan: Plan, blockBars: BlockBars = 4) {
   const { config, songPalette, authoredForm, totalBeats: currentBeat } = plan;
   const activeGroove = config.groove, activeDrumVariant = config.drumKitVariant ?? 0;
   const assembledSong = !!songPalette, drumsEnabled = config.drumsEnabled !== false;
-  const simpleTexture = config.textureComplexity === 'simple';
   const displaced = config.rhythmicDisplacement || plan.originalH44;
   const chords: ChordEvent[] = plan.slots.map(({ harmony, timing }, i) => ({
     ...harmony, intervals: [...harmony.intervals], beatStart: timing.gridStart,
@@ -30,7 +29,7 @@ export function* writeArrangementBlocks(plan: Plan, blockBars: BlockBars = 4) {
     plan, chords, groove: activeGroove, drumVariant: activeDrumVariant,
     authoredForm, assembledSong, drumsEnabled, bassMode,
     keyRootPc: config.keyRootPc ?? 0, isMinor: plan.minor, fillBarsSet,
-    seed: (config.seed >>> 0) ^ 0x42415353, barEnergies, simpleTexture,
+    seed: (config.seed >>> 0) ^ 0x42415353, barEnergies,
   });
   const bassParts = blocks(blockBars);
   // Comp previews the next written slot even across several bars of a hold.
@@ -48,7 +47,7 @@ export function* writeArrangementBlocks(plan: Plan, blockBars: BlockBars = 4) {
     arrangement: plan, chords, pianoNotes: [], bassNotes: [],
     isMinor: plan.minor, style: GROOVE_MODE_META[activeGroove].bankGroove,
     groove: activeGroove, keyRootPc: config.keyRootPc ?? 0,
-    padEnabled: config.padEnabled, simpleTexture, requestedProgram: config.padProgram,
+    padEnabled: config.padEnabled, requestedProgram: config.padProgram,
     seed: config.seed >>> 0, totalBeats: currentBeat,
   }, blockBars, () => ({ bassNotes: straightBass, pianoNotes: padPiano }));
 

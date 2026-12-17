@@ -366,6 +366,7 @@ export interface ChordEvent {
 }
 
 export type BassTrackMode = 'auto' | 'on' | 'off';
+export type BassProgramId = 32 | 33 | 34 | 35 | 38;
 export type TextureComplexity = 'simple' | 'complex';
 
 export type BassStyleTimbre =
@@ -374,6 +375,13 @@ export type BassStyleTimbre =
   | 'upright_acoustic'
   | 'finger_electric'
   | 'pick_electric';
+
+export interface TrackInstrumentWhitelist {
+  readonly comp?: readonly number[];
+  readonly bass?: readonly BassProgramId[];
+  readonly drum?: readonly number[];
+  readonly pad?: readonly PadProgramId[];
+}
 
 export type BassNoteRole =
   | 'root'
@@ -433,6 +441,8 @@ export interface PadCcEvent {
 
 export interface PianoNoteEvent {
   compFlags?: number; // GA_NOTE_* from the straight Comp score
+  compGateTick?: number; // original key release, before phrase edits and retrigger protection
+  compEndTick?: number; // exclusive end of this Comp window on the straight grid
   groupId?: number;
   rollOffsetMs?: number;
   jitterTicks?: number;
@@ -505,7 +515,18 @@ export type OutroMode = 'button' | 'vamp_fade' | 'vamp_pedal_fade' | 'tag_3x' | 
 export type DynamicArc = 'progressive' | 'dramatic';
 export type DrumMode = 'tacet' | 'fill_in' | 'stripped' | 'groove' | 'drive' | 'drum_drop';
 export type CompTier = 0 | 1 | 2;
+/** L1b owns participation. These are musical instructions, never performed notes. */
+export interface BarParts {
+  readonly drumSparse: boolean;
+  readonly bass: 'off' | 'support' | 'full';
+  readonly compSolo: boolean;
+  readonly compSparse: boolean;
+  readonly allowPassing: boolean;
+  readonly pad: Readonly<{ tier: 0 | 1 | 2 | 3; swell: 0 | 1 | 2 | 3; cutBeforeFill: boolean }>;
+}
 export interface BarDirective {
+  parts?: BarParts; // Present on assembled songs. Standalone scores have no director.
+  dropOnSplit?: boolean; // Conditional end-of-section cue, resolved against the final L2 slots.
   drum: DrumMode;
   tier: CompTier;
   energy: number;
@@ -566,6 +587,9 @@ export interface GeneratorConfig {
   groove: GrooveModeId; // Master Groove Form (5 Styles x 2 = 10 Grooves)
   drumKitVariant?: DrumKitVariantIndex; // 2 Authentic Drummer Textures per Groove (10 x 2 = 20 Drum Kits)
   popBKitProgram?: 16 | 24; // Audition switcher for Pop Straight B (PC 16 Power vs PC 24 Electro)
+  pianoProgram?: 'auto' | number; // L1 Comp GM128 program override ('auto' dispatches from L1 whitelist)
+  bassProgram?: 'auto' | BassProgramId; // L1 Bass GM128 program override ('auto' dispatches from L1 whitelist)
+  drumProgram?: 'auto' | number; // L1 Drum GM128 kit program override ('auto' dispatches from L1 whitelist)
   auditionTexture: GrooveAuditionTextureId; // 2 minimal textures to audition Groove contracts
   keyRootPc: number; // 0=C, 2=D, 3=Eb, 5=F, 7=G, 8=Ab, 9=A, 10=Bb
   tempoBpm: number;
@@ -576,7 +600,8 @@ export interface GeneratorConfig {
   drumFillEnabled: boolean; // 4-bar / turnaround drum fills
   bassMode?: BassTrackMode; // 'on' | 'off' (legacy 'auto' kept for backward compatibility)
   padEnabled?: boolean; // Seed-rolled style probability + Arranger section choreography (silent in simple mode)
-  padProgram?: 'auto' | PadProgramId; // 'auto' picks groove x major/minor native GM128 program
+  padProgram?: 'auto' | PadProgramId; // L1 PAD GM128 program override ('auto' dispatches from L1 whitelist)
+  instrumentWhitelist?: TrackInstrumentWhitelist; // Optional host/L1 per-track GM128 whitelist overrides
   seed: number;
 }
 

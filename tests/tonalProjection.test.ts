@@ -5,14 +5,19 @@ import { createArrangementPlan, generateArrangementScore, stampHarmonyContractSt
 import { buildHarmonyLabProgression, HARMONY_LAB_EXAMPLES } from '../src/engine/harmonyLabCatalog';
 import { resolveSeedToConfig } from '../src/engine/seedFunnel';
 import { activeTonicization } from '../src/engine/tonalContext';
+import { toward, writtenScore } from './tonalFixtures';
 
 const plan = (seed: number) => createArrangementPlan(resolveSeedToConfig(seed));
 const bar = (seed: number, b: number) => plan(seed).slots.map(s => s.harmony).filter(c => c.bar === b);
 
-test('#6 suspended ii–V publishes the same duty, center and length as the final score in all keys', () => {
+const suspendedIiV = (key: number) => writtenScore(key, false, [
+  [4, 'm7b5', 0, toward(2, true, 'prep_ii')], [9, 'dom9sus4', 0, toward(2, true, 'dom_v')], [2, 'm9'],
+]);
+
+test('written suspended ii–V publishes the same duty, center and length as the final score in all keys', () => {
   for (let keyRootPc = 0; keyRootPc < 12; keyRootPc++) {
-    const { slots } = createArrangementPlan({ ...resolveSeedToConfig(6), keyRootPc });
-    const [ii, v, dest] = slots.slice(3, 6).map(s => s.harmony);
+    const [ii, v, dest] = suspendedIiV(keyRootPc);
+    assert.equal(dest.rootPc, (keyRootPc + 2) % 12);
     assert.equal(v.qualityId, 'dom9sus4');
     assert.deepEqual([ii, v].map(ch => [ch.tsdFunction, ch.mustResolve, ch.localTonalCenterPc,
       ch.appliedTargetMinor, ch.appliedLength, ch.borrowedSource]), [
@@ -24,7 +29,7 @@ test('#6 suspended ii–V publishes the same duty, center and length as the fina
 });
 
 test('only a looping score publishes a final ii preparing the first V', () => {
-  const [ii, v, dest] = plan(6).slots.slice(3, 6).map(s => ({ ...s.harmony, cycleIndex: 0 }));
+  const [ii, v, dest] = suspendedIiV(4);
   const op = { kind:'tonicization', source:'connector', relTarget:dest.rootPc, targetMinor:true, chainLen:3 } as const;
   const written = [{ tonalOp: { ...op, phase:'dom_v', targetOffset:1 } }, {},
     { tonalOp: { ...op, phase:'prep_ii', targetOffset:2 } }] as const;
@@ -42,17 +47,23 @@ test('only a looping score publishes a final ii preparing the first V', () => {
   assert.equal(ii.tonalContext!.departure, undefined);
 });
 
-test('#16 backdoor connector stays local and a suspended destination does not imply major', () => {
-  const backdoor = bar(16, 20).at(-1)!;
+test('#2749 backdoor connector stays local and #7 suspended destination does not imply major', () => {
+  const [iv, backdoor] = bar(2749, 20);
+  assert.deepEqual([iv.rootPc, backdoor.rootPc, bar(2749, 21)[0].rootPc], [2, 7, 9]);
+  for (const c of [iv, backdoor]) {
+    assert.equal(c.harmonyStep, 3);
+    assert.equal(c.tonalContext!.localColor, 'backdoor_cadence');
+    assert.equal(c.tonalContext!.tempDepth, 0);
+  }
   assert.deepEqual([backdoor.tsdFunction, backdoor.mustResolve, backdoor.borrowedSource,
     backdoor.appliedLength, backdoor.tonalContext!.departure], ['D', true, 'backdoor_dominant', 0, undefined]);
-  const text = formatContractSticker(bar(16, 27)[0]);
-  assert.match(text, /局部调 → E \(无三度，调式待定 · 链长 2\)/);
+  const text = formatContractSticker(bar(7, 19)[0]);
+  assert.match(text, /局部调 → F \(无三度，调式待定 · 链长 2\)/);
 });
 
-test('contract length follows replaced ii, sustained V, pivots and cross-domain preparations', () => {
-  assert.equal(bar(18, 15)[0].appliedLength, 2);
-  assert.deepEqual(bar(41, 10).map(c => [c.mustResolve, c.appliedLength]), [[true, 0], [true, 2]]);
+test('contract length follows protected ii, sustained V, pivots and cross-domain preparations', () => {
+  assert.equal(bar(4, 26)[0].appliedLength, 3);
+  assert.deepEqual([bar(28, 25)[0], bar(28, 26)[0]].map(c => [c.mustResolve, c.appliedLength]), [[true, 0], [true, 2]]);
   for (const seed of [8, 36, 41, 99, 290, 1060, 1091, 1740]) {
     const { slots } = plan(seed);
     for (const [i, { harmony: c }] of slots.entries()) {
@@ -85,7 +96,7 @@ test('hand-written lessons and clipped scores publish immutable local bounds', (
   const ii = lesson('rule-m1-stepwise-iiv').find(c => c.roman === 'ii/vi')!;
   assert.equal(ii.tonalContext!.departure?.role, 'prep_ii');
   assert.equal(activeTonicization(ii.tonalContext!)?.chainLen, 3);
-  const f = lesson('overlay-8', 10)[1].tonalContext!;
+  const f = lesson('overlay-96', 9)[1].tonalContext!;
   assert.deepEqual(f.tempLayers.map(l => [l.startSlot, l.endSlot]), [[1, 4], [1, 2]]);
   for (const ex of HARMONY_LAB_EXAMPLES.filter(e => e.excerpt)) {
     const chords = lesson(ex.id, ex.defaultKeyPc);
@@ -102,7 +113,7 @@ test('hand-written lessons and clipped scores publish immutable local bounds', (
 });
 
 test('PAD checks the entire sounding window on local borrowing including holds and passing notes', () => {
-  for (const [seed, b] of [[660, 10], [3670, 34]]) {
+  for (const [seed, b] of [[1, 20], [3, 20]]) {
     const p = plan(seed);
     const i = p.slots.findIndex(s => s.harmony.bar === b);
     const ch = p.slots[i].harmony;

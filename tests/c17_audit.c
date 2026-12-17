@@ -7,13 +7,16 @@ static void pedal(double beat, uint8_t value, void *ctx) {
 
 /* Batch host fixture. Print one line per seed, retaining the fields outside the note checksum. */
 int main(int argc, char **argv) {
-    const bool force_pad = argc == 5 && strcmp(argv[4], "--pad-on") == 0;
-    if (argc != 4 && !force_pad) return 1;
+    if (argc != 4 && argc != 7 && argc != 8 && !(argc == 5 && !strcmp(argv[4], "--pad-on"))) return 1;
+    const bool force_pad = argc == 5 || (argc >= 7 && atoi(argv[4]));
     const int end = atoi(argv[2]);
     for (int seed = atoi(argv[1]); seed <= end; ++seed) {
         GeneratorOptions o = resolve_seed_options((uint32_t)seed, -1);
         o.simple_texture = atoi(argv[3]) != 0;
         if (force_pad) o.pad_mode = 1u;
+        if (argc >= 7 && atoi(argv[5])) o.tempo_bpm = atoi(argv[5]);
+        if (argc >= 7 && atoi(argv[6])) o.drum_fill_enabled = false;
+        if (argc == 8 && atoi(argv[7])) o.bass_mode = BASS_ON;
         MasterClockBus clock = init_master_clock_bus(o.tempo_bpm, arrangement_contract(&o));
         ATTR_CLEANUP(chord_array_free) ChordArray score = {0};
         ATTR_CLEANUP(note_array_free) NoteArray bass = {0}, piano = {0}, pad = {0};
@@ -60,6 +63,15 @@ int main(int argc, char **argv) {
                 (unsigned)ch->pad_cut_tick);
             printf(",%u", (unsigned)host_chord_avoid(ch->quality_id, pc12(o.key_root_pc + ch->rel_root)));
             printf(",%u,%u", planned[ch->cycle_index], plan.sections[ch->cycle_index].voice_mask);
+            const RegularKickGrid *r = &ch->rhythm;
+            printf(",%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u", ch->attack_once, r->kind, r->cut,
+                r->kicks, r->anchors, r->pulse, r->solo, r->bass_rest_mask,
+                r->allow_bass_approach, r->drum_pickup_step, r->allow_micro_fill,
+                (unsigned)r->release_tick, (unsigned)r->bass_entry_tick,
+                (unsigned)(r->comp_end_tick ? r->comp_end_tick : ch->planned_bar * 1920u));
+            printf(",%d,%d,%d,%d,%d", r->drum_sparse,
+                (ch->directive.parts & ARR_BASS_SPARSE) != 0, comp_sparse(&o,ch),
+                comp_solo(&o,ch), comp_connect_allowed(&o,ch));
         }
         puts("");
     }

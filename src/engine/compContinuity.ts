@@ -50,7 +50,7 @@ export function createCompPhraser(chords: ChordEvent[], config: GeneratorConfig,
     const ch = chords[i];
     chordId = ch.id;
     keys = byChord.get(chordId) ?? [];
-    if (!keys.length || ch.directive?.hold || ch.directive?.drum === 'drum_drop' ||
+    if (!keys.length || ch.directive?.hold || plan?.slots[i].attackOnce ||
         ch.directive?.drum === 'fill_in' || ch.directive?.bridgeBar) return;
     const writtenEnd = (ch.timing?.scoreStart ?? ch.beatStart) + (ch.timing?.scoreDuration ?? ch.durationBeats);
     const bar = Math.ceil(writtenEnd / 4);
@@ -90,14 +90,18 @@ export function createCompPhraser(chords: ChordEvent[], config: GeneratorConfig,
           targets |= 1 << (n.midi-48);
       }
     }
+    // Gating can follow the style on any grip. A new attack needs permission
+    // from the pattern in the bar that owns the end of this chord.
+    const scheduled = plan?.bars[bar - 1];
     const texture = ch.compTexture ?? config.auditionTexture;
-    const tier = ch.directive?.tier ?? (texture === 'groove_pulse' ? 0 : texture === 'groove_flow' ? 2 : 1);
-    const simpleMode = config.textureComplexity === 'simple';
-    const connect = !phraseFill && !simpleMode && next && ch.symbol !== next.symbol && end - start >= 3 * MIDI_PPQN &&
+    const tier = scheduled ? scheduled.comp.density & 3 :
+      ch.directive?.tier ?? (texture === 'groove_pulse' ? 0 : texture === 'groove_flow' ? 2 : 1);
+    const allowPassing = scheduled ? scheduled.comp.allowPassing : config.textureComplexity !== 'simple';
+    const connect = !phraseFill && allowPassing && next && ch.symbol !== next.symbol && end - start >= 3 * MIDI_PPQN &&
       !next.directive?.hold && !next.directive?.entry && next.directive?.drum !== 'drum_drop' &&
       (connectedStyle || (!ch.directive || ['groove','drive'].includes(ch.directive.drum)));
     const solo = drumsEnabled && style === 'boombap'
-      ? (plan?.bars[bar - 1]?.kickGrid ?? regularKickGrid(kit, bar - 1, simpleMode, ch.directive?.drum)).solo : 0;
+      ? (scheduled?.kickGrid ?? regularKickGrid(kit, bar - 1, config.textureComplexity === 'simple', ch.directive?.drum)).solo : 0;
     setCompChord(module, 0, ch, config.keyRootPc, Number(minor), !next, plan?.slots[i].avoidMask);
     const scale = ch.chordScaleIntervals ? afeRotateMask12(ch.chordScaleIntervals, ch.rootPc)
       : resolveChordKbContract(ch, config.keyRootPc, minor).chordScaleMask;

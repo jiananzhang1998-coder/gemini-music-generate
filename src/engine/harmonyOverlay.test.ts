@@ -4,15 +4,20 @@ import assert from 'node:assert/strict';
 import { buildBaseBlueprints, createArrangementPlan, generateProgression, stampHarmonyContractStickers } from './harmonyEngine';
 import { H44_IDS, h44Score } from './h44Catalog';
 import { resolveSeedToConfig } from './seedFunnel';
-import { buildHarmonyLabProgression, HARMONY_LAB_EXAMPLES } from './harmonyLabCatalog';
+import { buildHarmonyLabProgression, HARMONY_LAB_EXAMPLES, type HarmonyLabExample } from './harmonyLabCatalog';
 import { COMP_GRACE } from './midiNotes';
 import { exportProgressionToMidiBytes } from './midiExport';
 import { midiTracks } from '../../tests/readMidi';
 
-const song = (seed: number, harmonyL2Mask = 7) =>
-  generateProgression({ ...resolveSeedToConfig(seed), harmonyL2Mask });
-const bars = (seed: number, start: number, end: number) =>
-  song(seed).chords.filter(c => c.bar >= start && c.bar <= end);
+const song = (seed: number, harmonyL2Mask = 7, ov: Partial<ReturnType<typeof resolveSeedToConfig>> = {}) =>
+  generateProgression({ ...resolveSeedToConfig(seed), ...ov, harmonyL2Mask });
+const bars = (seed: number, start: number, end: number, ov: Partial<ReturnType<typeof resolveSeedToConfig>> = {}) =>
+  song(seed, 7, ov).chords.filter(c => c.bar >= start && c.bar <= end);
+const labVersions = (example: HarmonyLabExample) =>
+  (['plain', 'colored'] as const).map(variant => buildHarmonyLabProgression({
+    example, variant, keyRootPc: example.defaultKeyPc, tempoBpm: example.defaultBpm,
+    timbre: example.defaultTimbre, bassEnabled: true,
+  }));
 
 test('H44 written obligations and applied targets survive finalization in every key', () => {
   const config = resolveSeedToConfig(9);
@@ -37,14 +42,14 @@ test('H44 written obligations and applied targets survive finalization in every 
 });
 
 test('H44 resolution follows the surviving landing through a rewrite, transposition and incomplete ii–IV', () => {
-  const [kept, changed] = song(8).chords.filter(c => c.bar === 10 || c.bar === 14);
+  const [kept, changed] = song(1).chords.filter(c => c.bar === 14 || c.bar === 18);
   assert.equal(kept.symbol, changed.symbol);
   assert.deepEqual([kept.mustResolve, changed.mustResolve], [true, false]);
-  const [shifted, tonic] = bars(419, 26, 27);
+  const [shifted, tonic] = bars(26, 18, 19);
   assert.ok(shifted.modalShiftSemitones);
   assert.equal(shifted.tonalDomainPc, tonic.rootPc);
   assert.equal(shifted.mustResolve, true);
-  const [ii, iv] = bars(9, 31, 32);
+  const [ii, iv] = bars(270, 31, 32);
   assert.equal(ii.roman, 'ii/IV');
   assert.deepEqual([ii.localTonalCenterPc, ii.appliedTargetMinor, ii.appliedLength], [iv.rootPc, false, 0]);
   assert.notEqual(ii.borrowedSource, 'secondary_ii_v');
@@ -67,9 +72,9 @@ test('a changed or missing landing clears a previously stamped direct target', (
   }
 });
 
-test('M1 targets the M2 entrance without splitting backdoor or ii–V pairs', () => {
-  const [, v, iv, flatVII, I] = bars(86, 14, 17);
-  assert.deepEqual([v, iv, flatVII, I].map(c => c.rootPc), [5, 10, 3, 5]);
+test('M1 targets the M2 entrance without splitting the backdoor pair', () => {
+  const [, v, iv, flatVII, I] = bars(117, 24, 27);
+  assert.deepEqual([v, iv, flatVII, I].map(c => c.rootPc), [11, 4, 9, 11]);
   assert.deepEqual([v.step2Module, v.localTonalCenterPc, v.appliedTargetMinor], ['M1_tonicize', iv.rootPc, true]);
   assert.deepEqual([iv, flatVII].map(c => [c.step2Module, c.timing!.scoreDuration]),
     [['M2_borrow', 4], ['M2_borrow', 4]]);
@@ -77,20 +82,33 @@ test('M1 targets the M2 entrance without splitting backdoor or ii–V pairs', ()
     [BorrowScope.None, BorrowScope.Local, BorrowScope.Local, BorrowScope.None]);
   assert.equal(flatVII.borrowedSource, 'backdoor_dominant');
   assert.ok(flatVII.mustResolve);
-  const [ii, dom, target] = bars(26, 26, 27);
-  assert.equal(target.step2Module, 'M2_borrow');
-  assert.deepEqual([ii, dom].map(c => [c.step2Module, c.tsdFunction, c.localTonalCenterPc, c.appliedLength]),
-    [['M1_tonicize', 'S', target.rootPc, 0], ['M1_tonicize', 'D', target.rootPc, 3]]);
-  const [color, approach, landing] = bars(27, 25, 26);
+  const [color, approach, landing] = bars(8, 19, 20);
   assert.deepEqual([color, approach].map(c => [c.step2Module, c.timing!.scoreDuration]),
     [['M2_borrow', 2], ['M1_tonicize', 2]]);
   assert.equal(approach.localTonalCenterPc, landing.rootPc);
-  assert.equal(color.qualityId, song(27, 2).chords.find(c => c.bar === 25)!.qualityId);
+  assert.equal(color.qualityId, song(8, 2).chords.find(c => c.bar === 19)!.qualityId);
+});
+
+test('the lab adds a local ii–V in bar 2 leading to the same borrowed ♭II in bar 3', () => {
+  const example = HARMONY_LAB_EXAMPLES.find(e => e.title === '局部二五引出降二级');
+  assert.ok(example);
+  const [plain, colored] = labVersions(example);
+  assert.deepEqual(plain.chords.filter(c => c.bar === 2).map(c => c.durationBeats), [4]);
+  const approach = colored.chords.filter(c => c.bar === 2);
+  assert.deepEqual(approach.map(c => c.durationBeats), [2, 2]);
+  const target = colored.chords.find(c => c.bar === 3)!;
+  assert.equal(target.symbol, plain.chords.find(c => c.bar === 3)!.symbol);
+  assert.equal(target.rootPc, (example.defaultKeyPc + 1) % 12);
+  assert.equal(target.step2Module, 'M2_borrow');
+  assert.deepEqual(approach.map(c => (c.rootPc - target.rootPc + 12) % 12), [2, 7]);
+  assert.deepEqual(approach.map(c => [c.step2Module, c.tsdFunction, c.localTonalCenterPc, c.appliedLength]),
+    [['M1_tonicize', 'S', target.rootPc, 0], ['M1_tonicize', 'D', target.rootPc, 3]]);
 });
 
 test('M2.2 and M2.3 approach keeps home downbeat and distinguishes the active domain from the temporary target', () => {
-  for (const [seed, bar] of [[8, 17], [100, 24]]) {
-    const p = song(seed);
+  const ov163 = { templateA: 'jazz_8_dorian_vamp_cadence', templateB: 'lofi_minor_aeolian_ebb_8', templateC: 'lofi_8_jazzhop_minor_circle' } as const;
+  for (const [seed, bar, ov] of [[163, 29, ov163], [34, 32, {}]] as const) {
+    const p = song(seed, 7, ov);
     const [home, approach, landing] = p.chords.filter(c => c.bar === bar || c.bar === bar + 1);
     const section = p.songPalette!.sections[home.cycleIndex];
     assert.equal(home.tonalDomainPc, p.config.keyRootPc);
@@ -99,8 +117,8 @@ test('M2.2 and M2.3 approach keeps home downbeat and distinguishes the active do
     assert.equal(approach.tonalDomainPc, landing.tonalDomainPc);
     assert.notEqual(approach.tonalDomainPc, approach.localTonalCenterPc);
     assert.equal(p.sectionPlan!.modulation[home.cycleIndex].firstShiftedSlot, p.chords.indexOf(approach));
-    assert.equal(section.modalPhraseStart, seed === 100 ? 5 : undefined);
-    const scope = seed === 100 ? BorrowScope.Phrase : BorrowScope.Section;
+    assert.equal(section.modalPhraseStart, seed === 34 ? 5 : undefined);
+    const scope = seed === 34 ? BorrowScope.Phrase : BorrowScope.Section;
     assert.equal(section.borrowScope, scope);
     assert.equal(p.sectionPlan!.modulation[home.cycleIndex].borrowScope, scope);
     assert.equal(home.borrowScope, BorrowScope.None);
@@ -109,15 +127,16 @@ test('M2.2 and M2.3 approach keeps home downbeat and distinguishes the active do
     assert.equal(landing.borrowScope, scope);
     assert.ok(!p.chords.some(c => c.cycleIndex === home.cycleIndex && c.borrowScope === BorrowScope.Local));
   }
-  assert.ok(song(16).chords.some(c => c.borrowScope === BorrowScope.Section && c.step2Module === 'M3_passing'));
+  assert.ok(song(8).chords.some(c => c.borrowScope === BorrowScope.Section && c.step2Module === 'M3_passing'));
 });
 
 test('minor V7 remains intact, v and suspended V resolve without a fictitious secondary chain', () => {
-  const [v] = bars(2, 15, 15);
+  const [v] = bars(2, 3, 3, { templateA: 'piano_8_minor_line_bass', templateB: 'acg_piano_minor_harmonic_cadence_4', templateC: 'pop_min_modal_cad_8' });
   assert.equal(v.qualityId, 'dom7');
   assert.ok(v.mustResolve && v.intervals.includes(4));
-  for (const [seed, bar] of [[14, 24], [40, 16]]) {
-    const cs = bars(seed, bar, bar + 1);
+  const ov40 = { templateA: 'rnb_8_minor_slowjam', templateB: 'lofi_minor_aeolian_ebb_8', templateC: 'lofi_4_dilla_slide' } as const;
+  for (const [seed, bar, ov] of [[49, 8, {}], [40, 32, ov40]] as const) {
+    const cs = bars(seed, bar, bar + 1, ov);
     const dom = cs.at(-2)!, tonic = cs.at(-1)!;
     assert.deepEqual([dom.step2Module, dom.category, dom.mustResolve, dom.appliedLength],
       ['M1_tonicize', 'diatonic', true, 0]);
@@ -125,17 +144,17 @@ test('minor V7 remains intact, v and suspended V resolve without a fictitious se
     assert.equal(dom.appliedTargetMinor, true);
     assert.equal(dom.tonalDomainPc, tonic.rootPc);
     assert.ok(dom.intervals.includes(4));
-    if (seed === 14) {
+    if (seed === 49) {
       assert.equal(cs[0].qualityId, 'dom7sus4');
       assert.deepEqual(cs.map(c => c.timing!.scoreDuration), [2, 2, 4]);
     } else {
-      assert.equal(song(seed, 2).chords.find(c => c.bar === bar)!.qualityId, 'm7');
+      assert.equal(song(seed, 2, ov).chords.find(c => c.bar === bar)!.qualityId, 'm7');
     }
   }
 });
 
 test('the guide survives Comp thinning, and M3 chooses the entire bass line in register', () => {
-  for (const [seed, start, pitches] of [[7, 18, [55,54,53]], [32, 37, [58,58,57]]] as const) {
+  for (const [seed, start, pitches] of [[1, 13, [63,62,61]], [2, 1, [54,54,53]]] as const) {
     const p = song(seed);
     const index = p.chords.findIndex(c => c.bar === start);
     const [track] = midiTracks(exportProgressionToMidiBytes(p, 0));
@@ -148,9 +167,9 @@ test('the guide survives Comp thinning, and M3 chooses the entire bass line in r
         m.tick === Math.round(note.startBeat * 480)));
     });
   }
-  const p = generateProgression({ ...resolveSeedToConfig(39), harmonyL2Mask: 7, textureComplexity: 'complex', bassMode: 'on' });
+  const p = generateProgression({ ...resolveSeedToConfig(7), harmonyL2Mask: 7, textureComplexity: 'complex', bassMode: 'on' });
   assert.deepEqual(p.chords.filter(c => c.bar >= 14 && c.bar <= 16)
-    .map(c => p.bassNotes.find(n => n.chordId === c.id)!.midi), [47,46,44]);
+    .map(c => p.bassNotes.find(n => n.chordId === c.id)!.midi), [46,45,43]);
   // C → Bb → Ab would need 48 or 32, outside the host's 33..47 range.
   assert.ok(!bars(1401, 24, 24).some(c => c.bassDirection === -1));
 });
@@ -168,10 +187,7 @@ test('independent masks and live V3 excerpts keep identical written time in A an
   const examples = HARMONY_LAB_EXAMPLES.filter(e => e.techniqueId === 'v3_overlay');
   assert.ok(examples.length >= 7);
   for (const example of examples) {
-    const versions = (['plain','colored'] as const).map(variant => buildHarmonyLabProgression({
-      example, variant, keyRootPc: example.defaultKeyPc, tempoBpm: example.defaultBpm,
-      timbre: example.defaultTimbre, bassEnabled: true,
-    }));
+    const versions = labVersions(example);
     for (const p of versions) {
       assert.equal(p.totalBeats, 16);
       assert.ok(p.notes.length && p.bassNotes.length);
@@ -185,10 +201,7 @@ test('M2.2 listening examples leave bars 1–4 untouched and shift exactly the s
   const phrases = HARMONY_LAB_EXAMPLES.filter(e => e.techniqueId === 'm2_phrase');
   assert.equal(phrases.length, 3);
   for (const example of phrases) {
-    const [a, b] = (['plain', 'colored'] as const).map(variant => buildHarmonyLabProgression({
-      example, variant, keyRootPc: example.defaultKeyPc, tempoBpm: example.defaultBpm,
-      timbre: example.defaultTimbre, bassEnabled: true,
-    }));
+    const [a, b] = labVersions(example);
     assert.equal(a.totalBeats, 32);
     assert.equal(b.totalBeats, 32);
     assert.equal(a.stats.step2BorrowCount, 0);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { assertCompGestures } from '../../tests/assertCompGestures';
-import { finishCompGestures, performComp, renderAfeComp } from './afeComp';
+import { createCompModule, finishCompGestures, performComp, renderAfeComp } from './afeComp';
 import { createCompCollector, generateCompBlocks, writeCompBlocks } from './compBlocks';
 import { articulateComp } from './compContinuity';
 import { createArrangementPlan, generateArrangementScore, performArrangement } from './harmonyEngine';
@@ -23,6 +23,23 @@ function take(config: GeneratorConfig) {
   return { plan, bass, fills, blank };
 }
 
+test('light hands retain the section role, its base pattern and the written upbeat', () => {
+  const planner = createCompModule(() => {});
+  for (const [section, bar, role] of [[1, 0, 1], [2, 0, 2], [3, 0, 3], [4, 4, 4], [4, 6, 1]]) {
+    for (const light of [0, 1]) assert.equal(planner.plan_role(section, bar, light), role);
+    for (let groove = 0; groove < 10; ++groove) {
+      for (const variant of [0, 1]) {
+        const draw = (density: number) => planner.plan_pattern(groove, variant, 77, role, density, 0, 0, 1);
+        assert.equal(draw(0x81), draw(1));
+      }
+    }
+  }
+  for (const light of [0, 1]) {
+    assert.equal(planner.plan_pickup(1074, 1074, 1, 1, 120, light), 240); // PP-02 already plays 4&
+    assert.equal(planner.plan_pickup(1070, 1070, 2, 1, 120, light), 0); // preserve the 4e, 4&, 4a tag
+  }
+});
+
 test('bassless grips and thinned repeats keep one non-grace head without shifting the roll', () => {
   for (const seed of [1, 2, 5, 6, 12, 22, 80]) {
     const { plan, bass, fills, blank } = take(resolveSeedToConfig(seed));
@@ -39,6 +56,59 @@ test('bassless grips and thinned repeats keep one non-grace head without shiftin
       }
     }
   }
+});
+
+test('a planned attack keeps the first half of the bar and voices one dry grip across block sizes', () => {
+  const cfg = resolveSeedToConfig(426);
+  for (const textureComplexity of ['simple', 'complex'] as const) {
+    for (const bassMode of ['on', 'off'] as const) {
+      const { plan, bass, fills, blank } = take({ ...cfg, textureComplexity, bassMode, afeNarrow: bassMode === 'off' });
+      const slot = plan.slots.find(s => s.timing.scoreStart === 30)!;
+      assert.ok(slot.attackOnce);
+      const ordinary = { ...plan, slots: plan.slots.map(s => s === slot ? { ...s, attackOnce: false } : s) };
+      // Compare before same-key gating shortens a preceding note for the new attack.
+      const firstHalf = (p: typeof plan) => renderAfeComp(p.config, blank(), bass, fills, p.minor, p).notes
+        .filter(n => n.startBeat >= 28 && n.startBeat < 30);
+      assert.deepEqual(firstHalf(plan), firstHalf(ordinary));
+      for (const width of [2, 4] as const) {
+        const keys = generateCompBlocks(plan, blank(), bass, fills, width).phrased.notes;
+        const grip = keys.filter(n => n.chordId === slot.harmony.id);
+        assert.equal(assertCompGestures(grip), 1);
+        assert.ok(grip.every(n => n.startBeat === 30 && !n.jitterTicks && (n.compFlags! & COMP_RELEASE)));
+        assert.equal(grip.some(n => n.hand === 'LH'), bassMode === 'off');
+        const right = grip.filter(n => n.hand === 'RH');
+        assert.ok(right.length >= 2 && right.every(n => n.midi <= (bassMode === 'off' ? 60 : 72)));
+        const light = !!(plan.bars[slot.harmony.bar - 1].comp.density & 0x80);
+        assert.deepEqual(right.map(n => n.rollOffsetMs), right.map((_, i) => light ? 0 : i * 6));
+      }
+    }
+  }
+});
+
+test('Jazz 4& keeps its swung length when the right hand sits behind the pulse', () => {
+  const plan = createArrangementPlan(resolveSeedToConfig(51));
+  const bar = 14 * 1920;
+  for (const width of [2, 4] as const) {
+    const score = generateArrangementScore(plan, width);
+    const grip = score.phrased.notes.filter(n => Math.round(n.startBeat * 480) === bar + 1680);
+    assert.deepEqual(grip.map(n => Math.round(n.durationBeats * 480)), [144, 144, 144]);
+    const played = performArrangement(score).notes.filter(n => n.gridTick === bar + 1680);
+    // Swing alone maps 1680..1824 to 1749..1851. RH and jitter move
+    // both ends by 13 ticks, leaving the intended 102 ticks of sound.
+    assert.deepEqual(played.map(n => [n.midi, Math.round(n.startBeat * 480) - bar, Math.round(n.durationBeats * 480)]),
+      [[59, 1762, 102], [66, 1762, 102], [70, 1762, 102]]);
+  }
+});
+
+test('a free roll lifts as one hand while edits, slot ends, breaths and explicit releases stay fixed', () => {
+  const part = performArrangement(generateArrangementScore(createArrangementPlan(resolveSeedToConfig(1))));
+  const at = (tick: number, song = part) => song.notes.filter(n => n.gridTick === tick)
+    .map(n => [Math.round(n.startBeat * 480), Math.round((n.startBeat + n.durationBeats) * 480)]);
+  assert.deepEqual(at(13440), [[13446, 13772], [13453, 13772], [13459, 13772]]);
+  assert.deepEqual(at(1320), [[1331, 1920], [1337, 1914]]);
+  assert.deepEqual(at(32400), [[32409, 32616], [32409, 32616]]);
+  const drop = performArrangement(generateArrangementScore(createArrangementPlan(resolveSeedToConfig(9))));
+  assert.deepEqual(at(22080, drop), [[22086, 22416], [22090, 22416], [22093, 22416]]);
 });
 
 test('a preceding grace uses its own group head and one clock projection per attack', () => {
@@ -99,12 +169,20 @@ test('a Comp iterator voices one preview slot and never rewrites an earlier phra
   }
 });
 
-test('the R&B arrival written across bars 28–29 belongs to its destination slot exactly once', () => {
-  const { plan, bass, fills, blank } = take({ ...resolveSeedToConfig(1208), textureComplexity: 'complex' });
+test('an R&B arrival across bars 28–29 needs explicit permission and belongs to its destination once', () => {
+  const ov1494 = { templateA: 'rnb_8_minor_slowjam', templateB: 'lofi_8_jazzhop_minor_circle', templateC: 'rnb_8_minor_velvet_bridge' } as const;
+  const { plan, bass, fills, blank } = take({ ...resolveSeedToConfig(1494), ...ov1494, textureComplexity: 'complex' });
+  assert.equal(plan.bars[27].comp.allowPassing, false);
+  // Exercise the player independently of the regular score's permissions.
+  const authorized = { ...plan, bars: plan.bars.map(b => b.bar === 28
+    ? { ...b, comp: { ...b.comp, allowPassing: true } } : b) };
   for (const size of [2, 4] as const) {
+    const regular = generateCompBlocks(plan, blank(), bass, fills, size);
+    assert.equal(regular.phrased.passingStarts.size, 0);
+    assert.ok(!regular.phrased.notes.some(n => n.id.startsWith('arrival-')));
     let arrivals = 0;
     const chords = blank();
-    for (const block of writeCompBlocks(plan, chords, bass, fills, size)) {
+    for (const block of writeCompBlocks(authorized, chords, bass, fills, size)) {
       const ids = new Set(chords.slice(block.firstSlot, block.endSlot).map(ch => ch.id));
       for (const n of block.passing) {
         assert.ok(ids.has(n.chordId));
@@ -150,11 +228,12 @@ test('Comp reads each moving Bass window once without replaying the preview or c
 });
 
 test('two and four bar Comp buffers agree with unpartitioned C17 voicing and phrase edits', () => {
-  // Ten grooves, plus a rolled reply, a chord split and a late R&B arrival at a seam.
-  const configs = [1, 2, 4, 5, 6, 11, 12, 13, 51, 1208, 298066].map(seed => ({
-    ...resolveSeedToConfig(seed), textureComplexity: 'complex' as const,
+  // Ten grooves, plus a rolled reply, a chord split and a late R&B entrance at a seam.
+  const ov1494 = { templateA: 'rnb_8_minor_slowjam', templateB: 'lofi_8_jazzhop_minor_circle', templateC: 'rnb_8_minor_velvet_bridge' } as const;
+  const configs = [1, 2, 4, 5, 6, 11, 12, 13, 51, 1494, 298066].map(seed => ({
+    ...resolveSeedToConfig(seed), ...(seed === 1494 ? ov1494 : {}), textureComplexity: 'complex' as const,
   }));
-  let passing = 0, arrivals = 0;
+  let passing = 0;
   for (const cfg of [...configs,
     { ...resolveSeedToConfig(21), autoSectionArrangement: false, afePattern: 1001 },
     { ...resolveSeedToConfig(11), textureComplexity: 'complex' as const, autoSectionArrangement: false, afePattern: 1012 },
@@ -168,7 +247,10 @@ test('two and four bar Comp buffers agree with unpartitioned C17 voicing and phr
     const gated = closeNoteGates(comp.notes, n => n.midi, plan.totalBeats);
     const expected = articulateComp(gated, all, plan.config, fills, plan.minor, bass, plan);
     passing += expected.passingStarts.size;
-    arrivals += expected.notes.filter(n => n.id.startsWith('arrival-') && n.startBeat % 16 === 0).length;
+    for (const id of expected.passingStarts.keys()) {
+      const ch = plan.slots.find(s => s.harmony.id === id)!.harmony;
+      assert.ok(plan.bars[ch.bar - 1].comp.allowPassing);
+    }
     for (const size of [2, 4] as const) {
       const chords = blank();
       const actual = generateCompBlocks(plan, chords, bass, fills, size);
@@ -179,5 +261,5 @@ test('two and four bar Comp buffers agree with unpartitioned C17 voicing and phr
       assert.equal(actual.comp.averageVoiceLeadMovement, comp.averageVoiceLeadMovement, label);
     }
   }
-  assert.ok(passing && arrivals);
+  assert.ok(passing > 0);
 });

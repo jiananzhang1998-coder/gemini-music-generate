@@ -61,7 +61,7 @@ export function buildSectionPlan(palette: SongPalette, keyPc: number, plan: Arra
     }
     return { borrowScope: s.borrowScope ?? BorrowScope.None, shift, firstShiftedSlot, targetPc: (keyPc + shift) % 12, minor: palette.isMinor, continued: !!s.modalSustainFromPrev };
   });
-  // L3 reuses the timing, phrase and modulation tables. Only the played
+  // L4 reuses the timing, phrase and modulation tables. Only the played
   // section records (with their own voice masks) are copied below.
   for (const rows of [sections, modulation, phrases, slots]) {
     rows.forEach(Object.freeze);

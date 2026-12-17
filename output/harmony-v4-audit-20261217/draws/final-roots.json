@@ -1,0 +1,3472 @@
+{
+  "songs": 50000,
+  "slots": 2203744,
+  "checks": 139962,
+  "groups": {
+    "boombap/both/A": {
+      "songs": 9803,
+      "roots": {
+        "unique": 20,
+        "top": [
+          {
+            "value": "0 5 10 3",
+            "n": 1500,
+            "share": 0.1530144,
+            "seed": 22
+          },
+          {
+            "value": "0 8 3 10",
+            "n": 809,
+            "share": 0.0825258,
+            "seed": 27
+          },
+          {
+            "value": "0 10 8 10",
+            "n": 788,
+            "share": 0.0803836,
+            "seed": 52
+          }
+        ],
+        "repeats": 667,
+        "adjacent": 0.0680473,
+        "sumP2": 0.0698267,
+        "longest": 5,
+        "example": {
+          "value": "0 5 10 3",
+          "first": 42322,
+          "last": 42331
+        }
+      },
+      "chords": {
+        "unique": 31,
+        "top": [
+          {
+            "value": "0:m9 5:m9 10:full_dom13 3:maj9",
+            "n": 836,
+            "share": 0.08528,
+            "seed": 22
+          },
+          {
+            "value": "0:m9 8:maj9 3:maj9 10:add9",
+            "n": 809,
+            "share": 0.0825258,
+            "seed": 27
+          },
+          {
+            "value": "0:m9 10:add9 8:maj9 10:add9",
+            "n": 788,
+            "share": 0.0803836,
+            "seed": 52
+          }
+        ],
+        "repeats": 456,
+        "adjacent": 0.0465211,
+        "sumP2": 0.048667,
+        "longest": 3,
+        "example": {
+          "value": "2:m9 7:full_dom13 0:maj9 9:m9",
+          "first": 3578,
+          "last": 3606
+        }
+      }
+    },
+    "boombap/both/B": {
+      "songs": 2912,
+      "roots": {
+        "unique": 17,
+        "top": [
+          {
+            "value": "5 7 8 0",
+            "n": 357,
+            "share": 0.1225962,
+            "seed": 63
+          },
+          {
+            "value": "8 7 0 7",
+            "n": 343,
+            "share": 0.1177885,
+            "seed": 205
+          },
+          {
+            "value": "5 7 8 7",
+            "n": 312,
+            "share": 0.1071429,
+            "seed": 89
+          }
+        ],
+        "repeats": 212,
+        "adjacent": 0.0728272,
+        "sumP2": 0.076554,
+        "longest": 4,
+        "example": {
+          "value": "5 7 8 7",
+          "first": 8418,
+          "last": 8455
+        }
+      },
+      "chords": {
+        "unique": 23,
+        "top": [
+          {
+            "value": "5:m9 7:m7 8:maj9 0:m9",
+            "n": 357,
+            "share": 0.1225962,
+            "seed": 63
+          },
+          {
+            "value": "8:maj9 7:dom7_sh5_sh9 0:m9 7:m7",
+            "n": 343,
+            "share": 0.1177885,
+            "seed": 205
+          },
+          {
+            "value": "5:m7 7:m7 8:maj9 7:m7",
+            "n": 312,
+            "share": 0.1071429,
+            "seed": 89
+          }
+        ],
+        "repeats": 180,
+        "adjacent": 0.0618344,
+        "sumP2": 0.0656543,
+        "longest": 4,
+        "example": {
+          "value": "5:m7 7:m7 8:maj9 7:m7",
+          "first": 8418,
+          "last": 8455
+        }
+      }
+    },
+    "boombap/both/C": {
+      "songs": 9803,
+      "roots": {
+        "unique": 19,
+        "top": [
+          {
+            "value": "5 7 8 0",
+            "n": 1629,
+            "share": 0.1661736,
+            "seed": 21
+          },
+          {
+            "value": "8 7 0 7",
+            "n": 1250,
+            "share": 0.127512,
+            "seed": 18
+          },
+          {
+            "value": "5 7 8 7",
+            "n": 1217,
+            "share": 0.1241457,
+            "seed": 61
+          }
+        ],
+        "repeats": 860,
+        "adjacent": 0.0877372,
+        "sumP2": 0.0883758,
+        "longest": 5,
+        "example": {
+          "value": "5 7 8 0",
+          "first": 31012,
+          "last": 31025
+        }
+      },
+      "chords": {
+        "unique": 21,
+        "top": [
+          {
+            "value": "5:m9 7:m7 8:maj9 0:m9",
+            "n": 1629,
+            "share": 0.1661736,
+            "seed": 21
+          },
+          {
+            "value": "8:maj9 7:dom7_sh5_sh9 0:m9 7:m7",
+            "n": 1250,
+            "share": 0.127512,
+            "seed": 18
+          },
+          {
+            "value": "5:m7 7:m7 8:maj9 7:m7",
+            "n": 1217,
+            "share": 0.1241457,
+            "seed": 61
+          }
+        ],
+        "repeats": 807,
+        "adjacent": 0.0823301,
+        "sumP2": 0.0827092,
+        "longest": 5,
+        "example": {
+          "value": "5:m9 7:m7 8:maj9 0:m9",
+          "first": 31012,
+          "last": 31025
+        }
+      }
+    },
+    "boombap/major/A": {
+      "songs": 4361,
+      "roots": {
+        "unique": 12,
+        "top": [
+          {
+            "value": "2 7 0 9",
+            "n": 642,
+            "share": 0.1472139,
+            "seed": 11
+          },
+          {
+            "value": "0 9 2 7",
+            "n": 573,
+            "share": 0.1313919,
+            "seed": 6
+          },
+          {
+            "value": "0 7 9 5",
+            "n": 486,
+            "share": 0.1114423,
+            "seed": 15
+          }
+        ],
+        "repeats": 437,
+        "adjacent": 0.1002294,
+        "sumP2": 0.0968751,
+        "longest": 5,
+        "example": {
+          "value": "2 7 0 9",
+          "first": 11345,
+          "last": 11400
+        }
+      },
+      "chords": {
+        "unique": 21,
+        "top": [
+          {
+            "value": "0:maj9 7:dom9sus4 9:m9 5:maj9",
+            "n": 486,
+            "share": 0.1114423,
+            "seed": 15
+          },
+          {
+            "value": "2:m9 7:full_dom13 0:maj9 9:m9",
+            "n": 383,
+            "share": 0.0878239,
+            "seed": 76
+          },
+          {
+            "value": "5:maj9 4:m7 2:m11 0:maj9",
+            "n": 352,
+            "share": 0.0807154,
+            "seed": 105
+          }
+        ],
+        "repeats": 288,
+        "adjacent": 0.066055,
+        "sumP2": 0.0639666,
+        "longest": 4,
+        "example": {
+          "value": "2:m9 7:full_dom13 4:m7 9:m9",
+          "first": 7550,
+          "last": 7606
+        }
+      }
+    },
+    "boombap/major/B": {
+      "songs": 1283,
+      "roots": {
+        "unique": 9,
+        "top": [
+          {
+            "value": "5 4 9 7",
+            "n": 213,
+            "share": 0.1660171,
+            "seed": 633
+          },
+          {
+            "value": "0 9 5 5",
+            "n": 198,
+            "share": 0.1543258,
+            "seed": 76
+          },
+          {
+            "value": "5 5 0 0",
+            "n": 168,
+            "share": 0.1309431,
+            "seed": 346
+          }
+        ],
+        "repeats": 159,
+        "adjacent": 0.124025,
+        "sumP2": 0.1206332,
+        "longest": 3,
+        "example": {
+          "value": "0 5 5 0",
+          "first": 5186,
+          "last": 5250
+        }
+      },
+      "chords": {
+        "unique": 13,
+        "top": [
+          {
+            "value": "5:maj9 5:maj9 0:maj9 0:maj9",
+            "n": 168,
+            "share": 0.1309431,
+            "seed": 346
+          },
+          {
+            "value": "0:maj9 9:m9 5:maj9 5:m9",
+            "n": 167,
+            "share": 0.1301637,
+            "seed": 76
+          },
+          {
+            "value": "0:maj9 5:maj9 5:m9 0:maj9",
+            "n": 155,
+            "share": 0.1208106,
+            "seed": 38
+          }
+        ],
+        "repeats": 120,
+        "adjacent": 0.0936037,
+        "sumP2": 0.0936249,
+        "longest": 3,
+        "example": {
+          "value": "0:maj9 5:maj9 5:m9 0:maj9",
+          "first": 5186,
+          "last": 5250
+        }
+      }
+    },
+    "boombap/major/C": {
+      "songs": 4361,
+      "roots": {
+        "unique": 10,
+        "top": [
+          {
+            "value": "5 4 9 7",
+            "n": 825,
+            "share": 0.1891768,
+            "seed": 6
+          },
+          {
+            "value": "5 5 0 0",
+            "n": 646,
+            "share": 0.1481312,
+            "seed": 54
+          },
+          {
+            "value": "5 4 9 2",
+            "n": 640,
+            "share": 0.1467553,
+            "seed": 136
+          }
+        ],
+        "repeats": 565,
+        "adjacent": 0.1295872,
+        "sumP2": 0.1309237,
+        "longest": 6,
+        "example": {
+          "value": "5 4 9 7",
+          "first": 15436,
+          "last": 15496
+        }
+      },
+      "chords": {
+        "unique": 12,
+        "top": [
+          {
+            "value": "5:maj9 5:maj9 0:maj9 0:maj9",
+            "n": 646,
+            "share": 0.1481312,
+            "seed": 54
+          },
+          {
+            "value": "2:m9 10:add9 0:maj9 9:m9",
+            "n": 532,
+            "share": 0.1219904,
+            "seed": 15
+          },
+          {
+            "value": "5:maj9 7:dom9sus4 4:dom7_b13 9:m11",
+            "n": 499,
+            "share": 0.1144233,
+            "seed": 11
+          }
+        ],
+        "repeats": 453,
+        "adjacent": 0.1038991,
+        "sumP2": 0.1022908,
+        "longest": 5,
+        "example": {
+          "value": "2:m9 10:add9 0:maj9 9:m9",
+          "first": 37278,
+          "last": 37334
+        }
+      }
+    },
+    "boombap/minor/A": {
+      "songs": 5442,
+      "roots": {
+        "unique": 8,
+        "top": [
+          {
+            "value": "0 5 10 3",
+            "n": 1500,
+            "share": 0.275634,
+            "seed": 22
+          },
+          {
+            "value": "0 8 3 10",
+            "n": 809,
+            "share": 0.1486586,
+            "seed": 27
+          },
+          {
+            "value": "0 10 8 10",
+            "n": 788,
+            "share": 0.1447997,
+            "seed": 52
+          }
+        ],
+        "repeats": 886,
+        "adjacent": 0.1628377,
+        "sumP2": 0.1643694,
+        "longest": 8,
+        "example": {
+          "value": "0 5 10 3",
+          "first": 42304,
+          "last": 42331
+        }
+      },
+      "chords": {
+        "unique": 10,
+        "top": [
+          {
+            "value": "0:m9 5:m9 10:full_dom13 3:maj9",
+            "n": 836,
+            "share": 0.15362,
+            "seed": 22
+          },
+          {
+            "value": "0:m9 8:maj9 3:maj9 10:add9",
+            "n": 809,
+            "share": 0.1486586,
+            "seed": 27
+          },
+          {
+            "value": "0:m9 10:add9 8:maj9 10:add9",
+            "n": 788,
+            "share": 0.1447997,
+            "seed": 52
+          }
+        ],
+        "repeats": 629,
+        "adjacent": 0.1156037,
+        "sumP2": 0.1168415,
+        "longest": 6,
+        "example": {
+          "value": "0:m9 5:m9 10:full_dom13 3:maj9",
+          "first": 45172,
+          "last": 45201
+        }
+      }
+    },
+    "boombap/minor/B": {
+      "songs": 1629,
+      "roots": {
+        "unique": 9,
+        "top": [
+          {
+            "value": "5 7 8 0",
+            "n": 357,
+            "share": 0.2191529,
+            "seed": 63
+          },
+          {
+            "value": "8 7 0 7",
+            "n": 343,
+            "share": 0.2105586,
+            "seed": 205
+          },
+          {
+            "value": "5 7 8 7",
+            "n": 312,
+            "share": 0.1915285,
+            "seed": 89
+          }
+        ],
+        "repeats": 264,
+        "adjacent": 0.1621622,
+        "sumP2": 0.1567149,
+        "longest": 5,
+        "example": {
+          "value": "5 7 8 0",
+          "first": 3367,
+          "last": 3616
+        }
+      },
+      "chords": {
+        "unique": 10,
+        "top": [
+          {
+            "value": "5:m9 7:m7 8:maj9 0:m9",
+            "n": 357,
+            "share": 0.2191529,
+            "seed": 63
+          },
+          {
+            "value": "8:maj9 7:dom7_sh5_sh9 0:m9 7:m7",
+            "n": 343,
+            "share": 0.2105586,
+            "seed": 205
+          },
+          {
+            "value": "5:m7 7:m7 8:maj9 7:m7",
+            "n": 312,
+            "share": 0.1915285,
+            "seed": 89
+          }
+        ],
+        "repeats": 255,
+        "adjacent": 0.1566339,
+        "sumP2": 0.1517225,
+        "longest": 5,
+        "example": {
+          "value": "5:m9 7:m7 8:maj9 0:m9",
+          "first": 3367,
+          "last": 3616
+        }
+      }
+    },
+    "boombap/minor/C": {
+      "songs": 5442,
+      "roots": {
+        "unique": 9,
+        "top": [
+          {
+            "value": "5 7 8 0",
+            "n": 1629,
+            "share": 0.2993385,
+            "seed": 21
+          },
+          {
+            "value": "8 7 0 7",
+            "n": 1250,
+            "share": 0.229695,
+            "seed": 18
+          },
+          {
+            "value": "5 7 8 7",
+            "n": 1217,
+            "share": 0.223631,
+            "seed": 61
+          }
+        ],
+        "repeats": 1092,
+        "adjacent": 0.2006984,
+        "sumP2": 0.2026941,
+        "longest": 6,
+        "example": {
+          "value": "5 7 8 0",
+          "first": 1125,
+          "last": 1201
+        }
+      },
+      "chords": {
+        "unique": 9,
+        "top": [
+          {
+            "value": "5:m9 7:m7 8:maj9 0:m9",
+            "n": 1629,
+            "share": 0.2993385,
+            "seed": 21
+          },
+          {
+            "value": "8:maj9 7:dom7_sh5_sh9 0:m9 7:m7",
+            "n": 1250,
+            "share": 0.229695,
+            "seed": 18
+          },
+          {
+            "value": "5:m7 7:m7 8:maj9 7:m7",
+            "n": 1217,
+            "share": 0.223631,
+            "seed": 61
+          }
+        ],
+        "repeats": 1092,
+        "adjacent": 0.2006984,
+        "sumP2": 0.2026941,
+        "longest": 6,
+        "example": {
+          "value": "5:m9 7:m7 8:maj9 0:m9",
+          "first": 1125,
+          "last": 1201
+        }
+      }
+    },
+    "jazz/both/A": {
+      "songs": 9897,
+      "roots": {
+        "unique": 13,
+        "top": [
+          {
+            "value": "0 0 2 2",
+            "n": 1804,
+            "share": 0.1822775,
+            "seed": 28
+          },
+          {
+            "value": "0 2 4 2",
+            "n": 1678,
+            "share": 0.1695463,
+            "seed": 20
+          },
+          {
+            "value": "0 9 2 7",
+            "n": 1228,
+            "share": 0.124078,
+            "seed": 13
+          }
+        ],
+        "repeats": 1119,
+        "adjacent": 0.113076,
+        "sumP2": 0.1148676,
+        "longest": 5,
+        "example": {
+          "value": "0 0 2 2",
+          "first": 19577,
+          "last": 19602
+        }
+      },
+      "chords": {
+        "unique": 17,
+        "top": [
+          {
+            "value": "0:m9 5:m9 10:full_dom13 3:maj9",
+            "n": 934,
+            "share": 0.094372,
+            "seed": 75
+          },
+          {
+            "value": "0:maj9 0:dom6_9 2:dom9 2:dom9_sh11",
+            "n": 930,
+            "share": 0.0939679,
+            "seed": 55
+          },
+          {
+            "value": "0:maj9 2:m9 4:m7 2:m9",
+            "n": 928,
+            "share": 0.0937658,
+            "seed": 20
+          }
+        ],
+        "repeats": 688,
+        "adjacent": 0.069523,
+        "sumP2": 0.0719812,
+        "longest": 5,
+        "example": {
+          "value": "0:maj9 0:maj9 2:dom9_sh11 2:dom9_sh11",
+          "first": 19577,
+          "last": 19602
+        }
+      }
+    },
+    "jazz/both/B": {
+      "songs": 6750,
+      "roots": {
+        "unique": 12,
+        "top": [
+          {
+            "value": "5 5 0 10",
+            "n": 1204,
+            "share": 0.1783704,
+            "seed": 20
+          },
+          {
+            "value": "9 2 7 0",
+            "n": 1181,
+            "share": 0.174963,
+            "seed": 13
+          },
+          {
+            "value": "0 5 0 7",
+            "n": 1173,
+            "share": 0.1737778,
+            "seed": 28
+          }
+        ],
+        "repeats": 930,
+        "adjacent": 0.1377982,
+        "sumP2": 0.141152,
+        "longest": 6,
+        "example": {
+          "value": "5 5 0 10",
+          "first": 30691,
+          "last": 30735
+        }
+      },
+      "chords": {
+        "unique": 12,
+        "top": [
+          {
+            "value": "5:maj9 5:m9 0:maj9 10:m9",
+            "n": 1204,
+            "share": 0.1783704,
+            "seed": 20
+          },
+          {
+            "value": "9:m9 2:full_dom13 7:full_dom13 0:maj9",
+            "n": 1181,
+            "share": 0.174963,
+            "seed": 13
+          },
+          {
+            "value": "0:full_dom13 5:dom9 0:full_dom13 7:m9",
+            "n": 1173,
+            "share": 0.1737778,
+            "seed": 28
+          }
+        ],
+        "repeats": 930,
+        "adjacent": 0.1377982,
+        "sumP2": 0.141152,
+        "longest": 6,
+        "example": {
+          "value": "5:maj9 5:m9 0:maj9 10:m9",
+          "first": 30691,
+          "last": 30735
+        }
+      }
+    },
+    "jazz/both/C": {
+      "songs": 9897,
+      "roots": {
+        "unique": 28,
+        "top": [
+          {
+            "value": "4 4 9 9",
+            "n": 1410,
+            "share": 0.1424674,
+            "seed": 135
+          },
+          {
+            "value": "5 4 9 2",
+            "n": 1212,
+            "share": 0.1224614,
+            "seed": 13
+          },
+          {
+            "value": "5 5 4 9",
+            "n": 1015,
+            "share": 0.1025563,
+            "seed": 151
+          }
+        ],
+        "repeats": 775,
+        "adjacent": 0.0783145,
+        "sumP2": 0.0818563,
+        "longest": 5,
+        "example": {
+          "value": "5 4 9 2",
+          "first": 33233,
+          "last": 33252
+        }
+      },
+      "chords": {
+        "unique": 37,
+        "top": [
+          {
+            "value": "4:full_dom13 4:full_dom13 9:full_dom13 9:full_dom13",
+            "n": 1410,
+            "share": 0.1424674,
+            "seed": 135
+          },
+          {
+            "value": "5:maj9 5:m9 4:m7 9:dom7_sh5_sh9",
+            "n": 1015,
+            "share": 0.1025563,
+            "seed": 151
+          },
+          {
+            "value": "7:full_dom13 7:full_dom13 0:full_dom13 0:full_dom13",
+            "n": 918,
+            "share": 0.0927554,
+            "seed": 28
+          }
+        ],
+        "repeats": 670,
+        "adjacent": 0.0677041,
+        "sumP2": 0.0714937,
+        "longest": 5,
+        "example": {
+          "value": "4:full_dom13 4:full_dom13 9:full_dom13 9:full_dom13",
+          "first": 49826,
+          "last": 49835
+        }
+      }
+    },
+    "jazz/major/A": {
+      "songs": 5978,
+      "roots": {
+        "unique": 7,
+        "top": [
+          {
+            "value": "0 0 2 2",
+            "n": 1804,
+            "share": 0.3017732,
+            "seed": 28
+          },
+          {
+            "value": "0 2 4 2",
+            "n": 1678,
+            "share": 0.2806959,
+            "seed": 20
+          },
+          {
+            "value": "0 9 2 7",
+            "n": 1228,
+            "share": 0.2054199,
+            "seed": 13
+          }
+        ],
+        "repeats": 1357,
+        "adjacent": 0.227037,
+        "sumP2": 0.2272615,
+        "longest": 8,
+        "example": {
+          "value": "0 0 2 2",
+          "first": 48276,
+          "last": 48327
+        }
+      },
+      "chords": {
+        "unique": 10,
+        "top": [
+          {
+            "value": "0:maj9 0:dom6_9 2:dom9 2:dom9_sh11",
+            "n": 930,
+            "share": 0.1555704,
+            "seed": 55
+          },
+          {
+            "value": "0:maj9 2:m9 4:m7 2:m9",
+            "n": 928,
+            "share": 0.1552359,
+            "seed": 20
+          },
+          {
+            "value": "0:maj7 9:h44_alt 2:m9 7:full_dom13",
+            "n": 914,
+            "share": 0.1528939,
+            "seed": 182
+          }
+        ],
+        "repeats": 739,
+        "adjacent": 0.1236406,
+        "sumP2": 0.1267582,
+        "longest": 5,
+        "example": {
+          "value": "0:maj9 0:maj9 2:dom9_sh11 2:dom9_sh11",
+          "first": 19577,
+          "last": 19602
+        }
+      }
+    },
+    "jazz/major/B": {
+      "songs": 4082,
+      "roots": {
+        "unique": 7,
+        "top": [
+          {
+            "value": "5 5 0 10",
+            "n": 1204,
+            "share": 0.2949535,
+            "seed": 20
+          },
+          {
+            "value": "9 2 7 0",
+            "n": 1181,
+            "share": 0.289319,
+            "seed": 13
+          },
+          {
+            "value": "0 5 0 7",
+            "n": 1173,
+            "share": 0.2873591,
+            "seed": 28
+          }
+        ],
+        "repeats": 1055,
+        "adjacent": 0.2585151,
+        "sumP2": 0.2581477,
+        "longest": 11,
+        "example": {
+          "value": "5 5 0 10",
+          "first": 21995,
+          "last": 22077
+        }
+      },
+      "chords": {
+        "unique": 7,
+        "top": [
+          {
+            "value": "5:maj9 5:m9 0:maj9 10:m9",
+            "n": 1204,
+            "share": 0.2949535,
+            "seed": 20
+          },
+          {
+            "value": "9:m9 2:full_dom13 7:full_dom13 0:maj9",
+            "n": 1181,
+            "share": 0.289319,
+            "seed": 13
+          },
+          {
+            "value": "0:full_dom13 5:dom9 0:full_dom13 7:m9",
+            "n": 1173,
+            "share": 0.2873591,
+            "seed": 28
+          }
+        ],
+        "repeats": 1055,
+        "adjacent": 0.2585151,
+        "sumP2": 0.2581477,
+        "longest": 11,
+        "example": {
+          "value": "5:maj9 5:m9 0:maj9 10:m9",
+          "first": 21995,
+          "last": 22077
+        }
+      }
+    },
+    "jazz/major/C": {
+      "songs": 5978,
+      "roots": {
+        "unique": 12,
+        "top": [
+          {
+            "value": "4 4 9 9",
+            "n": 1410,
+            "share": 0.2358648,
+            "seed": 135
+          },
+          {
+            "value": "5 4 9 2",
+            "n": 1212,
+            "share": 0.2027434,
+            "seed": 13
+          },
+          {
+            "value": "5 5 4 9",
+            "n": 1015,
+            "share": 0.1697892,
+            "seed": 151
+          }
+        ],
+        "repeats": 999,
+        "adjacent": 0.1671407,
+        "sumP2": 0.1706515,
+        "longest": 6,
+        "example": {
+          "value": "4 4 9 9",
+          "first": 49826,
+          "last": 49841
+        }
+      },
+      "chords": {
+        "unique": 20,
+        "top": [
+          {
+            "value": "4:full_dom13 4:full_dom13 9:full_dom13 9:full_dom13",
+            "n": 1410,
+            "share": 0.2358648,
+            "seed": 135
+          },
+          {
+            "value": "5:maj9 5:m9 4:m7 9:dom7_sh5_sh9",
+            "n": 1015,
+            "share": 0.1697892,
+            "seed": 151
+          },
+          {
+            "value": "7:full_dom13 7:full_dom13 0:full_dom13 0:full_dom13",
+            "n": 918,
+            "share": 0.1535631,
+            "seed": 28
+          }
+        ],
+        "repeats": 830,
+        "adjacent": 0.1388657,
+        "sumP2": 0.143914,
+        "longest": 6,
+        "example": {
+          "value": "4:full_dom13 4:full_dom13 9:full_dom13 9:full_dom13",
+          "first": 49826,
+          "last": 49841
+        }
+      }
+    },
+    "jazz/minor/A": {
+      "songs": 3919,
+      "roots": {
+        "unique": 6,
+        "top": [
+          {
+            "value": "0 0 0 0",
+            "n": 1118,
+            "share": 0.2852769,
+            "seed": 26
+          },
+          {
+            "value": "0 5 10 3",
+            "n": 934,
+            "share": 0.2383261,
+            "seed": 75
+          },
+          {
+            "value": "0 5 2 7",
+            "n": 696,
+            "share": 0.1775963,
+            "seed": 70
+          }
+        ],
+        "repeats": 775,
+        "adjacent": 0.197805,
+        "sumP2": 0.2037837,
+        "longest": 8,
+        "example": {
+          "value": "0 0 0 0",
+          "first": 4790,
+          "last": 4890
+        }
+      },
+      "chords": {
+        "unique": 7,
+        "top": [
+          {
+            "value": "0:m9 5:m9 10:full_dom13 3:maj9",
+            "n": 934,
+            "share": 0.2383261,
+            "seed": 75
+          },
+          {
+            "value": "0:m9 5:m9 2:m7b5 7:dom7sus4",
+            "n": 696,
+            "share": 0.1775963,
+            "seed": 70
+          },
+          {
+            "value": "0:m9 0:m_maj7 0:m7 0:m6",
+            "n": 648,
+            "share": 0.1653483,
+            "seed": 277
+          }
+        ],
+        "repeats": 634,
+        "adjacent": 0.1618173,
+        "sumP2": 0.1641238,
+        "longest": 7,
+        "example": {
+          "value": "0:m9 0:m_maj7 0:m7 0:m6",
+          "first": 4801,
+          "last": 4890
+        }
+      }
+    },
+    "jazz/minor/B": {
+      "songs": 2668,
+      "roots": {
+        "unique": 5,
+        "top": [
+          {
+            "value": "5 10 3 8",
+            "n": 1072,
+            "share": 0.4017991,
+            "seed": 56
+          },
+          {
+            "value": "0 5 0 0",
+            "n": 757,
+            "share": 0.2837331,
+            "seed": 74
+          },
+          {
+            "value": "8 7 0 7",
+            "n": 619,
+            "share": 0.232009,
+            "seed": 51
+          }
+        ],
+        "repeats": 769,
+        "adjacent": 0.288339,
+        "sumP2": 0.299203,
+        "longest": 8,
+        "example": {
+          "value": "5 10 3 8",
+          "first": 701,
+          "last": 854
+        }
+      },
+      "chords": {
+        "unique": 5,
+        "top": [
+          {
+            "value": "5:m7 10:dom7 3:maj7 8:maj7",
+            "n": 1072,
+            "share": 0.4017991,
+            "seed": 56
+          },
+          {
+            "value": "0:m9 5:m9 0:m9 0:m11",
+            "n": 757,
+            "share": 0.2837331,
+            "seed": 74
+          },
+          {
+            "value": "8:maj9 7:dom7_sh5_sh9 0:m9 7:m7",
+            "n": 619,
+            "share": 0.232009,
+            "seed": 51
+          }
+        ],
+        "repeats": 769,
+        "adjacent": 0.288339,
+        "sumP2": 0.299203,
+        "longest": 8,
+        "example": {
+          "value": "5:m7 10:dom7 3:maj7 8:maj7",
+          "first": 701,
+          "last": 854
+        }
+      }
+    },
+    "jazz/minor/C": {
+      "songs": 3919,
+      "roots": {
+        "unique": 16,
+        "top": [
+          {
+            "value": "8 7 0 7",
+            "n": 853,
+            "share": 0.2176576,
+            "seed": 62
+          },
+          {
+            "value": "2 7 0 0",
+            "n": 669,
+            "share": 0.1707068,
+            "seed": 106
+          },
+          {
+            "value": "5 4 9 4",
+            "n": 502,
+            "share": 0.1280939,
+            "seed": 26
+          }
+        ],
+        "repeats": 464,
+        "adjacent": 0.1184278,
+        "sumP2": 0.1249718,
+        "longest": 4,
+        "example": {
+          "value": "8 7 0 7",
+          "first": 7992,
+          "last": 8015
+        }
+      },
+      "chords": {
+        "unique": 17,
+        "top": [
+          {
+            "value": "8:maj9 7:dom7_sh5_sh9 0:m9 7:m7",
+            "n": 853,
+            "share": 0.2176576,
+            "seed": 62
+          },
+          {
+            "value": "2:m7b5 7:h44_alt 0:m9 0:m6_9",
+            "n": 669,
+            "share": 0.1707068,
+            "seed": 106
+          },
+          {
+            "value": "5:maj9 4:dom7_sh5_sh9 9:m9 4:m7",
+            "n": 502,
+            "share": 0.1280939,
+            "seed": 26
+          }
+        ],
+        "repeats": 451,
+        "adjacent": 0.1151097,
+        "sumP2": 0.1210964,
+        "longest": 4,
+        "example": {
+          "value": "8:maj9 7:dom7_sh5_sh9 0:m9 7:m7",
+          "first": 7992,
+          "last": 8015
+        }
+      }
+    },
+    "pianosong/both/A": {
+      "songs": 10089,
+      "roots": {
+        "unique": 18,
+        "top": [
+          {
+            "value": "0 7 9 4",
+            "n": 1680,
+            "share": 0.166518,
+            "seed": 10
+          },
+          {
+            "value": "0 8 3 10",
+            "n": 1564,
+            "share": 0.1550203,
+            "seed": 4
+          },
+          {
+            "value": "0 10 8 7",
+            "n": 906,
+            "share": 0.0898008,
+            "seed": 23
+          }
+        ],
+        "repeats": 996,
+        "adjacent": 0.0987312,
+        "sumP2": 0.0950769,
+        "longest": 5,
+        "example": {
+          "value": "0 7 9 4",
+          "first": 29175,
+          "last": 29201
+        }
+      },
+      "chords": {
+        "unique": 22,
+        "top": [
+          {
+            "value": "0:m9 10:add9 8:maj9 7:dom7sus4",
+            "n": 906,
+            "share": 0.0898008,
+            "seed": 23
+          },
+          {
+            "value": "0:m9 8:maj9 3:maj9 10:add9",
+            "n": 869,
+            "share": 0.0861334,
+            "seed": 4
+          },
+          {
+            "value": "0:m9 0:m7 8:maj9 3:add9",
+            "n": 852,
+            "share": 0.0844484,
+            "seed": 14
+          }
+        ],
+        "repeats": 722,
+        "adjacent": 0.0715702,
+        "sumP2": 0.0681801,
+        "longest": 5,
+        "example": {
+          "value": "0:m9 10:add9 8:maj9 7:dom7sus4",
+          "first": 44909,
+          "last": 44921
+        }
+      }
+    },
+    "pianosong/both/B": {
+      "songs": 10089,
+      "roots": {
+        "unique": 25,
+        "top": [
+          {
+            "value": "5 8 7 0",
+            "n": 1066,
+            "share": 0.1056596,
+            "seed": 14
+          },
+          {
+            "value": "8 10 0 3",
+            "n": 919,
+            "share": 0.0910893,
+            "seed": 5
+          },
+          {
+            "value": "5 7 4 9",
+            "n": 878,
+            "share": 0.0870255,
+            "seed": 32
+          }
+        ],
+        "repeats": 553,
+        "adjacent": 0.0548176,
+        "sumP2": 0.0567374,
+        "longest": 4,
+        "example": {
+          "value": "5 8 7 0",
+          "first": 8140,
+          "last": 8159
+        }
+      },
+      "chords": {
+        "unique": 37,
+        "top": [
+          {
+            "value": "5:madd9 8:add9 7:dom7 0:madd9",
+            "n": 1066,
+            "share": 0.1056596,
+            "seed": 14
+          },
+          {
+            "value": "8:maj9 10:add9 0:m9 3:add9",
+            "n": 919,
+            "share": 0.0910893,
+            "seed": 5
+          },
+          {
+            "value": "5:maj9 7:dom9sus4 2:m7 7:dom7_b13",
+            "n": 606,
+            "share": 0.0600654,
+            "seed": 65
+          }
+        ],
+        "repeats": 426,
+        "adjacent": 0.0422284,
+        "sumP2": 0.0436205,
+        "longest": 4,
+        "example": {
+          "value": "5:madd9 8:add9 7:dom7 0:madd9",
+          "first": 8140,
+          "last": 8159
+        }
+      }
+    },
+    "pianosong/both/C": {
+      "songs": 10089,
+      "roots": {
+        "unique": 32,
+        "top": [
+          {
+            "value": "8 10 0 3",
+            "n": 1546,
+            "share": 0.1532362,
+            "seed": 4
+          },
+          {
+            "value": "5 4 9 2",
+            "n": 894,
+            "share": 0.0886114,
+            "seed": 147
+          },
+          {
+            "value": "2 5 8 7",
+            "n": 891,
+            "share": 0.088314,
+            "seed": 29
+          }
+        ],
+        "repeats": 584,
+        "adjacent": 0.0578906,
+        "sumP2": 0.0582759,
+        "longest": 4,
+        "example": {
+          "value": "8 10 0 3",
+          "first": 25048,
+          "last": 25059
+        }
+      },
+      "chords": {
+        "unique": 44,
+        "top": [
+          {
+            "value": "8:maj9 10:add9 0:m9 3:add9",
+            "n": 1546,
+            "share": 0.1532362,
+            "seed": 4
+          },
+          {
+            "value": "2:m9 5:maj9 8:maj9 7:dom9sus4",
+            "n": 891,
+            "share": 0.088314,
+            "seed": 29
+          },
+          {
+            "value": "7:m9 10:maj9 2:m9 0:dom9sus4",
+            "n": 555,
+            "share": 0.0550104,
+            "seed": 173
+          }
+        ],
+        "repeats": 521,
+        "adjacent": 0.0516455,
+        "sumP2": 0.0527404,
+        "longest": 4,
+        "example": {
+          "value": "8:maj9 10:add9 0:m9 3:add9",
+          "first": 25048,
+          "last": 25059
+        }
+      }
+    },
+    "pianosong/major/A": {
+      "songs": 6074,
+      "roots": {
+        "unique": 14,
+        "top": [
+          {
+            "value": "0 7 9 4",
+            "n": 1680,
+            "share": 0.2765887,
+            "seed": 10
+          },
+          {
+            "value": "0 2 0 5",
+            "n": 812,
+            "share": 0.1336846,
+            "seed": 7
+          },
+          {
+            "value": "0 5 9 7",
+            "n": 718,
+            "share": 0.1182088,
+            "seed": 124
+          }
+        ],
+        "repeats": 879,
+        "adjacent": 0.144739,
+        "sumP2": 0.141071,
+        "longest": 6,
+        "example": {
+          "value": "0 7 9 4",
+          "first": 19534,
+          "last": 19549
+        }
+      },
+      "chords": {
+        "unique": 17,
+        "top": [
+          {
+            "value": "0:add9 7:sus2 9:m9 4:m7",
+            "n": 842,
+            "share": 0.1386236,
+            "seed": 10
+          },
+          {
+            "value": "0:add9 7:add9_paren 9:m9 4:m7",
+            "n": 838,
+            "share": 0.1379651,
+            "seed": 69
+          },
+          {
+            "value": "0:add9 2:m9 0:add9 5:maj9",
+            "n": 812,
+            "share": 0.1336846,
+            "seed": 7
+          }
+        ],
+        "repeats": 633,
+        "adjacent": 0.1042318,
+        "sumP2": 0.0996039,
+        "longest": 4,
+        "example": {
+          "value": "0:maj9 7:dom9sus4 9:m9 5:maj9",
+          "first": 4920,
+          "last": 4936
+        }
+      }
+    },
+    "pianosong/major/B": {
+      "songs": 6074,
+      "roots": {
+        "unique": 18,
+        "top": [
+          {
+            "value": "5 7 4 9",
+            "n": 878,
+            "share": 0.1445505,
+            "seed": 32
+          },
+          {
+            "value": "5 0 7 9",
+            "n": 710,
+            "share": 0.1168917,
+            "seed": 7
+          },
+          {
+            "value": "5 7 2 7",
+            "n": 606,
+            "share": 0.0997695,
+            "seed": 65
+          }
+        ],
+        "repeats": 461,
+        "adjacent": 0.0759098,
+        "sumP2": 0.0781324,
+        "longest": 4,
+        "example": {
+          "value": "5 7 4 9",
+          "first": 30112,
+          "last": 30124
+        }
+      },
+      "chords": {
+        "unique": 25,
+        "top": [
+          {
+            "value": "5:maj9 7:dom9sus4 2:m7 7:dom7_b13",
+            "n": 606,
+            "share": 0.0997695,
+            "seed": 65
+          },
+          {
+            "value": "9:m9 7:add9 5:maj9_sh11 4:dom7b9",
+            "n": 510,
+            "share": 0.0839644,
+            "seed": 185
+          },
+          {
+            "value": "5:maj9 0:add9 7:sus2 9:m9",
+            "n": 382,
+            "share": 0.062891,
+            "seed": 147
+          }
+        ],
+        "repeats": 319,
+        "adjacent": 0.0525276,
+        "sumP2": 0.0530907,
+        "longest": 3,
+        "example": {
+          "value": "5:maj9 7:dom9sus4 2:m7 7:dom7_b13",
+          "first": 4860,
+          "last": 4873
+        }
+      }
+    },
+    "pianosong/major/C": {
+      "songs": 6074,
+      "roots": {
+        "unique": 17,
+        "top": [
+          {
+            "value": "5 4 9 2",
+            "n": 894,
+            "share": 0.1471847,
+            "seed": 147
+          },
+          {
+            "value": "2 5 8 7",
+            "n": 891,
+            "share": 0.1466908,
+            "seed": 29
+          },
+          {
+            "value": "7 10 2 0",
+            "n": 555,
+            "share": 0.0913731,
+            "seed": 173
+          }
+        ],
+        "repeats": 503,
+        "adjacent": 0.0828256,
+        "sumP2": 0.0807588,
+        "longest": 4,
+        "example": {
+          "value": "5 4 9 2",
+          "first": 2806,
+          "last": 2819
+        }
+      },
+      "chords": {
+        "unique": 26,
+        "top": [
+          {
+            "value": "2:m9 5:maj9 8:maj9 7:dom9sus4",
+            "n": 891,
+            "share": 0.1466908,
+            "seed": 29
+          },
+          {
+            "value": "7:m9 10:maj9 2:m9 0:dom9sus4",
+            "n": 555,
+            "share": 0.0913731,
+            "seed": 173
+          },
+          {
+            "value": "5:maj9 4:m7 9:m9 2:m9",
+            "n": 460,
+            "share": 0.0757326,
+            "seed": 454
+          }
+        ],
+        "repeats": 403,
+        "adjacent": 0.0663593,
+        "sumP2": 0.0657003,
+        "longest": 4,
+        "example": {
+          "value": "2:m9 5:maj9 8:maj9 7:dom9sus4",
+          "first": 6975,
+          "last": 6989
+        }
+      }
+    },
+    "pianosong/minor/A": {
+      "songs": 4015,
+      "roots": {
+        "unique": 4,
+        "top": [
+          {
+            "value": "0 8 3 10",
+            "n": 1564,
+            "share": 0.3895392,
+            "seed": 4
+          },
+          {
+            "value": "0 10 8 7",
+            "n": 906,
+            "share": 0.2256538,
+            "seed": 23
+          },
+          {
+            "value": "0 0 8 3",
+            "n": 852,
+            "share": 0.2122042,
+            "seed": 14
+          }
+        ],
+        "repeats": 1067,
+        "adjacent": 0.2658196,
+        "sumP2": 0.2774828,
+        "longest": 10,
+        "example": {
+          "value": "0 8 3 10",
+          "first": 25231,
+          "last": 25319
+        }
+      },
+      "chords": {
+        "unique": 5,
+        "top": [
+          {
+            "value": "0:m9 10:add9 8:maj9 7:dom7sus4",
+            "n": 906,
+            "share": 0.2256538,
+            "seed": 23
+          },
+          {
+            "value": "0:m9 8:maj9 3:maj9 10:add9",
+            "n": 869,
+            "share": 0.2164384,
+            "seed": 4
+          },
+          {
+            "value": "0:m9 0:m7 8:maj9 3:add9",
+            "n": 852,
+            "share": 0.2122042,
+            "seed": 14
+          }
+        ],
+        "repeats": 755,
+        "adjacent": 0.1880917,
+        "sumP2": 0.2025515,
+        "longest": 7,
+        "example": {
+          "value": "0:m9 8:maj9 3:maj9 10:add9",
+          "first": 25233,
+          "last": 25297
+        }
+      }
+    },
+    "pianosong/minor/B": {
+      "songs": 4015,
+      "roots": {
+        "unique": 8,
+        "top": [
+          {
+            "value": "5 8 7 0",
+            "n": 1066,
+            "share": 0.2655044,
+            "seed": 14
+          },
+          {
+            "value": "8 10 0 3",
+            "n": 919,
+            "share": 0.2288917,
+            "seed": 5
+          },
+          {
+            "value": "0 5 10 3",
+            "n": 486,
+            "share": 0.1210461,
+            "seed": 57
+          }
+        ],
+        "repeats": 656,
+        "adjacent": 0.163428,
+        "sumP2": 0.168827,
+        "longest": 7,
+        "example": {
+          "value": "5 8 7 0",
+          "first": 8070,
+          "last": 8195
+        }
+      },
+      "chords": {
+        "unique": 12,
+        "top": [
+          {
+            "value": "5:madd9 8:add9 7:dom7 0:madd9",
+            "n": 1066,
+            "share": 0.2655044,
+            "seed": 14
+          },
+          {
+            "value": "8:maj9 10:add9 0:m9 3:add9",
+            "n": 919,
+            "share": 0.2288917,
+            "seed": 5
+          },
+          {
+            "value": "0:m9 8:maj9 5:m9 1:maj7_sh11",
+            "n": 384,
+            "share": 0.0956413,
+            "seed": 254
+          }
+        ],
+        "repeats": 597,
+        "adjacent": 0.1487294,
+        "sumP2": 0.1539268,
+        "longest": 7,
+        "example": {
+          "value": "5:madd9 8:add9 7:dom7 0:madd9",
+          "first": 8070,
+          "last": 8195
+        }
+      }
+    },
+    "pianosong/minor/C": {
+      "songs": 4015,
+      "roots": {
+        "unique": 15,
+        "top": [
+          {
+            "value": "8 10 0 3",
+            "n": 1546,
+            "share": 0.385056,
+            "seed": 4
+          },
+          {
+            "value": "0 3 10 7",
+            "n": 347,
+            "share": 0.0864259,
+            "seed": 121
+          },
+          {
+            "value": "10 1 0 5",
+            "n": 303,
+            "share": 0.075467,
+            "seed": 5
+          }
+        ],
+        "repeats": 732,
+        "adjacent": 0.1823617,
+        "sumP2": 0.1831432,
+        "longest": 8,
+        "example": {
+          "value": "8 10 0 3",
+          "first": 20190,
+          "last": 20307
+        }
+      },
+      "chords": {
+        "unique": 18,
+        "top": [
+          {
+            "value": "8:maj9 10:add9 0:m9 3:add9",
+            "n": 1546,
+            "share": 0.385056,
+            "seed": 4
+          },
+          {
+            "value": "0:m6_9 3:add9 10:add9 7:dom7sus4",
+            "n": 347,
+            "share": 0.0864259,
+            "seed": 121
+          },
+          {
+            "value": "10:madd9 1:add9 0:dom7 5:madd9",
+            "n": 303,
+            "share": 0.075467,
+            "seed": 5
+          }
+        ],
+        "repeats": 732,
+        "adjacent": 0.1823617,
+        "sumP2": 0.1826541,
+        "longest": 8,
+        "example": {
+          "value": "8:maj9 10:add9 0:m9 3:add9",
+          "first": 20190,
+          "last": 20307
+        }
+      }
+    },
+    "pop/both/A": {
+      "songs": 10020,
+      "roots": {
+        "unique": 21,
+        "top": [
+          {
+            "value": "0 7 9 4",
+            "n": 1388,
+            "share": 0.138523,
+            "seed": 44
+          },
+          {
+            "value": "0 8 3 10",
+            "n": 1180,
+            "share": 0.1177645,
+            "seed": 71
+          },
+          {
+            "value": "0 9 8 10",
+            "n": 858,
+            "share": 0.0856287,
+            "seed": 68
+          }
+        ],
+        "repeats": 741,
+        "adjacent": 0.0739595,
+        "sumP2": 0.0760139,
+        "longest": 5,
+        "example": {
+          "value": "0 7 9 4",
+          "first": 28555,
+          "last": 28572
+        }
+      },
+      "chords": {
+        "unique": 29,
+        "top": [
+          {
+            "value": "0:add9 7:sus2 9:m9 4:m7",
+            "n": 715,
+            "share": 0.0713573,
+            "seed": 108
+          },
+          {
+            "value": "0:add9 2:m9 0:add9 5:maj9",
+            "n": 708,
+            "share": 0.0706587,
+            "seed": 1
+          },
+          {
+            "value": "0:m9 7:m7 8:maj9 10:add9",
+            "n": 696,
+            "share": 0.0694611,
+            "seed": 17
+          }
+        ],
+        "repeats": 525,
+        "adjacent": 0.0524004,
+        "sumP2": 0.054382,
+        "longest": 5,
+        "example": {
+          "value": "0:add9 7:sus2 9:m9 4:m7",
+          "first": 28555,
+          "last": 28572
+        }
+      }
+    },
+    "pop/both/B": {
+      "songs": 10020,
+      "roots": {
+        "unique": 29,
+        "top": [
+          {
+            "value": "5 7 4 9",
+            "n": 1069,
+            "share": 0.1066866,
+            "seed": 58
+          },
+          {
+            "value": "5 8 7 0",
+            "n": 927,
+            "share": 0.092515,
+            "seed": 2
+          },
+          {
+            "value": "8 10 0 3",
+            "n": 898,
+            "share": 0.0896208,
+            "seed": 17
+          }
+        ],
+        "repeats": 533,
+        "adjacent": 0.0531989,
+        "sumP2": 0.0546276,
+        "longest": 4,
+        "example": {
+          "value": "5 8 7 0",
+          "first": 4729,
+          "last": 4748
+        }
+      },
+      "chords": {
+        "unique": 42,
+        "top": [
+          {
+            "value": "5:madd9 8:add9 7:dom7 0:madd9",
+            "n": 927,
+            "share": 0.092515,
+            "seed": 2
+          },
+          {
+            "value": "8:maj9 10:add9 0:m9 3:add9",
+            "n": 898,
+            "share": 0.0896208,
+            "seed": 17
+          },
+          {
+            "value": "5:maj9 7:dom9sus4 2:m7 7:dom7_b13",
+            "n": 569,
+            "share": 0.0567864,
+            "seed": 8
+          }
+        ],
+        "repeats": 398,
+        "adjacent": 0.0397245,
+        "sumP2": 0.0427459,
+        "longest": 4,
+        "example": {
+          "value": "5:madd9 8:add9 7:dom7 0:madd9",
+          "first": 4729,
+          "last": 4748
+        }
+      }
+    },
+    "pop/both/C": {
+      "songs": 10020,
+      "roots": {
+        "unique": 30,
+        "top": [
+          {
+            "value": "8 10 0 3",
+            "n": 1468,
+            "share": 0.146507,
+            "seed": 71
+          },
+          {
+            "value": "2 5 8 7",
+            "n": 1087,
+            "share": 0.108483,
+            "seed": 47
+          },
+          {
+            "value": "5 4 9 2",
+            "n": 803,
+            "share": 0.0801397,
+            "seed": 34
+          }
+        ],
+        "repeats": 603,
+        "adjacent": 0.0601856,
+        "sumP2": 0.061375,
+        "longest": 5,
+        "example": {
+          "value": "8 10 0 3",
+          "first": 45246,
+          "last": 45259
+        }
+      },
+      "chords": {
+        "unique": 43,
+        "top": [
+          {
+            "value": "8:maj9 10:add9 0:m9 3:add9",
+            "n": 1468,
+            "share": 0.146507,
+            "seed": 71
+          },
+          {
+            "value": "2:m9 5:maj9 8:maj9 7:dom9sus4",
+            "n": 1087,
+            "share": 0.108483,
+            "seed": 47
+          },
+          {
+            "value": "5:maj9 4:dom7_alt 9:m9 7:m7",
+            "n": 641,
+            "share": 0.0639721,
+            "seed": 53
+          }
+        ],
+        "repeats": 557,
+        "adjacent": 0.0555944,
+        "sumP2": 0.05699,
+        "longest": 5,
+        "example": {
+          "value": "8:maj9 10:add9 0:m9 3:add9",
+          "first": 45246,
+          "last": 45259
+        }
+      }
+    },
+    "pop/major/A": {
+      "songs": 6569,
+      "roots": {
+        "unique": 16,
+        "top": [
+          {
+            "value": "0 7 9 4",
+            "n": 1388,
+            "share": 0.2112955,
+            "seed": 44
+          },
+          {
+            "value": "0 9 8 10",
+            "n": 858,
+            "share": 0.1306135,
+            "seed": 68
+          },
+          {
+            "value": "0 2 0 5",
+            "n": 708,
+            "share": 0.107779,
+            "seed": 1
+          }
+        ],
+        "repeats": 766,
+        "adjacent": 0.1166261,
+        "sumP2": 0.112063,
+        "longest": 6,
+        "example": {
+          "value": "0 7 9 4",
+          "first": 27561,
+          "last": 27616
+        }
+      },
+      "chords": {
+        "unique": 23,
+        "top": [
+          {
+            "value": "0:add9 7:sus2 9:m9 4:m7",
+            "n": 715,
+            "share": 0.1088446,
+            "seed": 108
+          },
+          {
+            "value": "0:add9 2:m9 0:add9 5:maj9",
+            "n": 708,
+            "share": 0.107779,
+            "seed": 1
+          },
+          {
+            "value": "0:add9 7:add9_paren 9:m9 4:m7",
+            "n": 673,
+            "share": 0.1024509,
+            "seed": 44
+          }
+        ],
+        "repeats": 521,
+        "adjacent": 0.079324,
+        "sumP2": 0.0777457,
+        "longest": 5,
+        "example": {
+          "value": "0:add9 7:sus2 9:m9 4:m7",
+          "first": 28555,
+          "last": 28572
+        }
+      }
+    },
+    "pop/major/B": {
+      "songs": 6569,
+      "roots": {
+        "unique": 20,
+        "top": [
+          {
+            "value": "5 7 4 9",
+            "n": 1069,
+            "share": 0.1627341,
+            "seed": 58
+          },
+          {
+            "value": "5 0 7 9",
+            "n": 671,
+            "share": 0.1021464,
+            "seed": 68
+          },
+          {
+            "value": "5 7 2 7",
+            "n": 569,
+            "share": 0.086619,
+            "seed": 8
+          }
+        ],
+        "repeats": 513,
+        "adjacent": 0.078106,
+        "sumP2": 0.0782147,
+        "longest": 4,
+        "example": {
+          "value": "5 7 4 9",
+          "first": 10446,
+          "last": 10455
+        }
+      },
+      "chords": {
+        "unique": 29,
+        "top": [
+          {
+            "value": "5:maj9 7:dom9sus4 2:m7 7:dom7_b13",
+            "n": 569,
+            "share": 0.086619,
+            "seed": 8
+          },
+          {
+            "value": "9:m9 7:add9 5:maj9_sh11 4:dom7b9",
+            "n": 566,
+            "share": 0.0861623,
+            "seed": 44
+          },
+          {
+            "value": "5:maj9 7:add9_paren 4:m7 9:m9",
+            "n": 545,
+            "share": 0.0829654,
+            "seed": 58
+          }
+        ],
+        "repeats": 340,
+        "adjacent": 0.0517661,
+        "sumP2": 0.0539909,
+        "longest": 4,
+        "example": {
+          "value": "5:maj9 4:dom7_alt 9:m9 7:m7",
+          "first": 36671,
+          "last": 36682
+        }
+      }
+    },
+    "pop/major/C": {
+      "songs": 6569,
+      "roots": {
+        "unique": 19,
+        "top": [
+          {
+            "value": "2 5 8 7",
+            "n": 1087,
+            "share": 0.1654742,
+            "seed": 47
+          },
+          {
+            "value": "5 4 9 2",
+            "n": 803,
+            "share": 0.1222408,
+            "seed": 34
+          },
+          {
+            "value": "5 4 9 7",
+            "n": 641,
+            "share": 0.0975795,
+            "seed": 53
+          }
+        ],
+        "repeats": 531,
+        "adjacent": 0.0808465,
+        "sumP2": 0.0806984,
+        "longest": 4,
+        "example": {
+          "value": "7 10 2 0",
+          "first": 11993,
+          "last": 12019
+        }
+      },
+      "chords": {
+        "unique": 28,
+        "top": [
+          {
+            "value": "2:m9 5:maj9 8:maj9 7:dom9sus4",
+            "n": 1087,
+            "share": 0.1654742,
+            "seed": 47
+          },
+          {
+            "value": "5:maj9 4:dom7_alt 9:m9 7:m7",
+            "n": 641,
+            "share": 0.0975795,
+            "seed": 53
+          },
+          {
+            "value": "5:maj9 7:dom9sus4 4:m7 8:maj9",
+            "n": 519,
+            "share": 0.0790075,
+            "seed": 103
+          }
+        ],
+        "repeats": 474,
+        "adjacent": 0.0721681,
+        "sumP2": 0.0710958,
+        "longest": 4,
+        "example": {
+          "value": "7:m9 10:maj9 2:m9 0:dom9sus4",
+          "first": 11993,
+          "last": 12019
+        }
+      }
+    },
+    "pop/minor/A": {
+      "songs": 3451,
+      "roots": {
+        "unique": 5,
+        "top": [
+          {
+            "value": "0 8 3 10",
+            "n": 1180,
+            "share": 0.3419299,
+            "seed": 71
+          },
+          {
+            "value": "0 7 8 10",
+            "n": 696,
+            "share": 0.2016807,
+            "seed": 17
+          },
+          {
+            "value": "0 10 8 7",
+            "n": 658,
+            "share": 0.1906694,
+            "seed": 49
+          }
+        ],
+        "repeats": 831,
+        "adjacent": 0.2408696,
+        "sumP2": 0.2347817,
+        "longest": 7,
+        "example": {
+          "value": "0 8 3 10",
+          "first": 9799,
+          "last": 9866
+        }
+      },
+      "chords": {
+        "unique": 6,
+        "top": [
+          {
+            "value": "0:m9 7:m7 8:maj9 10:add9",
+            "n": 696,
+            "share": 0.2016807,
+            "seed": 17
+          },
+          {
+            "value": "0:m9 10:add9 8:maj9 7:dom7sus4",
+            "n": 658,
+            "share": 0.1906694,
+            "seed": 49
+          },
+          {
+            "value": "0:m9 8:maj9 3:maj9 10:add9",
+            "n": 641,
+            "share": 0.1857433,
+            "seed": 132
+          }
+        ],
+        "repeats": 619,
+        "adjacent": 0.1794203,
+        "sumP2": 0.1767604,
+        "longest": 6,
+        "example": {
+          "value": "0:m9 8:maj9 3:maj9 10:add9",
+          "first": 12179,
+          "last": 12245
+        }
+      }
+    },
+    "pop/minor/B": {
+      "songs": 3451,
+      "roots": {
+        "unique": 9,
+        "top": [
+          {
+            "value": "5 8 7 0",
+            "n": 927,
+            "share": 0.2686178,
+            "seed": 2
+          },
+          {
+            "value": "8 10 0 3",
+            "n": 898,
+            "share": 0.2602144,
+            "seed": 17
+          },
+          {
+            "value": "0 8 3 10",
+            "n": 378,
+            "share": 0.1095335,
+            "seed": 19
+          }
+        ],
+        "repeats": 604,
+        "adjacent": 0.1750725,
+        "sumP2": 0.1771316,
+        "longest": 6,
+        "example": {
+          "value": "5 8 7 0",
+          "first": 9495,
+          "last": 9645
+        }
+      },
+      "chords": {
+        "unique": 13,
+        "top": [
+          {
+            "value": "5:madd9 8:add9 7:dom7 0:madd9",
+            "n": 927,
+            "share": 0.2686178,
+            "seed": 2
+          },
+          {
+            "value": "8:maj9 10:add9 0:m9 3:add9",
+            "n": 898,
+            "share": 0.2602144,
+            "seed": 17
+          },
+          {
+            "value": "0:m7 5:m9 2:dom9 7:dom7_b13",
+            "n": 258,
+            "share": 0.0747609,
+            "seed": 77
+          }
+        ],
+        "repeats": 572,
+        "adjacent": 0.1657971,
+        "sumP2": 0.1647362,
+        "longest": 6,
+        "example": {
+          "value": "5:madd9 8:add9 7:dom7 0:madd9",
+          "first": 9495,
+          "last": 9645
+        }
+      }
+    },
+    "pop/minor/C": {
+      "songs": 3451,
+      "roots": {
+        "unique": 11,
+        "top": [
+          {
+            "value": "8 10 0 3",
+            "n": 1468,
+            "share": 0.4253839,
+            "seed": 71
+          },
+          {
+            "value": "5 8 7 0",
+            "n": 390,
+            "share": 0.1130107,
+            "seed": 49
+          },
+          {
+            "value": "0 5 2 7",
+            "n": 327,
+            "share": 0.0947551,
+            "seed": 2
+          }
+        ],
+        "repeats": 766,
+        "adjacent": 0.222029,
+        "sumP2": 0.2250153,
+        "longest": 9,
+        "example": {
+          "value": "8 10 0 3",
+          "first": 2743,
+          "last": 2881
+        }
+      },
+      "chords": {
+        "unique": 15,
+        "top": [
+          {
+            "value": "8:maj9 10:add9 0:m9 3:add9",
+            "n": 1468,
+            "share": 0.4253839,
+            "seed": 71
+          },
+          {
+            "value": "5:madd9 8:add9 7:dom7 0:madd9",
+            "n": 390,
+            "share": 0.1130107,
+            "seed": 49
+          },
+          {
+            "value": "0:m7 5:m9 2:dom9 7:dom7_b13",
+            "n": 327,
+            "share": 0.0947551,
+            "seed": 2
+          }
+        ],
+        "repeats": 752,
+        "adjacent": 0.217971,
+        "sumP2": 0.2228415,
+        "longest": 9,
+        "example": {
+          "value": "8:maj9 10:add9 0:m9 3:add9",
+          "first": 2743,
+          "last": 2881
+        }
+      }
+    },
+    "rnb/both/A": {
+      "songs": 10191,
+      "roots": {
+        "unique": 23,
+        "top": [
+          {
+            "value": "0 5 10 3",
+            "n": 1458,
+            "share": 0.1430674,
+            "seed": 96
+          },
+          {
+            "value": "2 7 0 9",
+            "n": 886,
+            "share": 0.0869395,
+            "seed": 16
+          },
+          {
+            "value": "0 8 5 7",
+            "n": 827,
+            "share": 0.08115,
+            "seed": 31
+          }
+        ],
+        "repeats": 684,
+        "adjacent": 0.0671246,
+        "sumP2": 0.0696452,
+        "longest": 4,
+        "example": {
+          "value": "0 5 10 3",
+          "first": 22859,
+          "last": 22869
+        }
+      },
+      "chords": {
+        "unique": 30,
+        "top": [
+          {
+            "value": "0:m9 5:m9 10:full_dom13 3:maj9",
+            "n": 805,
+            "share": 0.0789913,
+            "seed": 96
+          },
+          {
+            "value": "0:m9 7:m7 8:maj9 10:add9",
+            "n": 754,
+            "share": 0.0739869,
+            "seed": 141
+          },
+          {
+            "value": "0:m9 8:maj9 3:maj9 10:add9",
+            "n": 694,
+            "share": 0.0680993,
+            "seed": 12
+          }
+        ],
+        "repeats": 494,
+        "adjacent": 0.0484789,
+        "sumP2": 0.0493561,
+        "longest": 4,
+        "example": {
+          "value": "0:maj9 4:m7 8:maj9 5:maj9",
+          "first": 31271,
+          "last": 31281
+        }
+      }
+    },
+    "rnb/both/B": {
+      "songs": 10191,
+      "roots": {
+        "unique": 23,
+        "top": [
+          {
+            "value": "5 7 8 0",
+            "n": 1149,
+            "share": 0.1127465,
+            "seed": 66
+          },
+          {
+            "value": "8 7 0 7",
+            "n": 1072,
+            "share": 0.1051909,
+            "seed": 12
+          },
+          {
+            "value": "5 7 8 7",
+            "n": 1044,
+            "share": 0.1024433,
+            "seed": 40
+          }
+        ],
+        "repeats": 679,
+        "adjacent": 0.066634,
+        "sumP2": 0.0660249,
+        "longest": 4,
+        "example": {
+          "value": "8 7 0 7",
+          "first": 5973,
+          "last": 5981
+        }
+      },
+      "chords": {
+        "unique": 32,
+        "top": [
+          {
+            "value": "5:m9 7:m7 8:maj9 0:m9",
+            "n": 1149,
+            "share": 0.1127465,
+            "seed": 66
+          },
+          {
+            "value": "8:maj9 7:dom7_sh5_sh9 0:m9 7:m7",
+            "n": 1072,
+            "share": 0.1051909,
+            "seed": 12
+          },
+          {
+            "value": "5:m7 7:m7 8:maj9 7:m7",
+            "n": 1035,
+            "share": 0.1015602,
+            "seed": 40
+          }
+        ],
+        "repeats": 587,
+        "adjacent": 0.0576055,
+        "sumP2": 0.0563677,
+        "longest": 4,
+        "example": {
+          "value": "8:maj9 7:dom7_sh5_sh9 0:m9 7:m7",
+          "first": 5973,
+          "last": 5981
+        }
+      }
+    },
+    "rnb/both/C": {
+      "songs": 10191,
+      "roots": {
+        "unique": 39,
+        "top": [
+          {
+            "value": "8 7 0 7",
+            "n": 1092,
+            "share": 0.1071534,
+            "seed": 141
+          },
+          {
+            "value": "5 4 9 7",
+            "n": 854,
+            "share": 0.0837994,
+            "seed": 119
+          },
+          {
+            "value": "5 7 8 0",
+            "n": 775,
+            "share": 0.0760475,
+            "seed": 85
+          }
+        ],
+        "repeats": 528,
+        "adjacent": 0.0518155,
+        "sumP2": 0.0518293,
+        "longest": 3,
+        "example": {
+          "value": "5 4 9 7",
+          "first": 3120,
+          "last": 3123
+        }
+      },
+      "chords": {
+        "unique": 50,
+        "top": [
+          {
+            "value": "8:maj9 7:dom7_sh5_sh9 0:m9 7:m7",
+            "n": 1092,
+            "share": 0.1071534,
+            "seed": 141
+          },
+          {
+            "value": "5:m9 7:m7 8:maj9 0:m9",
+            "n": 775,
+            "share": 0.0760475,
+            "seed": 85
+          },
+          {
+            "value": "5:maj9 4:dom7_sh5_sh9 9:m9 4:m7",
+            "n": 701,
+            "share": 0.0687862,
+            "seed": 161
+          }
+        ],
+        "repeats": 465,
+        "adjacent": 0.045633,
+        "sumP2": 0.0450577,
+        "longest": 3,
+        "example": {
+          "value": "5:maj9 4:dom7_sh5_sh9 9:m11 7:dom9sus4",
+          "first": 3120,
+          "last": 3123
+        }
+      }
+    },
+    "rnb/major/A": {
+      "songs": 5067,
+      "roots": {
+        "unique": 14,
+        "top": [
+          {
+            "value": "2 7 0 9",
+            "n": 886,
+            "share": 0.1748569,
+            "seed": 16
+          },
+          {
+            "value": "2 7 4 9",
+            "n": 714,
+            "share": 0.1409118,
+            "seed": 41
+          },
+          {
+            "value": "5 7 4 9",
+            "n": 683,
+            "share": 0.1347938,
+            "seed": 25
+          }
+        ],
+        "repeats": 554,
+        "adjacent": 0.1093565,
+        "sumP2": 0.1111177,
+        "longest": 5,
+        "example": {
+          "value": "2 7 0 9",
+          "first": 44944,
+          "last": 44984
+        }
+      },
+      "chords": {
+        "unique": 19,
+        "top": [
+          {
+            "value": "2:m9 7:full_dom13 4:m7 9:m9",
+            "n": 611,
+            "share": 0.1205842,
+            "seed": 41
+          },
+          {
+            "value": "2:m9 7:full_dom13 0:maj9 9:m9",
+            "n": 599,
+            "share": 0.1182159,
+            "seed": 130
+          },
+          {
+            "value": "0:maj9 4:m7 8:maj9 5:maj9",
+            "n": 520,
+            "share": 0.1026248,
+            "seed": 36
+          }
+        ],
+        "repeats": 416,
+        "adjacent": 0.0821161,
+        "sumP2": 0.0819868,
+        "longest": 5,
+        "example": {
+          "value": "2:m9 7:full_dom13 0:maj9 9:m9",
+          "first": 44944,
+          "last": 44984
+        }
+      }
+    },
+    "rnb/major/B": {
+      "songs": 5067,
+      "roots": {
+        "unique": 14,
+        "top": [
+          {
+            "value": "5 4 9 7",
+            "n": 624,
+            "share": 0.1231498,
+            "seed": 36
+          },
+          {
+            "value": "2 7 0 9",
+            "n": 535,
+            "share": 0.1055852,
+            "seed": 260
+          },
+          {
+            "value": "0 5 5 0",
+            "n": 503,
+            "share": 0.0992698,
+            "seed": 25
+          }
+        ],
+        "repeats": 442,
+        "adjacent": 0.0872483,
+        "sumP2": 0.0877198,
+        "longest": 4,
+        "example": {
+          "value": "0 5 5 0",
+          "first": 18970,
+          "last": 18991
+        }
+      },
+      "chords": {
+        "unique": 19,
+        "top": [
+          {
+            "value": "0:maj9 5:maj9 5:m9 0:maj9",
+            "n": 503,
+            "share": 0.0992698,
+            "seed": 25
+          },
+          {
+            "value": "0:maj9 4:dom7_sh9 9:m9 2:m9",
+            "n": 489,
+            "share": 0.0965068,
+            "seed": 16
+          },
+          {
+            "value": "0:maj9 9:m9 5:maj9 5:m9",
+            "n": 484,
+            "share": 0.09552,
+            "seed": 101
+          }
+        ],
+        "repeats": 356,
+        "adjacent": 0.0702724,
+        "sumP2": 0.0707306,
+        "longest": 4,
+        "example": {
+          "value": "0:maj9 5:maj9 5:m9 0:maj9",
+          "first": 18970,
+          "last": 18991
+        }
+      }
+    },
+    "rnb/major/C": {
+      "songs": 5067,
+      "roots": {
+        "unique": 25,
+        "top": [
+          {
+            "value": "5 4 9 7",
+            "n": 854,
+            "share": 0.1685415,
+            "seed": 119
+          },
+          {
+            "value": "10 9 2 0",
+            "n": 658,
+            "share": 0.1298599,
+            "seed": 30
+          },
+          {
+            "value": "2 4 5 10",
+            "n": 594,
+            "share": 0.1172291,
+            "seed": 73
+          }
+        ],
+        "repeats": 445,
+        "adjacent": 0.0878405,
+        "sumP2": 0.0924924,
+        "longest": 5,
+        "example": {
+          "value": "5 4 9 7",
+          "first": 3103,
+          "last": 3129
+        }
+      },
+      "chords": {
+        "unique": 34,
+        "top": [
+          {
+            "value": "2:m11 4:m11 5:m11 10:dom9_sh11",
+            "n": 594,
+            "share": 0.1172291,
+            "seed": 73
+          },
+          {
+            "value": "5:maj9 5:maj9 0:maj9 0:maj9",
+            "n": 569,
+            "share": 0.1122952,
+            "seed": 158
+          },
+          {
+            "value": "5:maj9 4:dom7_alt 9:m9 7:m7",
+            "n": 431,
+            "share": 0.0850602,
+            "seed": 181
+          }
+        ],
+        "repeats": 315,
+        "adjacent": 0.0621792,
+        "sumP2": 0.0652224,
+        "longest": 4,
+        "example": {
+          "value": "5:maj9 4:dom7_sh5_sh9 9:m11 7:dom9sus4",
+          "first": 3120,
+          "last": 3129
+        }
+      }
+    },
+    "rnb/minor/A": {
+      "songs": 5124,
+      "roots": {
+        "unique": 9,
+        "top": [
+          {
+            "value": "0 5 10 3",
+            "n": 1458,
+            "share": 0.2845433,
+            "seed": 96
+          },
+          {
+            "value": "0 8 5 7",
+            "n": 827,
+            "share": 0.1613973,
+            "seed": 31
+          },
+          {
+            "value": "0 7 8 10",
+            "n": 754,
+            "share": 0.1471507,
+            "seed": 141
+          }
+        ],
+        "repeats": 863,
+        "adjacent": 0.168456,
+        "sumP2": 0.1668314,
+        "longest": 7,
+        "example": {
+          "value": "0 5 10 3",
+          "first": 36070,
+          "last": 36137
+        }
+      },
+      "chords": {
+        "unique": 11,
+        "top": [
+          {
+            "value": "0:m9 5:m9 10:full_dom13 3:maj9",
+            "n": 805,
+            "share": 0.1571038,
+            "seed": 96
+          },
+          {
+            "value": "0:m9 7:m7 8:maj9 10:add9",
+            "n": 754,
+            "share": 0.1471507,
+            "seed": 141
+          },
+          {
+            "value": "0:m9 8:maj9 3:maj9 10:add9",
+            "n": 694,
+            "share": 0.1354411,
+            "seed": 12
+          }
+        ],
+        "repeats": 593,
+        "adjacent": 0.1157525,
+        "sumP2": 0.1150616,
+        "longest": 6,
+        "example": {
+          "value": "0:m9 5:m9 10:full_dom13 3:maj9",
+          "first": 36070,
+          "last": 36136
+        }
+      }
+    },
+    "rnb/minor/B": {
+      "songs": 5124,
+      "roots": {
+        "unique": 10,
+        "top": [
+          {
+            "value": "5 7 8 0",
+            "n": 1149,
+            "share": 0.2242389,
+            "seed": 66
+          },
+          {
+            "value": "8 7 0 7",
+            "n": 1072,
+            "share": 0.2092116,
+            "seed": 12
+          },
+          {
+            "value": "5 7 8 7",
+            "n": 1044,
+            "share": 0.2037471,
+            "seed": 40
+          }
+        ],
+        "repeats": 842,
+        "adjacent": 0.1643568,
+        "sumP2": 0.1616355,
+        "longest": 6,
+        "example": {
+          "value": "8 7 0 7",
+          "first": 7596,
+          "last": 7629
+        }
+      },
+      "chords": {
+        "unique": 13,
+        "top": [
+          {
+            "value": "5:m9 7:m7 8:maj9 0:m9",
+            "n": 1149,
+            "share": 0.2242389,
+            "seed": 66
+          },
+          {
+            "value": "8:maj9 7:dom7_sh5_sh9 0:m9 7:m7",
+            "n": 1072,
+            "share": 0.2092116,
+            "seed": 12
+          },
+          {
+            "value": "5:m7 7:m7 8:maj9 7:m7",
+            "n": 1035,
+            "share": 0.2019906,
+            "seed": 40
+          }
+        ],
+        "repeats": 806,
+        "adjacent": 0.1573297,
+        "sumP2": 0.153804,
+        "longest": 6,
+        "example": {
+          "value": "8:maj9 7:dom7_sh5_sh9 0:m9 7:m7",
+          "first": 7596,
+          "last": 7629
+        }
+      }
+    },
+    "rnb/minor/C": {
+      "songs": 5124,
+      "roots": {
+        "unique": 14,
+        "top": [
+          {
+            "value": "8 7 0 7",
+            "n": 1092,
+            "share": 0.2131148,
+            "seed": 141
+          },
+          {
+            "value": "5 7 8 0",
+            "n": 775,
+            "share": 0.151249,
+            "seed": 85
+          },
+          {
+            "value": "5 4 9 4",
+            "n": 701,
+            "share": 0.1368072,
+            "seed": 161
+          }
+        ],
+        "repeats": 604,
+        "adjacent": 0.1178997,
+        "sumP2": 0.1145712,
+        "longest": 5,
+        "example": {
+          "value": "5 4 9 4",
+          "first": 20998,
+          "last": 21031
+        }
+      },
+      "chords": {
+        "unique": 16,
+        "top": [
+          {
+            "value": "8:maj9 7:dom7_sh5_sh9 0:m9 7:m7",
+            "n": 1092,
+            "share": 0.2131148,
+            "seed": 141
+          },
+          {
+            "value": "5:m9 7:m7 8:maj9 0:m9",
+            "n": 775,
+            "share": 0.151249,
+            "seed": 85
+          },
+          {
+            "value": "5:maj9 4:dom7_sh5_sh9 9:m9 4:m7",
+            "n": 701,
+            "share": 0.1368072,
+            "seed": 161
+          }
+        ],
+        "repeats": 604,
+        "adjacent": 0.1178997,
+        "sumP2": 0.1144521,
+        "longest": 5,
+        "example": {
+          "value": "5:maj9 4:dom7_sh5_sh9 9:m9 4:m7",
+          "first": 20998,
+          "last": 21031
+        }
+      }
+    }
+  },
+  "within": {
+    "all": {
+      "songs": 50000,
+      "any": 250,
+      "pairs": {
+        "AB": {
+          "songs": 39962,
+          "roots": 0,
+          "chords": 0
+        },
+        "AC": {
+          "songs": 50000,
+          "roots": 180,
+          "chords": 0,
+          "example": {
+            "seed": 229,
+            "roots": "0 5 10 3"
+          }
+        },
+        "BC": {
+          "songs": 39962,
+          "roots": 70,
+          "chords": 0,
+          "example": {
+            "seed": 1158,
+            "roots": "0 2 0 5"
+          }
+        }
+      },
+      "anyRate": 0.005
+    },
+    "boombap/both": {
+      "songs": 9803,
+      "any": 37,
+      "pairs": {
+        "AC": {
+          "songs": 9803,
+          "roots": 24,
+          "chords": 0,
+          "example": {
+            "seed": 1733,
+            "roots": "0 5 10 3"
+          }
+        },
+        "AB": {
+          "songs": 2912,
+          "roots": 0,
+          "chords": 0
+        },
+        "BC": {
+          "songs": 2912,
+          "roots": 13,
+          "chords": 0,
+          "example": {
+            "seed": 2055,
+            "roots": "5 4 9 7"
+          }
+        }
+      },
+      "anyRate": 0.0037744
+    },
+    "boombap/major": {
+      "songs": 4361,
+      "any": 11,
+      "pairs": {
+        "AC": {
+          "songs": 4361,
+          "roots": 4,
+          "chords": 0,
+          "example": {
+            "seed": 5837,
+            "roots": "2 7 0 9"
+          }
+        },
+        "AB": {
+          "songs": 1283,
+          "roots": 0,
+          "chords": 0
+        },
+        "BC": {
+          "songs": 1283,
+          "roots": 7,
+          "chords": 0,
+          "example": {
+            "seed": 2055,
+            "roots": "5 4 9 7"
+          }
+        }
+      },
+      "anyRate": 0.0025224
+    },
+    "boombap/minor": {
+      "songs": 5442,
+      "any": 26,
+      "pairs": {
+        "AC": {
+          "songs": 5442,
+          "roots": 20,
+          "chords": 0,
+          "example": {
+            "seed": 1733,
+            "roots": "0 5 10 3"
+          }
+        },
+        "AB": {
+          "songs": 1629,
+          "roots": 0,
+          "chords": 0
+        },
+        "BC": {
+          "songs": 1629,
+          "roots": 6,
+          "chords": 0,
+          "example": {
+            "seed": 6184,
+            "roots": "0 5 10 3"
+          }
+        }
+      },
+      "anyRate": 0.0047777
+    },
+    "jazz/both": {
+      "songs": 9897,
+      "any": 53,
+      "pairs": {
+        "AB": {
+          "songs": 6750,
+          "roots": 0,
+          "chords": 0
+        },
+        "AC": {
+          "songs": 9897,
+          "roots": 53,
+          "chords": 0,
+          "example": {
+            "seed": 465,
+            "roots": "0 0 0 0"
+          }
+        },
+        "BC": {
+          "songs": 6750,
+          "roots": 0,
+          "chords": 0
+        }
+      },
+      "anyRate": 0.0053552
+    },
+    "jazz/major": {
+      "songs": 5978,
+      "any": 0,
+      "pairs": {
+        "AB": {
+          "songs": 4082,
+          "roots": 0,
+          "chords": 0
+        },
+        "AC": {
+          "songs": 5978,
+          "roots": 0,
+          "chords": 0
+        },
+        "BC": {
+          "songs": 4082,
+          "roots": 0,
+          "chords": 0
+        }
+      },
+      "anyRate": 0
+    },
+    "jazz/minor": {
+      "songs": 3919,
+      "any": 53,
+      "pairs": {
+        "AB": {
+          "songs": 2668,
+          "roots": 0,
+          "chords": 0
+        },
+        "AC": {
+          "songs": 3919,
+          "roots": 53,
+          "chords": 0,
+          "example": {
+            "seed": 465,
+            "roots": "0 0 0 0"
+          }
+        },
+        "BC": {
+          "songs": 2668,
+          "roots": 0,
+          "chords": 0
+        }
+      },
+      "anyRate": 0.0135239
+    },
+    "pianosong/both": {
+      "songs": 10089,
+      "any": 51,
+      "pairs": {
+        "AB": {
+          "songs": 10089,
+          "roots": 0,
+          "chords": 0
+        },
+        "AC": {
+          "songs": 10089,
+          "roots": 40,
+          "chords": 0,
+          "example": {
+            "seed": 441,
+            "roots": "0 2 0 5"
+          }
+        },
+        "BC": {
+          "songs": 10089,
+          "roots": 11,
+          "chords": 0,
+          "example": {
+            "seed": 1841,
+            "roots": "5 7 4 9"
+          }
+        }
+      },
+      "anyRate": 0.005055
+    },
+    "pianosong/major": {
+      "songs": 6074,
+      "any": 51,
+      "pairs": {
+        "AB": {
+          "songs": 6074,
+          "roots": 0,
+          "chords": 0
+        },
+        "AC": {
+          "songs": 6074,
+          "roots": 40,
+          "chords": 0,
+          "example": {
+            "seed": 441,
+            "roots": "0 2 0 5"
+          }
+        },
+        "BC": {
+          "songs": 6074,
+          "roots": 11,
+          "chords": 0,
+          "example": {
+            "seed": 1841,
+            "roots": "5 7 4 9"
+          }
+        }
+      },
+      "anyRate": 0.0083964
+    },
+    "pianosong/minor": {
+      "songs": 4015,
+      "any": 0,
+      "pairs": {
+        "AB": {
+          "songs": 4015,
+          "roots": 0,
+          "chords": 0
+        },
+        "AC": {
+          "songs": 4015,
+          "roots": 0,
+          "chords": 0
+        },
+        "BC": {
+          "songs": 4015,
+          "roots": 0,
+          "chords": 0
+        }
+      },
+      "anyRate": 0
+    },
+    "pop/both": {
+      "songs": 10020,
+      "any": 41,
+      "pairs": {
+        "AB": {
+          "songs": 10020,
+          "roots": 0,
+          "chords": 0
+        },
+        "AC": {
+          "songs": 10020,
+          "roots": 31,
+          "chords": 0,
+          "example": {
+            "seed": 568,
+            "roots": "0 2 0 5"
+          }
+        },
+        "BC": {
+          "songs": 10020,
+          "roots": 10,
+          "chords": 0,
+          "example": {
+            "seed": 1158,
+            "roots": "0 2 0 5"
+          }
+        }
+      },
+      "anyRate": 0.0040918
+    },
+    "pop/major": {
+      "songs": 6569,
+      "any": 41,
+      "pairs": {
+        "AB": {
+          "songs": 6569,
+          "roots": 0,
+          "chords": 0
+        },
+        "AC": {
+          "songs": 6569,
+          "roots": 31,
+          "chords": 0,
+          "example": {
+            "seed": 568,
+            "roots": "0 2 0 5"
+          }
+        },
+        "BC": {
+          "songs": 6569,
+          "roots": 10,
+          "chords": 0,
+          "example": {
+            "seed": 1158,
+            "roots": "0 2 0 5"
+          }
+        }
+      },
+      "anyRate": 0.0062414
+    },
+    "pop/minor": {
+      "songs": 3451,
+      "any": 0,
+      "pairs": {
+        "AB": {
+          "songs": 3451,
+          "roots": 0,
+          "chords": 0
+        },
+        "AC": {
+          "songs": 3451,
+          "roots": 0,
+          "chords": 0
+        },
+        "BC": {
+          "songs": 3451,
+          "roots": 0,
+          "chords": 0
+        }
+      },
+      "anyRate": 0
+    },
+    "rnb/both": {
+      "songs": 10191,
+      "any": 68,
+      "pairs": {
+        "AB": {
+          "songs": 10191,
+          "roots": 0,
+          "chords": 0
+        },
+        "AC": {
+          "songs": 10191,
+          "roots": 32,
+          "chords": 0,
+          "example": {
+            "seed": 229,
+            "roots": "0 5 10 3"
+          }
+        },
+        "BC": {
+          "songs": 10191,
+          "roots": 36,
+          "chords": 0,
+          "example": {
+            "seed": 2484,
+            "roots": "2 7 0 9"
+          }
+        }
+      },
+      "anyRate": 0.0066726
+    },
+    "rnb/major": {
+      "songs": 5067,
+      "any": 38,
+      "pairs": {
+        "AB": {
+          "songs": 5067,
+          "roots": 0,
+          "chords": 0
+        },
+        "AC": {
+          "songs": 5067,
+          "roots": 10,
+          "chords": 0,
+          "example": {
+            "seed": 1527,
+            "roots": "2 7 0 9"
+          }
+        },
+        "BC": {
+          "songs": 5067,
+          "roots": 28,
+          "chords": 0,
+          "example": {
+            "seed": 2484,
+            "roots": "2 7 0 9"
+          }
+        }
+      },
+      "anyRate": 0.0074995
+    },
+    "rnb/minor": {
+      "songs": 5124,
+      "any": 30,
+      "pairs": {
+        "AB": {
+          "songs": 5124,
+          "roots": 0,
+          "chords": 0
+        },
+        "AC": {
+          "songs": 5124,
+          "roots": 22,
+          "chords": 0,
+          "example": {
+            "seed": 229,
+            "roots": "0 5 10 3"
+          }
+        },
+        "BC": {
+          "songs": 5124,
+          "roots": 8,
+          "chords": 0,
+          "example": {
+            "seed": 7166,
+            "roots": "0 5 10 3"
+          }
+        }
+      },
+      "anyRate": 0.0058548
+    }
+  }
+}

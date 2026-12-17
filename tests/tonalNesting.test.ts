@@ -3,19 +3,24 @@ import assert from 'node:assert/strict';
 import { createArrangementPlan, generateProgression } from '../src/engine/harmonyEngine';
 import { afeAbsoluteChordScale, afeRotateMask12, afeScaleMaskByName } from '../src/engine/kb/afeKb';
 import { resolveSeedToConfig } from '../src/engine/seedFunnel';
-import { BorrowScope } from '../src/engine/types';
+import { BorrowScope, type GeneratorConfig } from '../src/engine/types';
 import { exportProgressionToMidiBytes } from '../src/engine/midiExport';
 import { MIDI_PPQN } from '../src/engine/midiNotes';
 import { midiTracks } from './readMidi';
 import { declared, natural, replay, third } from './tonalNesting';
+import { acrossDomains } from './tonalFixtures';
 
 const plan = (seed: number) => createArrangementPlan(resolveSeedToConfig(seed));
 type Row = ReturnType<typeof replay>[number];
 
 // Fixed musical expectations from the original key. Transpose the expectation
 // independently, including zero as the home, temporary or applied pitch class.
-function allKeys(seed: number, check: (at: (bar: number, beat?: number) => Row, pc: (original: number) => number) => void) {
-  const config = resolveSeedToConfig(seed);
+function allKeys(
+  seed: number,
+  check: (at: (bar: number, beat?: number) => Row, pc: (original: number) => number) => void,
+  overrides: Partial<GeneratorConfig> = {}
+) {
+  const config = { ...resolveSeedToConfig(seed), ...overrides };
   for (let keyRootPc = 0; keyRootPc < 12; ++keyRootPc) {
     const frames = replay(createArrangementPlan({ ...config, keyRootPc }));
     const pc = (original: number) => (original - config.keyRootPc + keyRootPc + 12) % 12;
@@ -28,36 +33,37 @@ function allKeys(seed: number, check: (at: (bar: number, beat?: number) => Row, 
   }
 }
 
-test('#8 a minor target on the home pitch does not cancel the outer major domain', () => {
-  const source = plan(8).songPalette!.sections.find(s => s.modalShiftSemitones);
-  assert.equal(source?.modalDomainLabel, 'Bb Dorian → Ab 大调 (+10)');
-  allKeys(8, (at, pc) => {
-    const f7 = at(17, 3.5), bbm = at(18), c7 = at(27), fm = at(28);
-    // Same pitch collection, different tonics. Same tonic, different minor modes.
-    const dorian = afeRotateMask12(afeScaleMaskByName('Dorian'), bbm.home);
-    assert.equal(dorian, natural(bbm.domain, false));
-    assert.notEqual(dorian, natural(bbm.home, true));
-    assert.equal(afeAbsoluteChordScale(bbm.chord), dorian);
-    assert.equal(at(17).domain, pc(10));
-    assert.deepEqual([f7.home,f7.domain,f7.pending?.pc], [pc(10),pc(8),pc(10)]);
-    assert.equal(f7.pending?.minorFlag, true);
-    assert.equal(bbm.settled, f7.pending);
-    assert.equal(third(bbm.chord), 'minor');
-    assert.equal(bbm.domain, pc(8));
-    assert.deepEqual([c7.home,c7.domain,c7.pending?.pc], [pc(10),pc(8),pc(5)]);
-    assert.equal(fm.settled, c7.pending);
-    assert.equal(fm.pending, undefined);
-    assert.equal(fm.domain, pc(8));
-    const back = at(32);
-    assert.deepEqual([back.domain,back.chord.rootPc,back.chord.bassPc], [pc(10),pc(8),pc(10)]);
-    assert.equal(at(33).chord.rootPc, pc(3)); // IV after the two connectors
+test('#10 a minor target on the home pitch does not cancel the outer major domain', () => {
+  const source = plan(10).songPalette!.sections.find(s => s.modalShiftSemitones);
+  assert.equal(source?.modalDomainLabel, 'A Aeolian → C 大调 (+3)');
+  allKeys(10, (at, pc) => {
+    const c9 = at(20, 3), fm = at(21), e7 = at(26), am = at(27);
+    // Same pitch collection, different tonics: A Aeolian === C Major.
+    const aeolian = afeRotateMask12(afeScaleMaskByName('Aeolian'), am.home);
+    assert.equal(aeolian, natural(am.domain, false));
+    assert.notEqual(aeolian, natural(am.home, false));
+    assert.equal(afeAbsoluteChordScale(am.chord), aeolian);
+    assert.equal(at(20).domain, pc(9));
+    assert.deepEqual([c9.home,c9.domain,c9.pending?.pc], [pc(9),pc(0),pc(5)]);
+    assert.equal(c9.pending?.minorFlag, false);
+    assert.equal(fm.settled, c9.pending);
+    assert.equal(fm.domain, pc(0));
+    assert.deepEqual([e7.home,e7.domain,e7.pending?.pc], [pc(9),pc(0),pc(9)]);
+    assert.equal(e7.pending?.minorFlag, true);
+    assert.equal(am.settled, e7.pending);
+    assert.equal(third(am.chord), 'minor');
+    assert.equal(am.pending, undefined);
+    assert.equal(am.domain, pc(0));
+    const tail = at(28), back = at(29);
+    assert.deepEqual([tail.domain,tail.chord.rootPc,tail.chord.bassPc], [pc(0),pc(7),pc(7)]);
+    assert.deepEqual([back.domain,back.chord.rootPc,back.settled], [pc(9),pc(9),undefined]);
   });
 });
 
-test('#8 both natural scales would remove the actual major thirds in the exported MIDI', () => {
-  const rows = replay(plan(8)), song = generateProgression(resolveSeedToConfig(8));
-  const [track] = midiTracks(exportProgressionToMidiBytes(song, 0));
-  for (const [bar, pitch] of [[17,69],[27,52]]) {
+test('#10 and #8 both natural scales would remove the actual major thirds in the exported MIDI', () => {
+  for (const [seed, bar, pitch] of [[10, 26, 56], [8, 27, 59]]) {
+    const rows = replay(plan(seed)), song = generateProgression(resolveSeedToConfig(seed));
+    const [track] = midiTracks(exportProgressionToMidiBytes(song, 0));
     const r = rows.find(f => f.chord.bar === bar && f.chord.step2Module === 'M1_tonicize')!;
     const bit = 1 << (pitch % 12);
     assert.equal((r.chord.rootPc + 4) % 12, pitch % 12);
@@ -72,86 +78,98 @@ test('#8 both natural scales would remove the actual major thirds in the exporte
   }
 });
 
-test('#99 ii and V share one request even when the target equals the active tonic', () => {
-  allKeys(99, (at, pc) => {
-    const ii = at(20), v = at(20,3), i = at(21);
-    assert.equal(ii.domain, pc(9));
-    assert.equal(ii.pending?.pc, pc(9));
+test('#9 ii and V share one request inside an active M2 domain', () => {
+  allKeys(9, (at, pc) => {
+    const ii = at(32), v = at(32, 3), land = at(33);
+    assert.equal(ii.domain, pc(2));
+    assert.equal(ii.pending?.pc, pc(7));
     assert.equal(ii.pending, v.pending);
-    assert.equal(i.settled, v.pending);
-    assert.equal(i.pending, undefined);
-    assert.equal(i.domain, pc(9));
+    assert.equal(land.settled, v.pending);
+    assert.equal(land.pending, undefined);
+    assert.equal(land.domain, pc(2));
   });
 });
 
-test('#1060 Gm9 can resolve D7(#9) and initiate ii–V to F at the same written instant', () => {
-  allKeys(1060, (at, pc) => {
-    const pivot = at(22);
-    assert.equal(pivot.settled, at(21,3).pending);
-    assert.deepEqual([pivot.domain,pivot.settled?.pc,pivot.pending?.pc], [pc(2),pc(7),pc(5)]);
-    assert.equal(pivot.pending, at(23).pending);
-    assert.equal(pivot.pending, at(24).settled);
-  });
+test('#163 Dm9 can resolve Eb9(#11) and initiate ii–V to C at the same written instant', () => {
+  allKeys(163, (at, pc) => {
+    const pivot = at(30);
+    assert.equal(pivot.settled, at(29, 3.5).pending);
+    assert.deepEqual([pivot.domain,pivot.settled?.pc,pivot.pending?.pc], [pc(9),pc(2),pc(0)]);
+    assert.equal(pivot.pending, at(31).pending);
+    assert.equal(pivot.pending, at(32).settled);
+  }, { templateA: 'jazz_8_dorian_vamp_cadence', templateB: 'lofi_minor_aeolian_ebb_8', templateC: 'lofi_8_jazzhop_minor_circle' });
 });
 
-for (const [seed, bar, oldDomain, newDomain, target] of [
-  [1091,28,1,11,11], // C#m9 – F#7(b9) – Bm9, shift expires before V
-  [1740,17,5,7,3],   // Fmadd9 – Bb9 – Ebadd9, shift begins at V
-]) {
-  test('#' + seed + ' a ii–V crosses a domain boundary and blind restoration fails', () => {
-    allKeys(seed, (at, pc) => {
-      const ii = at(bar), v = at(bar,3), landing = at(bar+1);
+for (const [seed, returnsHome, oldDomain, newDomain, target] of [
+  [1091,true,2,0,0], // C#m9 – F#7(b9) – Bm9, shift expires before V
+  [622,false,0,2,10], // Em9 – A13 – Dmaj9, shift begins at V
+] as const) {
+  test('written ii–V crosses a domain boundary ' + (returnsHome ? 'leaving M2' : 'entering M2'), () => {
+    const base = plan(seed);
+    for (let keyRootPc = 0; keyRootPc < 12; ++keyRootPc) {
+      const pc = (degree: number) => (keyRootPc + degree) % 12;
+      const slots = acrossDomains(keyRootPc, returnsHome).map((harmony, i) => ({
+        ...base.slots[i], harmony,
+        timing: { scoreStart: i * 2, scoreDuration: 2, gridStart: i * 2, bassGridStart: i * 2 },
+      }));
+      const [ii, v, landing] = replay({ ...base, config: { ...base.config, keyRootPc }, slots, totalBeats: 6 });
       assert.equal(ii.pending?.pc, pc(target));
       assert.equal(ii.pending, v.pending);
       assert.equal(v.pending, landing.settled);
       assert.deepEqual([ii.domain,v.domain,landing.domain], [pc(oldDomain),pc(newDomain),pc(newDomain)]);
       assert.notEqual(landing.settled?.startDomain, landing.domain);
-    });
+    }
   });
 }
 
-test('#100 the M2 phrase can begin with a pickup and end halfway through a bar', () => {
-  allKeys(100, (at, pc) => {
-    const before = at(24), pickup = at(24,3), after = at(28,3);
+test('#34 M2 enters with a pickup and #1028 leaves the borrowed phrase halfway through the bar', () => {
+  allKeys(34, (at, pc) => {
+    const before = at(32), pickup = at(32, 3);
     assert.equal(pickup.chord.borrowScope, BorrowScope.Phrase);
-    assert.deepEqual([before.domain,pickup.domain,pickup.pending?.pc], [pc(1),pc(9),pc(11)]);
-    assert.equal(pickup.pending, at(25).settled);
-    assert.equal(at(28).domain, pc(9));
-    assert.equal(after.domain, pc(1));
-    assert.equal(after.pending?.pc, pc(1));
+    assert.deepEqual([before.domain,pickup.domain,pickup.pending?.pc], [pc(2),pc(7),pc(0)]);
+    assert.equal(pickup.pending, at(33).settled);
+    assert.equal(at(36).domain, pc(7));
+    assert.equal(at(37).domain, pc(2));
+  });
+  allKeys(1028, (at, pc) => {
+    const before = at(36), after = at(36, 3), landing = at(37);
+    assert.equal(before.chord.borrowScope, BorrowScope.Phrase);
+    assert.deepEqual([before.domain, after.domain, landing.domain], [pc(6), pc(1), pc(1)]);
+    assert.equal(after.pending?.pc, pc(10));
+    assert.equal(landing.settled, after.pending);
   });
 });
 
-test('#27 a borrowed Dorian IV keeps the home pitch and expires before the next M1', () => {
-  allKeys(27, (at, pc) => {
-    const iv = at(25), v = at(25,3);
-    assert.equal(iv.domain, pc(10));
+test('#85 a borrowed Dorian IV keeps the home pitch and expires before the next M1', () => {
+  allKeys(85, (at, pc) => {
+    const iv = at(33), v = at(33, 3);
+    assert.equal(iv.domain, pc(11));
     assert.equal(iv.chord.borrowScope, BorrowScope.Local);
-    const raisedSixth = 1 << pc(7);
+    const raisedSixth = 1 << pc(8);
     assert.ok(declared(iv.chord) & raisedSixth);
     assert.equal(natural(iv.home,true) & raisedSixth, 0);
     assert.equal(v.chord.borrowScope, BorrowScope.None);
     assert.equal(v.domain, iv.domain);
-    assert.equal(v.pending, at(26).settled);
-  });
+    assert.equal(v.pending, at(34).settled);
+  }, { templateA: 'rnb_8_minor_slowjam', templateB: 'lofi_minor_four_chord_soul_4', templateC: 'rnb_8_minor_velvet_bridge' });
 });
 
-test('#16 B13 aims at E9sus4 without establishing a major or minor third', () => {
-  allKeys(16, (at, pc) => {
-    const b = at(27), e = at(28);
-    assert.equal(b.pending?.pc, pc(4));
-    assert.equal(b.pending, e.settled);
-    assert.equal(third(e.chord), 'unknown');
+test('#7 C9 aims at F9sus4 without establishing a major or minor third', () => {
+  allKeys(7, (at, pc) => {
+    const c = at(19), f = at(20);
+    assert.equal(c.pending?.pc, pc(5));
+    assert.equal(c.pending, f.settled);
+    assert.equal(third(f.chord), 'unknown');
   });
 });
 
 test('replay rejects a stale target, an interrupted ii–V or an invalid parent on copied slots', () => {
-  const p = plan(99);
+  const p = plan(9);
   const corrupt = (beat: number, patch: Partial<Row['chord']>) => ({
     ...p, slots: p.slots.map(s => s.timing.scoreStart === beat ? { ...s, harmony:{...s.harmony,...patch} } : s),
   });
-  assert.throws(() => replay(corrupt(80, { rootPc: 2 })), /landing root/);
-  assert.throws(() => replay(corrupt(78, { appliedLength: 2 })), /missing V/);
-  assert.throws(() => replay(corrupt(80, { tonalDomainPc: 0 })), /domain/);
+  assert.throws(() => replay(corrupt(128, { rootPc: 2 })), /landing root/);
+  assert.throws(() => replay(corrupt(126, { appliedLength: 2 })), /missing V/);
+  assert.throws(() => replay(corrupt(128, { tonalDomainPc: 0 })), /domain/);
   assert.ok(replay(p).length > 0);
 });

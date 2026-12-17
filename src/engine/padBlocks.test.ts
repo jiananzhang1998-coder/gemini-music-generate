@@ -11,10 +11,14 @@ import { resolveSeedToConfig } from './seedFunnel';
 import type { PianoNoteEvent } from './types';
 
 test('the score fingerprint covers the performed expression contour independently of PAD notes', () => {
-  const score = generateArrangementScore(createArrangementPlan(resolveSeedToConfig(5)));
+  const score = generateArrangementScore(createArrangementPlan({
+    ...resolveSeedToConfig(5), templateA: 'piano_8_minor_line_bass',
+    templateB: 'pop_8_minor_prechorus_bridge', templateC: 'acg_piano_minor_harmonic_cadence_4',
+  }));
   const song = performArrangement(score);
   const events = song.padCcEvents!;
-  assert.equal(events.length, 103);
+  // Seed 5 now borrows the full bridge after its mid-phrase pivot fails.
+  assert.equal(events.length, 101);
   assert.equal(events.length, score.padScore.expression.length);
   const fingerprint = arrangementChecksum(song);
   for (const padCcEvents of [[], events.slice(1),
@@ -61,15 +65,18 @@ test('PAD publishes only closed voices while a tie or a passing step spans two p
 });
 
 test('a short jazz chord can release a forbidden common tone at the written seam', () => {
-  for (const [seed, songAssembly, bar, pitch, symbol] of [[74, 'cycle_arc', 14, 64, 'Eb7alt'], [386, 'rondo', 20, 58, 'A13']] as const) {
-    const plan = createArrangementPlan({ ...resolveSeedToConfig(seed), songAssembly, textureComplexity: 'complex', padEnabled: true });
+  for (const [seed, songAssembly, bar, pitch, symbol, ov] of [
+    [26, 'rondo', 13, 60, 'B13(#11)', { templateA: 'jazz_8_modal_so_what', templateB: 'lofi_8_jazzhop_minor_circle', templateC: 'rnb_8_just_two_of_us' }],
+    [1229, 'jazz_blues', 37, 57, 'C13(#11)', {}],
+  ] as const) {
+    const plan = createArrangementPlan({ ...resolveSeedToConfig(seed), ...ov, songAssembly, textureComplexity: 'complex', padEnabled: true });
     const score = generateArrangementScore(plan, 2);
     const slot = plan.slots.find(s => s.harmony.bar === bar && s.harmony.symbol === symbol)!;
     const tick = slot.timing.gridStart * MIDI_PPQN;
     assert.equal(slot.timing.scoreDuration, 1.5);
     assert.ok(score.padScore.notes.some(n => n.midi === pitch && n.offTick === tick - 36));
     assert.ok(!score.padScore.notes.some(n => n.onTick < bar * 1920 && n.offTick > tick));
-    if (seed === 74) {
+    if (songAssembly === 'rondo') {
       assert.ok(score.bassScore.bassNotes.some(n => n.chordId === slot.harmony.id && pitch - n.midi === 25));
     } else {
       assert.ok(score.phrased.notes.some(n => n.chordId === slot.harmony.id &&
@@ -94,7 +101,8 @@ test('PAD host protects performed intervals without changing pitch or stretching
   assert.deepEqual(gate([{ ...rh, durationBeats: 0.25 }]), gate([]));
   assert.equal(performPadScore(score, project, [], []).padCcEvents[0].beat, 1.125);
   const cut = { ...score, notes: [{ ...score.notes[0], releaseLead: 0 }] };
-  assert.equal(performPadScore(cut, project, [], []).padNotes[0].durationBeats * MIDI_PPQN, 1404);
+  assert.equal(performPadScore(cut, project, [], []).padNotes[0].durationBeats * MIDI_PPQN,
+    Math.round(project(1404 / MIDI_PPQN) * MIDI_PPQN));
 });
 
 test('phrase cursors cover a partial tail and reject unsupported widths', () => {

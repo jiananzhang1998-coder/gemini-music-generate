@@ -8,7 +8,7 @@ enum { COMP_FREE, COMP_BED, COMP_PRIMARY, COMP_LIFT, COMP_ANSWER };
 
 /* Keep the two-bar answer away from the last pair (often a cadence or a fill). */
 static inline int comp_role(int section, int bar_in_section, int simple) {
-    if (simple) return COMP_BED;
+    (void)simple; /* Kept for existing callers. The part owns its role in both arrangements. */
     if (section == COMP_PRIMARY) return COMP_PRIMARY;
     if (section == COMP_LIFT) return COMP_LIFT;
     if (section == COMP_ANSWER && (bar_in_section == 4 || bar_in_section == 5)) return COMP_ANSWER;
@@ -40,9 +40,9 @@ static inline int comp_plan_pattern(int groove, int row, uint32_t seed, int role
         /* Reprises share the role's draw. Bar phase and performance dynamics stay local. */
         if (role == COMP_LIFT && groove < 2) role = COMP_PRIMARY;
         r.seed ^= (uint32_t)role * 0x9e3779b9u;
-        r.density_hint = (density & GA_DENSITY_SIMPLE_FLAG) |
-            (role == COMP_BED ? 0 : role == COMP_LIFT ? 2 : 1);
-        if (groove < 2 && !(density & GA_DENSITY_SIMPLE_FLAG)) {
+        /* Register and hand weight remain local to each bar after this draw. */
+        r.density_hint = role == COMP_BED ? 0 : role == COMP_LIFT ? 2 : 1;
+        if (groove < 2) {
             /* Respect the original Lo-Fi role metadata. LF-03 is a two-bar reply.
              * Reserve rolled support for the answer pair when a dry hook is needed. */
             const size_t n = ga_comp_pattern_count(groove);
@@ -80,9 +80,10 @@ static inline int comp_attack(int pattern, int bar, int units, int bass) {
 /* Return the accepted lead in 480 PPQN. An existing 4& replaces a proposed
  * 4a so a syncopated block never gets a second, sixteenth-spaced attack. */
 static inline int comp_pickup_ticks(int prev, int pattern, int bar, int bass, int request, int simple) {
+    (void)simple; /* An authored upbeat survives a lighter grip. */
     if (!request || bar <= 0) return 0;
     const int on_one = comp_attack(pattern, bar, 0, bass);
-    const int upbeat = !simple && comp_attack(prev, bar - 1, 10500, bass);
+    const int upbeat = comp_attack(prev, bar - 1, 10500, bass);
     /* Preserve the whole descending/ascending tag at 4e, 4& and 4a. */
     if (upbeat && comp_attack(prev, bar - 1, 11250, bass)) return 0;
     if (!on_one) {

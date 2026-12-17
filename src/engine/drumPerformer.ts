@@ -9,12 +9,13 @@
  *   Layer 1 · Phrase Director   (section context, restraint, entry/crash, drop)
  *   Layer 2 · Micro-Fill & Ghost (true ghost_snare, Bar 2/6 lifts, Jazz comping)
  *   Layer 3 · Kit-Aware & Swing-Native Fill Bank (true triplets, zero mismatch)
- *   Layer 4 · 5ms-Aware Human Feel & Moeller Dynamics (pocket + phrase breath)
+ *   Layer 4 · Moeller dynamics and phrase accents (the host owns the clock)
  *
  * All output is pure standard MIDI note intent (Note-On/Off + velocity) for
  * ESP32-S3 + SAM5504 DREAM (5ms transport step) with zero WebAudio DSP hacks.
  */
 import type { BarFillKind, DrumScoreHit, GrooveDrumKitSpec } from './corpus100';
+import { DRUM_GM_NOTE } from './midiNotes';
 import { LIGHT_PIECES } from './sectionArrangement';
 import type {
   BarDirective,
@@ -64,114 +65,11 @@ function deterministicHash(seed: number, bar: number, salt: number): number {
 // 2. 5ms-Aware Human Feel Profiles & Moeller Dynamics (Const RODATA Tables)
 // ---------------------------------------------------------------------------
 
-interface DrumFeelProfile {
-  /** Extra ms offset on syncopated/non-downbeat kicks (negative = slight push). */
-  readonly kickOffbeatMs: number;
-  /** Extra ms offset on timekeeper downbeats (Jazz ride sits slightly on top!). */
-  readonly hatDownbeatMs: number;
-  /** Extra ms offset on offbeat hats/rides (Lo-Fi/R&B dusty lazy drag). */
-  readonly hatOffbeatMs: number;
-  /** Extra ms offset on ghost notes beyond half-snare layback. */
-  readonly ghostExtraMs: number;
-  /** Deterministic 4-bar phrase micro-drift in ms (creates organic breathing). */
-  readonly phraseDriftMs: readonly [number, number, number, number];
-  /** Bounded per-hit human jitter amplitude in ms (0 on Beat-1 kick anchor). */
-  readonly jitterMs: number;
-  /** Global kick velocity multiplier (feathers Jazz Brush & Cinematic kits). */
-  readonly kickVelScale: number;
-}
-
-const DRUM_FEEL_PROFILES: Record<GrooveModeId, DrumFeelProfile> = {
-  boombap: {
-    kickOffbeatMs: -3,
-    hatDownbeatMs: 1,
-    hatOffbeatMs: 5,
-    ghostExtraMs: 2,
-    phraseDriftMs: [0, 2, -1, 2],
-    jitterMs: 2.5,
-    kickVelScale: 0.94,
-  },
-  lofi_halftime: {
-    kickOffbeatMs: -2,
-    hatDownbeatMs: 1,
-    hatOffbeatMs: 6,
-    ghostExtraMs: 2,
-    phraseDriftMs: [0, 2, -1, 3],
-    jitterMs: 3.0,
-    kickVelScale: 0.90,
-  },
-  jazz: {
-    kickOffbeatMs: 1,
-    hatDownbeatMs: -2,
-    hatOffbeatMs: 2,
-    ghostExtraMs: 2,
-    phraseDriftMs: [0, 1, -1, 1],
-    jitterMs: 2.5,
-    kickVelScale: 0.95,
-  },
-  jazz_bossa: {
-    kickOffbeatMs: 1,
-    hatDownbeatMs: 0,
-    hatOffbeatMs: 3,
-    ghostExtraMs: 2,
-    phraseDriftMs: [0, 1, 0, 2],
-    jitterMs: 2.5,
-    kickVelScale: 0.68, // Feathering kick for Bill Evans / Ahmad Jamal 2-Feel Brush Trio
-  },
-  rnb: {
-    kickOffbeatMs: -3,
-    hatDownbeatMs: 1,
-    hatOffbeatMs: 4,
-    ghostExtraMs: 2,
-    phraseDriftMs: [0, 1, -1, 2],
-    jitterMs: 2.0,
-    kickVelScale: 0.96,
-  },
-  rnb_halftime: {
-    kickOffbeatMs: -2,
-    hatDownbeatMs: 1,
-    hatOffbeatMs: 5,
-    ghostExtraMs: 2,
-    phraseDriftMs: [0, 2, -1, 2],
-    jitterMs: 2.5,
-    kickVelScale: 0.94,
-  },
-  pop: {
-    kickOffbeatMs: -1,
-    hatDownbeatMs: 0,
-    hatOffbeatMs: 2,
-    ghostExtraMs: 1,
-    phraseDriftMs: [0, 1, -1, 1],
-    jitterMs: 1.5,
-    kickVelScale: 0.98,
-  },
-  pop_16th_ballad: {
-    kickOffbeatMs: 0,
-    hatDownbeatMs: 1,
-    hatOffbeatMs: 3,
-    ghostExtraMs: 1,
-    phraseDriftMs: [0, 1, 0, 2],
-    jitterMs: 2.0,
-    kickVelScale: 0.95,
-  },
-  pianosong: {
-    kickOffbeatMs: 1,
-    hatDownbeatMs: 1,
-    hatOffbeatMs: 3,
-    ghostExtraMs: 2,
-    phraseDriftMs: [0, 1, -1, 2],
-    jitterMs: 2.0,
-    kickVelScale: 0.80,
-  },
-  pianosong_cinematic: {
-    kickOffbeatMs: 1,
-    hatDownbeatMs: 1,
-    hatOffbeatMs: 3,
-    ghostExtraMs: 2,
-    phraseDriftMs: [0, 1, -1, 2],
-    jitterMs: 2.0,
-    kickVelScale: 0.84, // Chamber/cinematic pulse instead of hard rock kick
-  },
+// Velocity only. Swing and pocket come from the host GrooveContract.
+export const KICK_VELOCITY_PERCENT: Record<GrooveModeId, number> = {
+  boombap: 94, lofi_halftime: 90, jazz: 95, jazz_bossa: 68,
+  rnb: 96, rnb_halftime: 94, pop: 98, pop_16th_ballad: 95,
+  pianosong: 80, pianosong_cinematic: 84,
 };
 
 // Moeller 4-beat wrist contour across 16 steps (Beat 1 strongest, 2 & 4 yield to snare)
@@ -233,7 +131,7 @@ export function planDrumFillV2(
   bar: number,
   kind: BarFillKind,
   seed: number,
-  simple: boolean,
+  drumSparse: boolean,
   ctx?: {
     drum?: BarDirective['drum'];
     nextDrum?: BarDirective['drum'];
@@ -261,7 +159,7 @@ export function planDrumFillV2(
   }
 
   // 2. Never blast a fill into a quiet tacet section or silent outro!
-  if (kind > 0 && !isFillIn && (nextDrum === 'tacet' || (nextIsOutro && nextDrum === 'stripped'))) {
+  if (drum !== 'tacet' && !isFillIn && (nextDrum === 'tacet' || (nextIsOutro && nextDrum === 'stripped'))) {
     return Object.freeze({
       variation: 0,
       cutStep: 16,
@@ -279,8 +177,8 @@ export function planDrumFillV2(
     });
   }
 
-  // 3. Simple mode: clean, restrained 1-beat turnaround only
-  if (simple) {
+  // 3. Sparse bars use a restrained one-beat turnaround.
+  if (drumSparse) {
     if (isPiano) {
       return Object.freeze({ variation: 0, cutStep: 12, bandStop: false, mode: 'phrase_1beat' });
     }
@@ -348,9 +246,11 @@ export function planDrumFillV2(
       });
     }
     if (roll < 64) {
-      const cut = kit.groove === 'boombap' || kit.groove === 'lofi_halftime' || kit.groove === 'rnb_halftime'
-        ? (hVar % 2 === 0 ? 8 : 10)
-        : 8;
+      // A 3& response cannot erase an uncovered halftime backbeat on beat 3.
+      const rnb = kit.groove === 'rnb' || kit.groove === 'rnb_halftime';
+      const late = (rnb && kit.program === 40) ||
+        ((rnb || kit.groove === 'boombap' || kit.groove === 'lofi_halftime') && hVar % 2 === 1);
+      const cut = late ? 10 : 8;
       return Object.freeze({
         variation: hVar % 4,
         cutStep: cut,
@@ -384,11 +284,12 @@ interface FillStroke {
   readonly piece: DrumPiece;
   readonly vel: number;
   readonly dur: number;
-  readonly unwarped?: boolean; // true = exact triplet/swung coordinate, bypass linear 8th-swing distortion
+  readonly unwarped: boolean; // native triplet/sextuplet subdivision only
 }
 
 const f = (beat: number, piece: DrumPiece, vel: number, dur = 0.22, unwarped = false): FillStroke =>
-  ({ beat, piece, vel, dur, unwarped });
+  ({ beat: unwarped ? Math.round(beat * 12) / 12 : beat, piece, vel, dur,
+    unwarped: unwarped && !Number.isInteger(beat) });
 
 /** Resolve timbre-safe piece palette for a kit so Brush never hits rock toms and 808 never hits acoustic toms. */
 function kitPalette(kit: GrooveDrumKitSpec, timbre: KitTimbreFamily) {
@@ -406,7 +307,7 @@ function kitPalette(kit: GrooveDrumKitSpec, timbre: KitTimbreFamily) {
         : timbre === 'electro'
           ? 'side_stick'
           : 'ghost_snare';
-  const hiVoice: DrumPiece =
+  const hiVoice: DrumPiece = kit.groove === 'boombap' ? mainSnare :
     timbre === 'brush'
       ? 'brush_tap'
       : timbre === 'electro'
@@ -414,7 +315,7 @@ function kitPalette(kit: GrooveDrumKitSpec, timbre: KitTimbreFamily) {
         : timbre === 'rim_acoustic'
           ? 'side_stick'
           : 'tom_hi';
-  const midVoice: DrumPiece =
+  const midVoice: DrumPiece = kit.groove === 'boombap' ? softSnare :
     timbre === 'brush'
       ? 'brush_slap'
       : timbre === 'electro'
@@ -422,14 +323,12 @@ function kitPalette(kit: GrooveDrumKitSpec, timbre: KitTimbreFamily) {
         : timbre === 'rim_acoustic'
           ? 'side_stick'
           : 'tom_mid';
-  const loVoice: DrumPiece =
+  const loVoice: DrumPiece = kit.groove === 'boombap' ? 'side_stick' :
     timbre === 'brush'
       ? 'brush_swirl'
       : timbre === 'electro'
         ? 'kick'
-        : timbre === 'rim_acoustic'
-          ? (kit.groove === 'boombap' || kit.groove === 'lofi_halftime' ? 'side_stick' : 'tom_low')
-          : 'tom_low';
+        : timbre === 'rim_acoustic' && kit.groove === 'lofi_halftime' ? 'side_stick' : 'tom_low';
   const openTop: DrumPiece = kit.openTopPiece; // respects ride-only kits!
   const top: DrumPiece = kit.topPiece;
   const bellOrTop: DrumPiece = top === 'ride' && timbre !== 'brush' ? 'ride_bell' : top;
@@ -437,12 +336,19 @@ function kitPalette(kit: GrooveDrumKitSpec, timbre: KitTimbreFamily) {
   return { mainSnare, softSnare, hiVoice, midVoice, loVoice, openTop, top, bellOrTop, kickCap };
 }
 
+// Shared by the live writer and the GNU C17 read-only fill table. A 3& takeover
+// has its own set of eligible strokes, so a repeat cannot erase beat three.
+export const FILL_BANKS = [
+  'light_pickup', 'stop_drop', 'micro_tail', 'band_stop', 'section_2beat', 'section_3and', 'phrase_1beat',
+] as const;
+type FillBank = typeof FILL_BANKS[number];
+export const FILL_VARIANTS = 5;
+
 function buildFillStrokes(
   kit: GrooveDrumKitSpec,
   timbre: KitTimbreFamily,
-  plan: PlannedDrumFillV2,
+  bank: FillBank,
   recipeIdx: number,
-  isFillIn: boolean
 ): FillStroke[] {
   const p = kitPalette(kit, timbre);
   const k = (v: number) => Math.min(p.kickCap, v);
@@ -451,8 +357,7 @@ function buildFillStrokes(
   // --- PianoSong Cantabile vs Cinematic (preserves FILL_PIANO_NEGATIVE_SPACE on Beat 4 & fill_in!) ---
   if (g === 'pianosong') return [];
   if (g === 'pianosong_cinematic') {
-    if (isFillIn) return [];
-    if (plan.mode === 'section_2beat') {
+    if (bank === 'section_2beat') {
       // Orchestral chamber lift on Beat 3 & 3&, finishing cleanly before Beat 4 solo piano turnaround
       return [
         f(2.0, 'tom_low', 56, 0.36),
@@ -464,23 +369,21 @@ function buildFillStrokes(
 
   // --- Mode A: Gentle Light Pickup (Intro fill_in -> stripped verse) ---
   // Always anchors Beat 4 (3.0) with soft kick + top/rim so Bass Beat-4 entry locks 0ms with drums!
-  if (plan.mode === 'light_pickup') {
+  if (bank === 'light_pickup') {
     if (g === 'jazz' || g === 'jazz_bossa' || timbre === 'brush') {
       const r = recipeIdx % 3;
-      if (r === 0) return [f(3.0, 'kick', k(54), 0.24, true), f(3.0, p.top, 60, 0.24, true), f(3.0, 'pedal_hat', 52, 0.14, true), f(3.667, p.softSnare, 56, 0.20, true)];
+      if (r === 0) return [f(3.0, 'kick', k(54), 0.24, true), f(3.0, p.top, 60, 0.24, true), f(3.0, 'pedal_hat', 52, 0.14, true), f(3.5, p.softSnare, 56, 0.20)];
       if (r === 1) return [f(3.0, 'kick', k(54), 0.24, true), f(3.0, p.softSnare, 54, 0.20, true), f(3.333, p.softSnare, 46, 0.18, true), f(3.667, p.mainSnare, 62, 0.22, true)];
       return [f(3.0, 'kick', k(54), 0.24, true), f(3.0, p.top, 58, 0.22, true), f(3.333, p.softSnare, 50, 0.18, true), f(3.667, 'kick', k(58), 0.20, true)];
     }
     const r = recipeIdx % 3;
-    const isSwungEighth = g === 'boombap' || g === 'lofi_halftime';
-    const tail = isSwungEighth ? 3.833 : 3.75;
-    if (r === 0) return [f(3.0, 'kick', k(64), 0.24, isSwungEighth), f(3.0, p.softSnare, 56, 0.20, isSwungEighth), f(3.5, p.openTop, 56, 0.28), f(tail, 'kick', k(72), 0.22, isSwungEighth)];
-    if (r === 1) return [f(3.0, 'kick', k(64), 0.24, isSwungEighth), f(3.0, 'side_stick', 66, 0.20, isSwungEighth), f(3.5, 'side_stick', 72, 0.20), f(tail, 'kick', k(74), 0.22, isSwungEighth)];
-    return [f(3.0, 'kick', k(64), 0.24, isSwungEighth), f(3.0, p.top, 60, 0.18, isSwungEighth), f(3.5, p.softSnare, 60, 0.20), f(tail, 'kick', k(70), 0.22, isSwungEighth)];
+    if (r === 0) return [f(3.0, 'kick', k(64), 0.24), f(3.0, p.softSnare, 56, 0.20), f(3.5, p.openTop, 56, 0.28), f(3.75, 'kick', k(72), 0.22)];
+    if (r === 1) return [f(3.0, 'kick', k(64), 0.24), f(3.0, 'side_stick', 66, 0.20), f(3.5, 'side_stick', 72, 0.20), f(3.75, 'kick', k(74), 0.22)];
+    return [f(3.0, 'kick', k(64), 0.24), f(3.0, p.top, 60, 0.18), f(3.5, p.softSnare, 60, 0.20), f(3.75, 'kick', k(70), 0.22)];
   }
 
   // --- Mode B: Beat-3 Ensemble Stop-Hit Drop (drum_drop) ---
-  if (plan.mode === 'stop_drop') {
+  if (bank === 'stop_drop') {
     const out: FillStroke[] = [
       // Beat 3 crisp stop-hit aligned WITH the written Beat-3 bridge chord!
       f(2.0, 'kick', k(94), 0.32),
@@ -495,10 +398,10 @@ function buildFillStrokes(
     const r = recipeIdx % 4;
     const isSwungEighth = g === 'boombap' || g === 'lofi_halftime';
     if (r === 0) {
-      out.push(f(3.5, p.openTop, 60, 0.28), f(isSwungEighth ? 3.833 : 3.75, 'kick', k(86), 0.22, isSwungEighth));
+      out.push(f(3.5, p.openTop, 60, 0.28), f(3.75, 'kick', k(86), 0.22));
     } else if (r === 1) {
       if (isSwungEighth) {
-        out.push(f(3.667, p.softSnare, 52, 0.18, true), f(3.833, 'kick', k(84), 0.20, true));
+        out.push(f(3.5, p.softSnare, 52, 0.18), f(3.75, 'kick', k(84), 0.20));
       } else {
         out.push(f(3.5, p.softSnare, 54, 0.18), f(3.75, p.mainSnare, 84, 0.22));
       }
@@ -507,19 +410,19 @@ function buildFillStrokes(
   }
 
   // --- Mode C: 0.5-Beat Micro-Tail (cutStep=14, KEEPS Beat 4 backbeat!) ---
-  if (plan.mode === 'micro_tail') {
+  if (bank === 'micro_tail') {
     const r = recipeIdx % 4;
     if (g === 'jazz' || g === 'jazz_bossa') {
-      if (r === 0) return [f(3.667, p.mainSnare, 68, 0.20, true)];
-      if (r === 1) return [f(3.667, p.bellOrTop, 70, 0.22, true), f(3.667, 'kick', k(58), 0.20, true)];
-      if (r === 2) return [f(3.667, p.softSnare, 54, 0.18, true), f(3.833, p.mainSnare, 66, 0.18, true)];
-      return [f(3.667, p.top, 66, 0.20, true), f(3.667, p.softSnare, 58, 0.20, true)];
+      if (r === 0) return [f(3.5, p.mainSnare, 68, 0.20)];
+      if (r === 1) return [f(3.5, p.bellOrTop, 70, 0.22), f(3.5, 'kick', k(58), 0.20)];
+      if (r === 2) return [f(3.5, p.softSnare, 54, 0.18), f(3.75, p.mainSnare, 66, 0.18)];
+      return [f(3.5, p.top, 66, 0.20), f(3.5, p.softSnare, 58, 0.20)];
     }
     if (g === 'boombap' || g === 'lofi_halftime') {
-      if (r === 0) return [f(3.667, 'kick', k(76), 0.20, true), f(3.833, 'kick', k(86), 0.20, true)];
-      if (r === 1) return [f(3.5, p.openTop, 58, 0.28), f(3.833, 'kick', k(82), 0.20, true)];
-      if (r === 2) return [f(3.667, p.softSnare, 46, 0.16, true), f(3.833, p.mainSnare, 80, 0.20, true)];
-      return [f(3.667, p.mainSnare, 78, 0.20, true), f(3.833, 'kick', k(84), 0.20, true)];
+      if (r === 0) return [f(3.5, 'kick', k(76), 0.20), f(3.75, 'kick', k(86), 0.20)];
+      if (r === 1) return [f(3.5, p.openTop, 58, 0.28), f(3.75, 'kick', k(82), 0.20)];
+      if (r === 2) return [f(3.5, p.softSnare, 46, 0.16), f(3.75, p.mainSnare, 80, 0.20)];
+      return [f(3.5, p.mainSnare, 78, 0.20), f(3.75, 'kick', k(84), 0.20)];
     }
     // R&B / Pop straight & 16th-swung (keep 3.50 open for Bass 4& pickup, kick lands cleanly on 3.75!)
     if (r === 0) return [f(3.5, p.openTop, 62, 0.28), f(3.75, 'kick', k(84), 0.20)];
@@ -529,12 +432,12 @@ function buildFillStrokes(
   }
 
   // --- Mode D: Band-Stop 1-Beat Break (after Beat 1-3 stop at 2.90b) ---
-  if (plan.bandStop) {
+  if (bank === 'band_stop') {
     const r = recipeIdx % 3;
     if (g === 'boombap' || g === 'lofi_halftime') {
       if (r === 0) return [f(3.333, p.softSnare, 46, 0.16, true), f(3.667, p.mainSnare, 88, 0.22, true), f(3.833, 'kick', k(88), 0.20, true)];
-      if (r === 1) return [f(3.5, p.openTop, 60, 0.28), f(3.833, 'kick', k(86), 0.20, true)];
-      return [f(3.0, p.mainSnare, 86, 0.24, true), f(3.667, 'kick', k(80), 0.20, true), f(3.833, 'kick', k(88), 0.20, true)];
+      if (r === 1) return [f(3.5, p.openTop, 60, 0.28), f(3.75, 'kick', k(86), 0.20)];
+      return [f(3.0, p.mainSnare, 86, 0.24, true), f(3.5, 'kick', k(80), 0.20), f(3.75, 'kick', k(88), 0.20)];
     }
     if (r === 0) return [f(3.25, p.softSnare, 46, 0.16), f(3.5, p.mainSnare, 86, 0.22), f(3.75, 'kick', k(90), 0.20)];
     if (r === 1) return [f(3.5, p.openTop, 64, 0.28), f(3.75, 'kick', k(88), 0.20)];
@@ -542,12 +445,13 @@ function buildFillStrokes(
   }
 
   // --- Mode E: 1.5–2 Beat High-Energy Section Turnaround (section_2beat) ---
-  if (plan.mode === 'section_2beat') {
-    const r = recipeIdx % 4;
+  if (bank === 'section_2beat' || bank === 'section_3and') {
+    const r = g === 'rnb' || g === 'rnb_halftime'
+      ? (recipeIdx & 2) + Number(bank === 'section_3and') : recipeIdx % 4;
     switch (g) {
       case 'boombap':
       case 'lofi_halftime':
-        if (plan.cutStep === 8) {
+        if (bank === 'section_2beat') {
           if (r % 2 === 0) {
             // Iconic Boom-Bap Beat-3 Stop + Swung Triplet Pickup
             return [
@@ -562,7 +466,7 @@ function buildFillStrokes(
           // Swung Hip-Hop Double-Bar Roll
           return [
             f(2.0, 'kick', k(88), 0.26, true),
-            f(2.667, p.mainSnare, 78, 0.22, true),
+            f(2.5, p.mainSnare, 78, 0.22),
             f(3.0, p.mainSnare, 86, 0.22, true),
             f(3.333, p.softSnare, 44, 0.16, true),
             f(3.667, p.openTop, 60, 0.26, true),
@@ -571,7 +475,7 @@ function buildFillStrokes(
         }
         // cutStep = 10 (Beat 3& start)
         return [
-          f(2.62, p.mainSnare, 78, 0.20, true),
+          f(2.5, p.mainSnare, 78, 0.20),
           f(3.0, p.softSnare, 46, 0.16, true),
           f(3.333, p.mainSnare, 82, 0.20, true),
           f(3.667, p.loVoice, 84, 0.24, true),
@@ -596,7 +500,7 @@ function buildFillStrokes(
           return [
             f(2.0, p.mainSnare, 70, 0.22, true),
             f(2.0, 'kick', k(64), 0.24, true),
-            f(2.667, p.mainSnare, 72, 0.20, true),
+            f(2.5, p.mainSnare, 72, 0.20),
             f(3.0, p.bellOrTop, 74, 0.22, true),
             f(3.0, 'pedal_hat', 58, 0.14, true),
             f(3.333, p.hiVoice, 72, 0.20, true),
@@ -608,7 +512,7 @@ function buildFillStrokes(
           // 6-stroke triplet roll on Beat 4 after Beat 3 accent
           return [
             f(2.0, p.top, 74, 0.24, true),
-            f(2.667, p.mainSnare, 70, 0.20, true),
+            f(2.5, p.mainSnare, 70, 0.20),
             f(3.0, p.mainSnare, 74, 0.18, true),
             f(3.167, p.softSnare, 42, 0.14, true),
             f(3.333, p.softSnare, 46, 0.14, true),
@@ -631,7 +535,7 @@ function buildFillStrokes(
         if (r % 2 === 0) {
           return [
             f(2.0, 'brush_swirl', 62, 0.45, true),
-            f(2.667, 'brush_tap', 56, 0.18, true),
+            f(2.5, 'brush_tap', 56, 0.18),
             f(3.0, 'brush_tap', 60, 0.18, true),
             f(3.0, 'pedal_hat', 54, 0.14, true),
             f(3.333, 'brush_tap', 48, 0.16, true),
@@ -645,14 +549,14 @@ function buildFillStrokes(
           f(2.667, 'side_stick', 62, 0.18, true),
           f(3.0, 'brush_swirl', 64, 0.36, true),
           f(3.0, 'pedal_hat', 54, 0.14, true),
-          f(3.667, 'brush_tap', 66, 0.20, true),
+          f(3.5, 'brush_tap', 66, 0.20),
         ];
 
       case 'rnb':
       case 'rnb_halftime':
         if (timbre === 'brush') {
           return [
-            f(2.5, 'brush_swirl', 60, 0.34, true),
+            f(2.5, 'brush_swirl', 60, 0.34),
             f(3.0, 'brush_tap', 64, 0.18, true),
             f(3.333, 'brush_tap', 50, 0.16, true),
             f(3.667, 'brush_slap', 70, 0.22, true),
@@ -663,7 +567,7 @@ function buildFillStrokes(
           // Gospel 16th-Triplet Linear Cascade!
           return [
             f(2.0, p.mainSnare, 84, 0.24, true),
-            f(2.667, 'kick', k(82), 0.20, true),
+            f(2.5, 'kick', k(82), 0.20),
             f(3.0, p.mainSnare, 88, 0.18, true),
             f(3.167, p.softSnare, 40, 0.14, true),
             f(3.333, p.hiVoice, 78, 0.18, true),
@@ -769,17 +673,17 @@ function buildFillStrokes(
   const r = recipeIdx % 5;
   switch (g) {
     case 'boombap':
-      // 100% Swung-Triplet / 8th vocabulary (ZERO limping 16ths, ZERO rock toms!)
+      // Straight grid offbeats and true triplet rolls, with rim/snare colours only.
       if (r === 0) return [f(3.0, p.mainSnare, 88, 0.22, true), f(3.333, p.softSnare, 42, 0.16, true), f(3.667, p.mainSnare, 84, 0.22, true), f(3.833, 'kick', k(86), 0.20, true)];
-      if (r === 1) return [f(3.0, p.mainSnare, 88, 0.24, true), f(3.667, 'kick', k(80), 0.20, true), f(3.833, 'kick', k(88), 0.20, true)];
-      if (r === 2) return [f(3.0, p.mainSnare, 86, 0.22, true), f(3.5, p.openTop, 60, 0.28), f(3.833, 'kick', k(86), 0.20, true)];
+      if (r === 1) return [f(3.0, p.mainSnare, 88, 0.24, true), f(3.5, 'kick', k(80), 0.20), f(3.75, 'kick', k(88), 0.20)];
+      if (r === 2) return [f(3.0, p.mainSnare, 86, 0.22, true), f(3.5, p.openTop, 60, 0.28), f(3.75, 'kick', k(86), 0.20)];
       if (r === 3) return [f(3.0, p.softSnare, 46, 0.16, true), f(3.333, p.mainSnare, 78, 0.20, true), f(3.667, p.mainSnare, 90, 0.22, true), f(3.833, 'kick', k(86), 0.20, true)];
       return [f(3.0, 'side_stick', 74, 0.20, true), f(3.333, p.softSnare, 42, 0.16, true), f(3.667, 'kick', k(82), 0.20, true), f(3.833, p.mainSnare, 86, 0.20, true)];
 
     case 'lofi_halftime':
       // Halftime backbeat is Beat 3: keep Beat 4 free of heavy main snare (use rim/ghost/tom/open_hat/kick!)
-      if (r === 0) return [f(3.0, 'side_stick', 68, 0.20, true), f(3.667, 'kick', k(74), 0.20, true), f(3.833, 'kick', k(84), 0.20, true)];
-      if (r === 1) return [f(3.0, p.softSnare, 50, 0.18, true), f(3.5, p.openTop, 58, 0.28), f(3.833, 'kick', k(82), 0.20, true)];
+      if (r === 0) return [f(3.0, 'side_stick', 68, 0.20, true), f(3.5, 'kick', k(74), 0.20), f(3.75, 'kick', k(84), 0.20)];
+      if (r === 1) return [f(3.0, p.softSnare, 50, 0.18, true), f(3.5, p.openTop, 58, 0.28), f(3.75, 'kick', k(82), 0.20)];
       if (r === 2) return [f(3.0, p.top, 56, 0.18, true), f(3.333, 'side_stick', 66, 0.20, true), f(3.667, p.loVoice, 76, 0.22, true), f(3.833, 'kick', k(82), 0.20, true)];
       if (r === 3) return [f(3.0, p.softSnare, 48, 0.16, true), f(3.333, p.loVoice, 74, 0.24, true), f(3.667, 'kick', k(82), 0.20, true)];
       return [f(3.0, 'side_stick', 68, 0.20, true), f(3.333, p.top, 50, 0.16, true), f(3.667, p.softSnare, 54, 0.18, true), f(3.833, 'kick', k(82), 0.20, true)];
@@ -793,11 +697,11 @@ function buildFillStrokes(
       return [f(3.0, p.mainSnare, 68, 0.22, true), f(3.0, 'pedal_hat', 56, 0.14, true), f(3.333, p.hiVoice, 68, 0.20, true), f(3.667, p.loVoice, 72, 0.22, true)];
 
     case 'jazz_bossa':
-      // Pure Brush Triplet Vocabulary
+      // Brush rolls and a short offbeat answer.
       if (r === 0) return [f(3.0, 'brush_swirl', 58, 0.40, true), f(3.0, 'pedal_hat', 54, 0.14, true), f(3.333, 'brush_tap', 52, 0.18, true), f(3.667, 'brush_tap', 64, 0.20, true)];
       if (r === 1) return [f(3.0, 'brush_tap', 58, 0.18, true), f(3.0, 'pedal_hat', 52, 0.14, true), f(3.333, 'brush_tap', 44, 0.16, true), f(3.667, 'brush_slap', 66, 0.22, true), f(3.833, 'kick', k(56), 0.18, true)];
       if (r === 2) return [f(3.0, 'side_stick', 60, 0.18, true), f(3.0, 'pedal_hat', 52, 0.14, true), f(3.333, 'brush_tap', 46, 0.16, true), f(3.667, 'brush_swirl', 64, 0.30, true)];
-      if (r === 3) return [f(3.0, p.top, 60, 0.24, true), f(3.0, 'pedal_hat', 54, 0.14, true), f(3.667, 'brush_tap', 64, 0.20, true), f(3.833, 'kick', k(56), 0.18, true)];
+      if (r === 3) return [f(3.0, p.top, 60, 0.24, true), f(3.0, 'pedal_hat', 54, 0.14, true), f(3.5, 'brush_tap', 64, 0.20), f(3.75, 'kick', k(56), 0.18)];
       return [f(3.0, 'brush_tap', 56, 0.18, true), f(3.333, 'brush_swirl', 54, 0.26, true), f(3.667, 'brush_tap', 66, 0.20, true)];
 
     case 'rnb':
@@ -839,6 +743,16 @@ function buildFillStrokes(
 // 5. Role Resolver & Main Stateful Bar Writer (Streaming-Safe!)
 // ---------------------------------------------------------------------------
 
+export function drumFillRecipe(
+  kit: GrooveDrumKitSpec, timbre: KitTimbreFamily, bank: FillBank, variation: number
+): FillStroke[] {
+  const strokes = buildFillStrokes(kit, timbre, bank, variation);
+  if (kit.groove !== 'lofi_halftime' && kit.groove !== 'rnb_halftime') return strokes;
+  const { softSnare } = kitPalette(kit, timbre);
+  return strokes.map(s => s.beat >= 3 && s.piece === 'snare'
+    ? { ...s, piece: s.vel >= 72 ? 'side_stick' : softSnare } : s);
+}
+
 function resolveRole(
   piece: DrumPiece,
   baseVelocity: number,
@@ -876,16 +790,22 @@ function resolveRole(
 }
 
 export interface DrumPerformerBarInput {
+  readonly drumSparse: boolean;
   readonly audible: boolean;
   readonly energy: number;
   readonly fill: BarFillKind;
   readonly drum: BarDirective['drum'];
   readonly entry?: boolean;
-  readonly section?: number;
+  readonly barInSection: number;
   readonly drumFill: PlannedDrumFillV2;
+  readonly allowMicroFill: boolean;
+  readonly drumPickupStep: number;
+  readonly allowSwell: boolean;
+  readonly releaseBeat?: number;
   readonly kickGrid: {
     readonly even: boolean;
     readonly kicks: number;
+    readonly anchors: number;
     readonly solo: number;
     readonly pulse: number;
   };
@@ -896,34 +816,21 @@ export function createDrumPerformerV2(
   _contract: GrooveContract,
   bars: readonly DrumPerformerBarInput[],
   drumSeed: number,
-  tempoBpm: number | undefined,
+  _tempoBpm: number | undefined,
   activeProg: number,
-  simpleTexture: boolean
+  timbreOverride?: KitTimbreFamily
 ) {
   const groove = kit.groove;
-  const safeBpm = tempoBpm ? Math.max(40, Math.min(200, tempoBpm)) : 96;
-  const msToBeats = (ms: number) => ms * safeBpm / 60000;
-  const timbre = classifyKitTimbre(kit, activeProg);
-  const feel = DRUM_FEEL_PROFILES[groove];
+  const timbre = timbreOverride ?? classifyKitTimbre(kit, activeProg);
+  const kickVelocity = KICK_VELOCITY_PERCENT[groove];
   const palette = kitPalette(kit, timbre);
   const rng = createPerformerRng(drumSeed ^ 0x56324452);
 
-  // Precompute section-relative bar indices for phrase awareness
-  const barInSec = new Int16Array(bars.length);
-  const secLen = new Int16Array(bars.length);
-  for (let i = 0; i < bars.length; ) {
-    const sec = bars[i].section ?? 0;
-    let j = i + 1;
-    while (j < bars.length && (bars[j].section ?? 0) === sec) j++;
-    for (let k = i; k < j; k++) {
-      barInSec[k] = k - i;
-      secLen[k] = j - i;
-    }
-    i = j;
-  }
-
   let prevEndedOpenHat = false;
-  let lastFillKey = '';
+  let lastFill: FillStroke[] = [];
+  // Twelve positions per beat cover straight sixteenths and native sextuplets.
+  // At each position store two hand pitches and two independent foot bits.
+  const limbs = new Uint8Array(48 * 3);
 
   return (b: number, score: DrumScoreHit[]) => {
     const bar = bars[b];
@@ -934,17 +841,19 @@ export function createDrumPerformerV2(
 
     const mode = bar.drum;
     const prev = b > 0 ? bars[b - 1] : undefined;
-    const next = b + 1 < bars.length ? bars[b + 1] : undefined;
-    const inSec = barInSec[b];
+    const inSec = bar.barInSection;
     const inPhrase = inSec % 4;
     const energy = bar.energy;
-    const velScale = 0.78 + energy * 0.28;
+    limbs.fill(0);
+    const velScale = 780000 + Math.round(energy * 10000) * 28;
     const fillPlan = bar.drumFill;
-    const isDrive = !simpleTexture && mode === 'drive';
+    const isDrive = mode === 'drive' && fillPlan.mode !== 'quiet_taper';
     const isClimax = isDrive && energy >= 0.90;
     const isQuietTaper = fillPlan.mode === 'quiet_taper';
     const hasActiveFill = fillPlan.mode !== 'none' && fillPlan.mode !== 'quiet_taper';
     const fillCutStep = hasActiveFill ? fillPlan.cutStep : 16;
+    const { kickGrid } = bar;
+    const dropEnd = bar.releaseBeat;
 
     const pushHit = (
       tag: string,
@@ -956,60 +865,53 @@ export function createDrumPerformerV2(
         isFill?: boolean;
         anchor?: boolean;
         unwarped?: boolean;
-        extraMs?: number;
       }
     ) => {
       const isFill = !!opts?.isFill;
-      const step = Math.max(0, Math.min(15, Math.round(beatInBar * 4)));
+      const at = Math.round(beatInBar * 12) * 3;
+      const step = Math.min(15, Math.round(beatInBar * 4));
+      const bit = Number.isInteger(beatInBar * 4) ? 1 << step : 0;
+      const anchor = piece === 'kick' ? !!(kickGrid.anchors & bit) : !!opts?.anchor;
+      const pickup = dropEnd !== undefined && b * 4 + beatInBar >= dropEnd;
+      if (pickup && (!bar.drumPickupStep || beatInBar * 4 < bar.drumPickupStep)) return;
+
+      // The regular pattern is written first, so ornaments always yield.
+      if (piece === 'kick' || piece === 'pedal_hat') {
+        const foot = piece === 'kick' ? 1 : 2;
+        if (limbs[at + 2] & foot) return;
+        limbs[at + 2] |= foot;
+      } else {
+        const key = DRUM_GM_NOTE[piece];
+        if (limbs[at] === key || limbs[at + 1]) return;
+        limbs[at + (limbs[at] ? 1 : 0)] = key;
+      }
       const role = resolveRole(piece, baseVel, step, isFill, kit);
 
-      // --- Layer 4: Human Micro-Timing (5ms-perceptible pocket + 4-bar phrase drift) ---
-      let offsetMs = opts?.extraMs ?? 0;
-      if (!simpleTexture && !opts?.anchor) {
-        offsetMs += feel.phraseDriftMs[b & 3];
-        if (role === 'DRUM_HAT' && piece !== 'crash' && piece !== 'crash2' && piece !== 'reverse_cymbal') {
-          offsetMs += step % 4 === 0 ? feel.hatDownbeatMs : feel.hatOffbeatMs;
-        } else if (role === 'DRUM_KICK' && beatInBar > 0.05) {
-          offsetMs += feel.kickOffbeatMs;
-        } else if (role === 'DRUM_GHOST') {
-          offsetMs += feel.ghostExtraMs;
-        }
-        const microJitter = (rng() * 2 - 1) * feel.jitterMs;
-        offsetMs += microJitter;
-      } else {
-        rng(); // preserve deterministic cadence
-      }
-
       // --- Layer 4: Moeller Hand-Wave + Phrase Dynamics ---
-      let dynDelta = 0;
-      if (!simpleTexture) {
-        if (!isFill) {
-          dynDelta += PHRASE_BAR_VEL_DELTA[inPhrase];
-          if (isQuietTaper && beatInBar >= 2.0) dynDelta -= 8;
-          if (piece === 'closed_hat' || piece === 'pedal_hat') {
-            dynDelta += MOELLER_HAT_DELTA[step];
-          } else if (piece === 'ride') {
-            dynDelta += (groove === 'jazz' || groove === 'jazz_bossa')
-              ? JAZZ_RIDE_DELTA[step]
-              : MOELLER_HAT_DELTA[step];
-          } else if (piece === 'snare' || piece === 'side_stick') {
-            if (step === 4) dynDelta -= 2;
-            else if (step === 12) dynDelta += 2;
-          } else if (piece === 'kick') {
-            if (step === 0) dynDelta += 2;
-            else if (step === 3 || step === 14 || step === 15) dynDelta -= 6;
-          }
+      let dynDelta = isQuietTaper ? (beatInBar >= 3 ? -16 : beatInBar >= 2 ? -8 : 0) : 0;
+      if (!isFill) {
+        dynDelta += PHRASE_BAR_VEL_DELTA[inPhrase];
+        if (piece === 'closed_hat' || piece === 'pedal_hat') {
+          dynDelta += MOELLER_HAT_DELTA[step];
+        } else if (piece === 'ride') {
+          dynDelta += (groove === 'jazz' || groove === 'jazz_bossa')
+            ? JAZZ_RIDE_DELTA[step]
+            : MOELLER_HAT_DELTA[step];
+        } else if (piece === 'snare' || piece === 'side_stick') {
+          if (step === 4) dynDelta -= 2;
+          else if (step === 12) dynDelta += 2;
+        } else if (piece === 'kick') {
+          if (step === 0) dynDelta += 2;
+          else if (step === 3 || step === 14 || step === 15) dynDelta -= 6;
         }
       }
 
-      const velJitter = Math.round((rng() * 2 - 1) * (opts?.anchor ? 2 : 4));
-      let scaledBase = baseVel;
-      if (piece === 'kick' && !isFill) {
-        scaledBase = Math.round(scaledBase * feel.kickVelScale);
-      }
-      const rawVel = Math.round((scaledBase + dynDelta) * velScale) + velJitter;
-      const minVel = role === 'DRUM_GHOST' ? 22 : 26;
-      const finalVel = Math.max(minVel, Math.min(116, rawVel));
+      rng(); // Keep the historical velocity sequence after removing the timing draw.
+      const velJitter = Math.round((rng() * 2 - 1) * (anchor ? 2 : 4));
+      const scaledBase = piece === 'kick' && !isFill ? Math.round(baseVel * kickVelocity / 100) : baseVel;
+      const rawVel = Math.round((scaledBase + dynDelta) * velScale / 1000000) + velJitter;
+      const maxVel = isQuietTaper && beatInBar >= 3 ? 82 : 116;
+      const finalVel = Math.max(role === 'DRUM_GHOST' ? 22 : 26, Math.min(maxVel, rawVel));
 
       score.push({
         id: `dr-b${b}-${tag}`,
@@ -1018,9 +920,9 @@ export function createDrumPerformerV2(
         straightBeatInBar: beatInBar,
         unwarpedBeatInBar: opts?.unwarped,
         role,
-        jitterBeats: simpleTexture ? 0 : Math.round(msToBeats(offsetMs) * 10000) / 10000,
-        earliestBeat: mode === 'fill_in' ? b * 4 + 2 : b * 4,
-        releaseBy: mode === 'drum_drop' && beatInBar < 2.9 ? (b + 1) * 4 - 1.15 : (b + 1) * 4,
+        jitterBeats: 0,
+        earliestBeat: b * 4 + (pickup ? bar.drumPickupStep : mode === 'fill_in' ? fillCutStep : 0) / 4,
+        releaseBy: dropEnd !== undefined && !pickup ? dropEnd : (b + 1) * 4,
         durationBeats: durBeats,
         velocity: finalVel,
         isFill,
@@ -1030,9 +932,7 @@ export function createDrumPerformerV2(
     // -----------------------------------------------------------------------
     // Downbeat Landing / Entry Crash Decision (consumes bar.entry!)
     // -----------------------------------------------------------------------
-    const prevWasBigFill = !!prev && prev.audible && prev.drumFill.mode !== 'none' &&
-      prev.drumFill.mode !== 'micro_tail' && prev.drumFill.mode !== 'quiet_taper' &&
-      (prev.fill === 2 || prev.drum === 'drum_drop');
+    const prevWasBigFill = prev?.fill === 2 || prev?.releaseBeat !== undefined;
     const needsEntryAccent =
       mode !== 'fill_in' &&
       mode !== 'stripped' &&
@@ -1084,7 +984,6 @@ export function createDrumPerformerV2(
     // -----------------------------------------------------------------------
     // Regular Groove Skeleton (preserves 20-kit kick/bass-follow contract)
     // -----------------------------------------------------------------------
-    const { kickGrid } = bar;
     const hits = kickGrid.even ? kit.evenStepHits : kit.stepHits;
     const isPopOrRnb =
       groove === 'pop' || groove === 'pop_16th_ballad' || groove === 'rnb' || groove === 'rnb_halftime';
@@ -1095,7 +994,8 @@ export function createDrumPerformerV2(
 
     // Mid-phrase Bar 2 / Bar 6 Micro-Fill plan (only on non-fill groove/drive bars!)
     const midBarHash = deterministicHash(drumSeed, b, 71);
-    const canMicroFill = !simpleTexture && (mode === 'groove' || mode === 'drive') && !hasActiveFill && !isQuietTaper;
+    const canMicroFill = bar.allowMicroFill;
+    const useTambourine = canMicroFill && isClimax && (groove === 'pop' || groove === 'pop_16th_ballad');
     const isBar2or6 = inPhrase === 1;
     const doOpenHatBark =
       canMicroFill &&
@@ -1112,16 +1012,18 @@ export function createDrumPerformerV2(
         ? ((midBarHash >>> 4) % 2 === 0 ? 10 : 14)
         : -1;
 
-    let emittedKickAt0 = false;
-
     hits.forEach((hit, idx) => {
       if (mode === 'fill_in') return;
-      if (mode === 'drum_drop' && hit.step >= 8) return;
       if (hasActiveFill && hit.step >= fillCutStep) return;
       if (hit.piece === 'kick' && !(kickGrid.kicks & (1 << hit.step))) return;
 
       let piece: DrumPiece = hit.piece;
       let vel = hit.velocity;
+
+      // The right hand switches from timekeeping to tambourine on the backbeat.
+      if (useTambourine && (hit.step === 4 || hit.step === 12) &&
+          (piece === 'closed_hat' || piece === 'ride')) return;
+      if (isQuietTaper && hit.step >= 12 && piece === 'open_hat') piece = 'closed_hat';
 
       // Suppress redundant Beat-1 hat/ride if Crash already owns right hand on Beat 1
       if (firedCrashAt0 && hit.step === 0 && (piece === 'closed_hat' || piece === 'ride' || piece === 'open_hat')) {
@@ -1143,22 +1045,12 @@ export function createDrumPerformerV2(
         }
       }
 
-      if (simpleTexture) {
-        if (piece === 'ghost_snare' || piece === 'clap' || piece === 'tambourine') return;
-        if (hit.step % 4 !== 0 && (
-          piece === 'closed_hat' || piece === 'open_hat' || piece === 'shaker' ||
-          piece === 'cabasa' || piece === 'maracas' ||
-          piece === 'brush_tap' || piece === 'brush_swirl' ||
-          ((groove === 'pop_16th_ballad' || groove === 'jazz_bossa') && piece === 'ride') ||
-          (groove === 'jazz' && piece === 'snare')
-        )) return;
-      }
-
-      // Upgrade static AFE side_stick ghost notes on full_acoustic snare kits into breathing ghost_snare!
+      // Sparse bars drop optional ornaments while keeping the kit's timekeeper.
       const isAfeGhost = (kit.ghostMask & ~kit.snareMask & (1 << hit.step)) !== 0 && piece === kit.ghostPiece;
-      if (!simpleTexture && isAfeGhost && timbre === 'full_acoustic') {
+      if (bar.drumSparse && (isAfeGhost || piece === 'ghost_snare' || piece === 'clap' || piece === 'tambourine')) return;
+      if (!isQuietTaper && isAfeGhost && timbre === 'full_acoustic') {
         // Breathe dynamically across the phrase (75% hit rate instead of 100% machine loop)
-        if ((deterministicHash(drumSeed, b, 103 + hit.step) % 100) >= 78) return;
+        if (canMicroFill && (deterministicHash(drumSeed, b, 103 + hit.step) % 100) >= 78) return;
         piece = 'ghost_snare';
         vel = 32 + (deterministicHash(drumSeed, b, 131 + hit.step) % 10);
       }
@@ -1186,32 +1078,16 @@ export function createDrumPerformerV2(
       }
 
       if (hit.step === 0 && (piece === 'closed_hat' || piece === 'pedal_hat')) barHasHatAt0 = true;
-      if (hit.step === 0 && piece === 'kick') emittedKickAt0 = true;
       if (piece === 'open_hat' && hit.step >= 12) barEndedOpenHat = true;
 
-      // Lock every Bass-followed kick (and Beat-1 / Beat-3 / Jazz walking quarter anchor kicks) to 0ms so Kick & Bass NEVER flam!
-      const isBassLockedKick =
-        piece === 'kick' &&
-        (hit.step === 0 ||
-         ((kickGrid.pulse & (1 << hit.step)) !== 0) ||
-         (groove === 'jazz' && hit.step % 4 === 0) ||
-         (hit.step === 8 && (groove === 'jazz_bossa' || groove === 'pop' || groove === 'pianosong_cinematic')));
-      pushHit(`s${hit.step}-${piece}-${idx}`, piece, hit.step * 0.25, hit.durBeats ?? 0.24, vel, {
-        anchor: isBassLockedKick,
-      });
+      pushHit(`s${hit.step}-${piece}-${idx}`, piece, hit.step * 0.25, hit.durBeats ?? 0.24, vel);
     });
 
-    // -----------------------------------------------------------------------
-    // Feathered Beat-1 Kick for Stripped Mode (fixes floating 8-bar zero-kick verses!)
-    // -----------------------------------------------------------------------
-    if (mode === 'stripped' && !emittedKickAt0 && groove !== 'pianosong') {
+    if (mode === 'stripped') {
       const featherVel = (groove === 'jazz' || groove === 'jazz_bossa') ? 54 :
         groove === 'pianosong_cinematic' ? 62 : 60;
-      pushHit('strip-kick0', 'kick', 0.0, 0.32, featherVel, { anchor: true });
-      // Gentle Beat-3 feather lift on second half of an 8-bar stripped verse/bridge (Pop/R&B)
-      if (!simpleTexture && isPopOrRnb && inSec >= 4 && !hasActiveFill) {
-        pushHit('strip-kick8', 'kick', 2.0, 0.28, featherVel - 6, { anchor: true });
-      }
+      if (kickGrid.kicks & 1) pushHit('strip-kick0', 'kick', 0, 0.32, featherVel);
+      if (kickGrid.kicks & (1 << 8)) pushHit('strip-kick8', 'kick', 2, 0.28, featherVel - 6);
     }
 
     // Natural pedal-hat choke after previous bar ended on an open hat
@@ -1232,7 +1108,7 @@ export function createDrumPerformerV2(
 
       // 2b. Authentic Left-Hand Ghost Notes (phrase-varied, never colliding with Kick/Snare!)
       const occupiedKickSnare = (step: number) =>
-        ((kickGrid.kicks & (1 << step)) !== 0) ||
+        !!(limbs[step * 9 + 2] & 1) ||
         ((kit.snareMask & (1 << step)) !== 0) ||
         hasAnyAtStep(step, ['ghost_snare', 'side_stick', 'brush_tap']);
 
@@ -1282,8 +1158,7 @@ export function createDrumPerformerV2(
         !occupiedKickSnare(15) &&
         (midBarHash % 100) < 52
       ) {
-        const unwarped = groove === 'boombap' || groove === 'lofi_halftime';
-        pushHit('mf-k15', 'kick', unwarped ? 3.833 : 3.75, 0.20, Math.min(palette.kickCap, 74), { isFill: true, unwarped });
+        pushHit('mf-k15', 'kick', 3.75, 0.20, Math.min(palette.kickCap, 74), { isFill: true });
       }
 
       // 2d. Bar-6 Subtle 2-Hit Whisper Turnaround (inSec === 5, keeps Beat 4 snare intact!)
@@ -1322,15 +1197,15 @@ export function createDrumPerformerV2(
         } else if (cell === 4 && isBar2or6 && !(kickGrid.kicks & (1 << 14))) {
           pushHit('mf-jzbomb14', 'kick', 3.5, 0.22, 60, { isFill: true });
         }
-        // Occasional Jazz Ride triplet skip-beat ornament on Beat 3& (true triplet, no collision with 0x5151!)
+        // The ride skip follows the kit’s tempo-dependent swing on 3&.
         if (groove === 'jazz' && kit.topPiece === 'ride' && !hasPieceAt('ride', 10) && (jzHash % 5 === 0)) {
-          pushHit('mf-jz-skip', 'ride', 2.667, 0.16, 56, { unwarped: true });
+          pushHit('mf-jz-skip', 'ride', 2.5, 0.16, 56);
         }
       }
 
       // 2f. Drive Climax Percussion Shimmer (Pop tambourine, R&B shaker, PianoSong tom/triangle)
       if (isDrive) {
-        if ((groove === 'pop' || groove === 'pop_16th_ballad') && isClimax) {
+        if (useTambourine) {
           if (!hasPieceAt('tambourine', 4)) pushHit('drv-tamb4', 'tambourine', 1.0, 0.20, 52);
           if (!hasPieceAt('tambourine', 12)) pushHit('drv-tamb12', 'tambourine', 3.0, 0.20, 54);
         }
@@ -1347,49 +1222,36 @@ export function createDrumPerformerV2(
     }
 
     // -----------------------------------------------------------------------
-    // Layer 3 — Fill / Turnaround / Stop-Drop Execution (Zero Consecutive Repeats!)
+    // Layer 3 — Choose only between recipes in the planned takeover window.
     // -----------------------------------------------------------------------
-    if (hasActiveFill) {
-      let recipeIdx = fillPlan.variation;
-      const key = `${fillPlan.mode}:${recipeIdx}`;
-      if (key === lastFillKey) {
-        recipeIdx = (recipeIdx + 1) % 5;
+    const entryKick = (kickGrid.kicks & (1 << fillCutStep)) !== 0;
+    if (fillPlan.mode !== 'none' && fillPlan.mode !== 'quiet_taper' && (mode !== 'fill_in' || entryKick)) {
+      const bank: FillBank = fillPlan.bandStop ? 'band_stop' :
+        fillPlan.mode === 'section_2beat' && fillCutStep === 10 ? 'section_3and' : fillPlan.mode;
+      // A different accent or gate alone does not make a new rhythm.
+      let strokes = drumFillRecipe(kit, timbre, bank, fillPlan.variation);
+      for (let offset = 1; strokes.length && offset < FILL_VARIANTS; ++offset) {
+        if (strokes.length !== lastFill.length ||
+            strokes.some((s, i) => s.beat !== lastFill[i].beat || s.piece !== lastFill[i].piece)) break;
+        strokes = drumFillRecipe(kit, timbre, bank, (fillPlan.variation + offset) % FILL_VARIANTS);
       }
-      lastFillKey = `${fillPlan.mode}:${recipeIdx}`;
-
-      const rawStrokes = buildFillStrokes(kit, timbre, fillPlan, recipeIdx, mode === 'fill_in');
-      const isHalftime = groove === 'lofi_halftime' || groove === 'rnb_halftime';
-      const strokes = isHalftime
-        ? rawStrokes.map(s =>
-            s.beat >= 3.0 && s.piece === 'snare'
-              ? { ...s, piece: (s.vel >= 72 ? 'side_stick' : palette.softSnare) as DrumPiece }
-              : s
-          )
-        : rawStrokes;
-      // On fill_in (non-pianosong), ensure Beat 4 (3.0) has a kick anchor locked with Bass Beat-4 entry!
-      if (mode === 'fill_in' && groove !== 'pianosong' && groove !== 'pianosong_cinematic' &&
-          !strokes.some(s => s.piece === 'kick' && Math.abs(s.beat - 3.0) < 0.05)) {
-        const kickVel = fillPlan.mode === 'light_pickup' ? 62 : Math.min(palette.kickCap, 82);
-        pushHit('fillin-k12', 'kick', 3.0, 0.24, kickVel, { isFill: true, anchor: true });
+      lastFill = strokes;
+      if (mode === 'fill_in' && !strokes.some(s => s.piece === 'kick' && s.beat * 4 === fillCutStep)) {
+        pushHit('fillin-k12', 'kick', fillCutStep / 4, 0.24, Math.min(palette.kickCap, 82), { isFill: true });
       }
-      for (let i = 0; i < strokes.length; i++) {
-        const s = strokes[i];
-        if (mode === 'fill_in' && s.beat < 2.0) continue;
-        if (s.piece === 'open_hat' && s.beat >= 3.0) barEndedOpenHat = true;
-        // Anchor ensemble downbeat hits (Beat-3 stop_drop/section_2beat & Beat-4 fill_in kick) at 0ms to lock with Bass!
-        const isEnsembleAnchor =
-          (fillPlan.mode === 'stop_drop' && Math.abs(s.beat - 2.0) < 0.05) ||
-          (s.piece === 'kick' && Math.abs(s.beat - 2.0) < 0.05) ||
-          (mode === 'fill_in' && s.piece === 'kick' && Math.abs(s.beat - 3.0) < 0.05);
+      for (const [i, s] of strokes.entries()) {
+        if (s.beat * 4 < fillCutStep) continue;
+        const atEntry = s.beat * 4 === fillCutStep;
+        if (atEntry && s.piece === 'kick' && mode === 'drum_drop' && !entryKick) continue;
+        if (dropEnd !== undefined && b * 4 + s.beat >= dropEnd && !bar.drumPickupStep) continue;
+        if (s.piece === 'open_hat' && s.beat >= 3) barEndedOpenHat = true;
         pushHit(`fill-${i}-${s.piece}`, s.piece, s.beat, s.dur, s.vel, {
-          isFill: true,
-          unwarped: s.unwarped,
-          anchor: isEnsembleAnchor,
+          isFill: true, unwarped: s.unwarped, anchor: mode === 'drum_drop' && atEntry,
         });
       }
 
       // Electro PC 24 reverse cymbal ONLY on section_2beat climbing into full drive (never into outro!)
-      if (fillPlan.mode === 'section_2beat' && kit.id === 13 && activeProg === 24 && next?.drum !== 'tacet') {
+      if (fillPlan.mode === 'section_2beat' && kit.id === 13 && activeProg === 24 && bar.allowSwell) {
         pushHit('fill-revcym', 'reverse_cymbal', 3.0, 1.0, 82, { isFill: true, anchor: true });
       }
     }

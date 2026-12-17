@@ -1,8 +1,8 @@
 import { isMinorTemplate } from './songForms';
 import { templateCadenceEnd, templateHasRole, templateHasStyle } from './templateTags';
 import {
-  BODY_SOURCE_BARS, bodySectionLabel, FORM_IDS, INTRO_IDS, INTRO_WEIGHTS, OUTRO_IDS, OUTRO_WEIGHTS,
-  roleSectionLength, sectionBars, SONG_FORM_SKELETONS, STYLE_FORM_OPTIONS, STYLES,
+  arrangeParts, BODY_SOURCE_BARS, bodySectionLabel, FORM_IDS, INTRO_IDS, INTRO_WEIGHTS, OUTRO_IDS, OUTRO_WEIGHTS,
+  roleSectionLength, sectionBars, SONG_FORM_SKELETONS, SPLIT_DROP_PERCENT, STYLE_FORM_OPTIONS, STYLES,
 } from './sectionArrangement';
 import type { GeneratorConfig, GrooveStyleBankId, ResolvedSongFormId, SongFormArchitecture, SongPalette, SongSection, SongSectionSlotRef, TemplateId, TemplatePartRole } from './types';
 export { SONG_FORM_SKELETONS };
@@ -110,10 +110,13 @@ export function selectSongTemplatesABC(
 
   // The same first-four-bars test applies on both sides of the pair. A narrow
   // B pool can leave a locally attractive A with no contrasting continuation.
+  // In jazz_blues, B is always the 12-bar blues starting on I/i, so keep I/i heads eligible.
   const compatible = (a: TemplateId, b: TemplateId) => a !== b &&
     rootOverlapCount(getP(a).rootFingerprint, getP(b).rootFingerprint) < 3;
   const viableA = poolA.filter(a => poolB.some(b => compatible(a, b)));
-  const contrastingA = viableA.filter(a => poolB.some(b => compatible(a, b) && getP(a).startRoot !== getP(b).startRoot));
+  const contrastingA = form === 'jazz_blues'
+    ? []
+    : viableA.filter(a => poolB.some(b => compatible(a, b) && getP(a).startRoot !== getP(b).startRoot));
   const heads = contrastingA.length ? contrastingA : viableA.length ? viableA : poolA;
 
   // 1. Select A (Verse / Head / Main Groove — Clean Tonic Anchor)
@@ -121,12 +124,12 @@ export function selectSongTemplatesABC(
   const scoresA = heads.map((id) => {
     const p = getP(id);
     let sc = 50;
-    if (p.axisTierCode === 0) sc += 22;
-    else if (p.axisTierCode === 1) sc += style === 'jazz' ? 20 : 8;
-    else sc += style === 'jazz' && isMinor ? 8 : -15;
-    if (p.startRoot === 0) sc += 18;
+    if (p.axisTierCode === 0) sc += 16;
+    else if (p.axisTierCode === 1) sc += style === 'jazz' ? 16 : 10;
+    else sc += style === 'jazz' && isMinor ? 8 : -4;
+    if (p.startRoot === 0) sc += 16;
     else if ((p.startRoot === 2 || p.startRoot === 5) && (style === 'boombap' || style === 'rnb')) sc += 10;
-    if (!p.cadenceClosed) sc += 8;
+    if (!p.cadenceClosed) sc += 6;
     if (p.bars === 8 && style !== 'boombap') sc += 6;
     return sc;
   });
@@ -144,26 +147,24 @@ export function selectSongTemplatesABC(
       const p = getP(id);
       let sc = 50;
       if (profAutoA.startRoot === 0) {
-        if (p.startRoot === 5) sc += 34;
-        else if (p.startRoot === 8 || p.startRoot === 9) sc += 30;
-        else if (p.startRoot === 2 || p.startRoot === 3) sc += 22;
-        else if (p.startRoot === 0) sc -= 10;
+        if (p.startRoot === 5) sc += 16;
+        else if (p.startRoot === 8 || p.startRoot === 9) sc += 14;
+        else if (p.startRoot === 2 || p.startRoot === 3) sc += 10;
       } else {
-        if (p.startRoot === 0) sc += 26;
-        else if (p.startRoot !== profAutoA.startRoot) sc += 22;
-        else sc -= 18;
+        if (p.startRoot === 0) sc += 14;
+        else if (p.startRoot !== profAutoA.startRoot) sc += 12;
+        else sc -= 4;
       }
       const ov = rootOverlapCount(profAutoA.rootFingerprint, p.rootFingerprint);
       if (ov >= 3) sc -= 50;
       else if (ov === 2) sc -= 14;
       else if (ov === 0) sc += 10;
-      if (profAutoA.axisTierCode === 2 && p.axisTierCode === 0) sc -= 12;
-      if (p.cadenceClosed) sc += 8;
-      if (p.bars === 8) sc += 8;
+      if (profAutoA.axisTierCode === 2 && p.axisTierCode === 0) sc -= 8;
+      if (p.cadenceClosed) sc += 6;
+      if (p.bars === 8) sc += 6;
       return sc;
     });
-    const minimum = effB.map(id => getP(id).startRoot === profAutoA.startRoot ? (isMinor ? 2 : 1) : 6);
-    autoB = pickScoredCandidate(effB, scoresB, rollB, 28, minimum);
+    autoB = pickScoredCandidate(effB, scoresB, rollB, 28);
   }
   const profAutoB = getP(autoB);
 
@@ -272,7 +273,8 @@ export function getRoleHarmonyPool(
   );
 }
 type PaletteOptions = Pick<GeneratorConfig,
-  'introMode' | 'outroMode' | 'dynamicArc' | 'templateA' | 'templateB' | 'templateC'>;
+  'introMode' | 'outroMode' | 'dynamicArc' | 'templateA' | 'templateB' | 'templateC'> &
+  Partial<Pick<GeneratorConfig, 'textureComplexity' | 'groove' | 'bassMode'>>;
 export type RolePools = Record<TemplatePartRole, TemplateId[]>;
 
 export function rolePoolsFor(style: GrooveStyleBankId, isMinor: boolean,
@@ -322,18 +324,24 @@ export function buildSongPalette(style: GrooveStyleBankId, isMinor: boolean, see
   const templates = { templateA, templateB, templateC, templateIntro, templateOutro };
   const profiles = [...(intro === 'none' ? [] : ['in_' + intro]), ...SONG_FORM_SKELETONS[form],
   ...(outro === 'none' ? [] : ['out_' + outro])];
+  let songBar = 0;
   const sections: SongSection[] = profiles.map((profile, cycleIndex) => {
     const slotRef = profile.startsWith('in_') ? 'intro' : profile.startsWith('out_') ? 'outro' : profile[0] as TemplatePartRole;
     const template = resolveSlotTemplate(templates, slotRef);
     const role = template === templateA ? 'A' : 'B';
     const label = slotRef === 'intro' ? role + '(引)' : slotRef === 'outro' ? role + '(尾)' : bodySectionLabel(profile);
-    const directives = sectionBars(profile, arc, isMinor, style).map(b => b.directive);
+    const rows = sectionBars(profile, arc, isMinor, style);
+    const finalBody = cycleIndex === profiles.length - (outro === 'none' ? 1 : 2);
+    const directives = rows.map(({ directive }, b) => ({
+      ...directive, parts: arrangeParts(style, config.groove ?? style, profile, arc, b,
+        rows.length, finalBody, config.textureComplexity === 'simple', directive, config.bassMode ?? 'auto', songBar + b),
+    }));
+    songBar += rows.length;
     return { cycleIndex, slotRef, template, profile, label, directives, bars: directives.length, energy: directives[0].energy, seam: 'none' };
   });
   for (const [i, sec] of sections.entries()) {
     const next = sections[i + 1];
     if (!next) continue;
-    const end = sec.directives[sec.bars - 1];
     const bandEnters = next.directives[0].drum !== 'tacet';
     const sameThemeContinuation =
       sec.slotRef === next.slotRef && sec.profile === 'A1' && next.profile === 'A2';
@@ -343,20 +351,19 @@ export function buildSongPalette(style: GrooveStyleBankId, isMinor: boolean, see
       !sameThemeContinuation &&
       (sec.slotRef === 'intro' || next.energy >= sec.energy + 0.08);
     sec.seam = rising && !['in_dom_hold', 'in_last_4', 'in_vamp_pedal'].includes(sec.profile) ? 'buildup' : 'gentle';
-    if (rising) {
-      next.directives[0].entry = true;
-      if (end.drum === 'fill_in' && next.directives[0].drum === 'stripped') {
-        end.fill = 1; // gentle pickup into stripped verse, never stadium tom roll into whisper
-      } else if (end.drum !== 'tacet') {
-        end.fill = 2; // covers stripped, groove, drive, and fill_in climbing into chorus/head!
-      }
-    } else if (
-      next.directives[0].drum === 'tacet' ||
-      (next.slotRef === 'outro' && next.directives[0].drum === 'stripped')
-    ) {
-      // Never blast a fill into a quiet breakdown or silent outro!
-      end.fill = 0;
+    // Decide the conditional cue here, without requiring L2 to split the bar.
+    const end = sec.directives.at(-1)!;
+    if (sec.seam === 'buildup' && SPLIT_DROP_PERCENT[style] &&
+        end.drum !== 'tacet' && end.drum !== 'fill_in') {
+      const seam = arrangementRng(seed ^ Math.imul(i+1, 0x9e3779b9) ^ 0x5345414d);
+      seam();
+      if (seam() < SPLIT_DROP_PERCENT[style] / 100) end.dropOnSplit = true;
     }
+    if (rising) next.directives[0].entry = true;
+  }
+  for (const section of sections) {
+    section.directives.forEach(Object.freeze);
+    Object.freeze(section.directives);
   }
   return { style, isMinor, form, ...templates, intro, outro, arc, sections };
 }

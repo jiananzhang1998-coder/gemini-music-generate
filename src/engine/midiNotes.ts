@@ -31,9 +31,31 @@ export const DRUM_GM_NOTE: Record<DrumPiece, number> = {
 
 export const MIDI_PPQN = 480;
 
-// One 5 ms transport step, rounded up. A missing tempo denotes a straight L2 score.
+// One 5 ms transport step, rounded up. A missing tempo denotes a straight L3 score.
 export function transportStepTicks(tempoBpm = 0) {
   return Math.max(1, Math.ceil(tempoBpm * MIDI_PPQN * 5 / 60000));
+}
+
+// One zeroed row per MIDI channel. Feed performed attacks in tick order.
+// Only attacks in the first 5 ms can require an earlier release in the last
+// 5 ms. The two sides of a repeat may use different integer FF 51 tempi.
+export function loopNoteOffTick(
+  { lead, endTick, firstUs, lastUs }: { lead: Uint8Array; endTick: number; firstUs: number; lastUs: number },
+  key: number, on: number, off: number, pedal?: { down: number; up: { tick: number } }
+) {
+  const step = 5000 * MIDI_PPQN;
+  const remaining = step - on * firstUs;
+  if (remaining > 0 && !lead[key]) lead[key] = Math.ceil(remaining / lastUs);
+  if (!lead[key]) return off;
+  const limit = endTick - lead[key];
+  if (off > limit) {
+    // An unplayably short tail yields to the downbeat on the next pass.
+    if ((limit - on) * lastUs < step) return 0;
+    off = limit;
+  }
+  // A saved take may sustain a released key right up to the repeat.
+  if (pedal && pedal.down < off && pedal.up.tick > limit) pedal.up.tick = limit;
+  return off;
 }
 
 // Retrigger a MIDI key only after its previous gate has closed. Voices sharing

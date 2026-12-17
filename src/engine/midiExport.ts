@@ -1,9 +1,8 @@
-import { bassBrightness } from './bassPadEngine';
 import { drumProgram, getGrooveDrumKit, GM128_GROOVE_CC_PROFILES, GROOVE_MODE_META } from './corpus100';
-import { PAD_PROGRAM_CATALOG, resolvePadChannelCc } from './padEngine';
+import { bassBrightness, PAD_PROGRAM_CATALOG, resolvePadChannelCc } from './instrumentWhitelist';
 import { ProgressionResult } from './types';
 
-import { closeNoteGates, DRUM_GM_NOTE, MIDI_PPQN } from './midiNotes';
+import { closeNoteGates, DRUM_GM_NOTE, loopNoteOffTick, MIDI_PPQN } from './midiNotes';
 export { DRUM_GM_NOTE } from './midiNotes';
 
 // Zero-based firmware CH-MAP v3 (channel zero belongs to the live keyboard).
@@ -144,8 +143,8 @@ interface RawMidiEvent {
   data: number[];
 }
 
-/** Single ordered event stream for both live playback and SMF serialization. */
-export function compileMidiScore(result: ProgressionResult, format: 0 | 1 = 0) {
+/** Looping is a playback decision, independent of the song form. */
+export function compileMidiScore(result: ProgressionResult, format: 0 | 1 = 0, { loop = false } = {}) {
   const ticksPerQuarter = MIDI_PPQN;
   const endTick = Math.round(result.totalBeats * ticksPerQuarter);
   const events: RawMidiEvent[] = [];
@@ -207,7 +206,7 @@ export function compileMidiScore(result: ProgressionResult, format: 0 | 1 = 0) {
     const bassInitCcs: Array<[number, number]> = [
       [7, 108],
       [11, 120],
-      [74, bassBrightness(result.bassTimbre)],
+      [74, result.arrangementPlan?.instruments.bass.cc74Cutoff ?? bassBrightness(result.bassTimbre)],
       [91, 0], // Zero reverb on sub/bass!
     ];
     for (const [ccNum, ccVal] of bassInitCcs) {
@@ -217,9 +216,11 @@ export function compileMidiScore(result: ProgressionResult, format: 0 | 1 = 0) {
 
   // Program Change & CC profile: Independent Ch4 native GM128 PAD / Strings / Cello (CH-MAP v3, zero CC64)
   if (result.padNotes && result.padNotes.length > 0) {
-    const padSpec = PAD_PROGRAM_CATALOG[result.padProgram] ?? PAD_PROGRAM_CATALOG[89];
+    const padSpec = result.arrangementPlan?.instruments.pad.spec ??
+      PAD_PROGRAM_CATALOG[result.padProgram] ?? PAD_PROGRAM_CATALOG[89];
     const activeStyle = GROOVE_MODE_META[result.config.groove]?.bankGroove ?? 'pop';
-    const padCc = resolvePadChannelCc(padSpec.program, activeStyle);
+    const padCc = result.arrangementPlan?.instruments.pad.cc ??
+      resolvePadChannelCc(padSpec.program, activeStyle);
     events.push({
       tick: 0,
       order: 1,
@@ -330,12 +331,15 @@ export function compileMidiScore(result: ProgressionResult, format: 0 | 1 = 0) {
   events.push({ tick: 0, order: 1, data: [0xb0 | COMP, 64, 24] });
 
   // DREAM SAM5504 3-Tier CC64 Damper events (64 = Half, 108 = Deep -> release back to 24 dry/lift floor; NEVER 0 or 127!)
+  let lastPedal: { down: number; up: RawMidiEvent } | undefined;
   for (const ped of result.pedals) {
     if (ped.depth !== 64 && ped.depth !== 108) continue;
     const startTick = Math.max(0, Math.round(ped.startBeat * ticksPerQuarter));
     const endTick = Math.max(startTick + 10, Math.round(ped.endBeat * ticksPerQuarter));
     events.push({ tick: startTick, order: 2, data: [0xb0 | COMP, 64, ped.depth] });
-    events.push({ tick: endTick, order: 1, data: [0xb0 | COMP, 64, 24] });
+    const up = { tick: endTick, order: 1, data: [0xb0 | COMP, 64, 24] };
+    events.push(up);
+    if (loop && (!lastPedal || endTick > lastPedal.up.tick)) lastPedal = { down: startTick, up };
   }
 
   // Expressive pure-MIDI performance automations (Lo-Fi CC74 breath, CC11 section arc, Outro Ritardando)
@@ -344,9 +348,11 @@ export function compileMidiScore(result: ProgressionResult, format: 0 | 1 = 0) {
     const tick = Math.max(0, Math.min(endTick - 1, Math.round(ev.beat * ticksPerQuarter)));
     events.push({ tick, order: 2, data: [0xb0 | ev.channel, ev.cc & 0x7f, Math.max(0, Math.min(127, Math.round(ev.value)))] });
   }
+  let finalUs = usPerQuarter;
   for (const tc of perfAuto.tempoChanges) {
     const tick = Math.max(1, Math.min(endTick - 1, Math.round(tc.beat * ticksPerQuarter)));
     const us = Math.round(60_000_000 / tc.bpm);
+    finalUs = us;
     events.push({ tick, order: 0, data: [0xff, 0x51, 0x03, (us >> 16) & 0xff, (us >> 8) & 0xff, us & 0xff] });
   }
 
@@ -354,10 +360,13 @@ export function compileMidiScore(result: ProgressionResult, format: 0 | 1 = 0) {
   const emitNotes = <T extends { startBeat: number; durationBeats: number; velocity: number }>(
     channel: number, track: T[], pitchOf: (note: T) => number
   ) => {
+    const gates = loop ? { lead: new Uint8Array(128), endTick, firstUs: usPerQuarter, lastUs: finalUs } : undefined;
     for (const n of closeNoteGates(track, channel === BASS ? () => 0 : pitchOf, result.totalBeats, 1, result.config.tempoBpm)) {
       const on = Math.max(0, Math.round(n.startBeat * ticksPerQuarter));
-      const off = Math.min(endTick, Math.max(on + 1, Math.round((n.startBeat + n.durationBeats) * ticksPerQuarter)));
+      let off = Math.min(endTick, Math.max(on + 1, Math.round((n.startBeat + n.durationBeats) * ticksPerQuarter)));
       const pitch = pitchOf(n);
+      if (gates) off = loopNoteOffTick(gates, pitch, on, off, channel === COMP ? lastPedal : undefined);
+      if (!off) continue;
       const velocity = Math.max(1, Math.min(127, Math.round(n.velocity)));
       events.push({ tick: on, order: 3, data: [0x90 | channel, pitch, velocity] });
       events.push({ tick: off, order: 0, data: [0x80 | channel, pitch, 0] });
@@ -382,8 +391,8 @@ export function compileMidiScore(result: ProgressionResult, format: 0 | 1 = 0) {
   return { events, ticksPerQuarter, endTick };
 }
 
-export function exportProgressionToMidiBytes(result: ProgressionResult, format: 0 | 1 = 0): Uint8Array {
-  const { events, ticksPerQuarter, endTick } = compileMidiScore(result, format);
+export function exportProgressionToMidiBytes(result: ProgressionResult, format: 0 | 1 = 0, options?: { loop?: boolean }): Uint8Array {
+  const { events, ticksPerQuarter, endTick } = compileMidiScore(result, format, options);
   const trackSpecs: Array<[number, string]> = [[-1, 'Conductor'], [COMP, 'Piano Comp'], [BASS, 'Bass']];
   if (result.padNotes && result.padNotes.length > 0) trackSpecs.push([PAD, 'Pad / Strings']);
   trackSpecs.push([9, 'Drums']);

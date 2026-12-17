@@ -21,7 +21,7 @@ const cases = names.map(name => {
 const [tailStart, tailMid, tailEnd] = PAD_EXPRESSION_TAIL;
 
 export const padExpressionSource = `
-/* L2 emits channel-independent contour points. The host owns CC setup and projection. */
+/* L3 emits channel-independent contour points. The host owns CC setup and projection. */
 typedef struct { uint32_t grid_tick, tick; uint8_t value; } PadExpressionPoint;
 typedef struct { PadExpressionPoint *items; size_t count, capacity; } PadExpressionBuffer;
 typedef struct { uint8_t entrance, peak, fall, floor, release; } PadLevels;

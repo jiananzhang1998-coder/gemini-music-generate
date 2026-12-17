@@ -211,7 +211,7 @@ size_t ga_comp_rodata_bytes_estimate(void);
 #define GA_COMP_UNITS_PER_2BAR  24000u
 #define GA_COMP_NO_PC           255u
 #define GA_COMP_NO_MIDI         (-1)
-#define GA_DENSITY_SIMPLE_FLAG  0x80u /* Bit7 of density_hint: restrict to sparsest patterns & calm syncopation */
+#define GA_DENSITY_SIMPLE_FLAG  0x80u /* Lighter repeats and ornaments. Only unbound auto-draws prefer the sparsest family. */
 
 typedef enum {
     GA_ARCH_DROP_2             = 0, /* Jazz / Lo-fi compact rootless Drop 2 */
@@ -316,7 +316,8 @@ typedef struct {
     void *bass_ctx;
     uint8_t exclude_straight_bossa; /* Keep JZ-03 manual-only on a swung GK-03 clock. */
     uint8_t lh_wave_floor; /* Optional minimum MIDI for LH-only waves above Bass. 0 keeps pure RH when yielding. */
-    uint8_t planned_pattern; /* 1 = automatic/planned backing dynamics & simple thinning (set even if pattern_id == 0); 0 = locked/legacy score. */
+    uint8_t planned_pattern; /* 1 = automatic backing dynamics and grip reduction, 0 = locked/legacy score. */
+    uint8_t attack_once; /* Play the solved grip at window entry, with no later answers. Independent of pattern routing. */
     uint32_t bass_avoid_keys; /* Union of Bass +13/+25 keys in the window, MIDI 48..72 at bits 0..24 */
 } ga_comp_window_req_t;
 
@@ -418,6 +419,10 @@ int ga_comp_render_window(
     size_t out_cap,
     ga_comp_render_result_t *out_meta
 );
+
+/* Optional for a section connector. Supply the complete straight window after
+ * ga_comp_render_window. Rebalance only a lone short grip before the drum fill. */
+void ga_comp_support_fill(const ga_comp_window_req_t *req, ga_comp_note_out_t *notes, size_t count);
 
 #ifdef __cplusplus
 }

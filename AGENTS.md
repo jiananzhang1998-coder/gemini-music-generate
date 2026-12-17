@@ -1,5 +1,7 @@
 # Target Hardware & Migration Constraints (ESP32-S3 + SAM5504 DREAM)
 
+> 🔴 **[音乐规则修改前必读 · 音乐性升级指南](MUSIC_RULES.md)** · L1b 音色白名单与编曲起伏 · L2 和声 · L3 织体与合奏 · L4 演奏听感
+
 本仓库（`gemini-music-generate`）是和声/律动/编曲算法原型与 GNU C17 导出仓，其算法核心最终将迁移并集成至目标硬件固件仓库（`/Users/mynority/vibe_coding/jianan/02_aurafow_tap_esp32s3` 的 `components/auraflow_engine/core`）。
 
 **强制要求：每次修改本仓库的引擎、和声、编曲、MIDI 导出、C17 代码生成或 Web 试听逻辑前，必须完整遵守以下硬件基线与约束红线。**

@@ -1,6 +1,6 @@
 // Shared score instructions. The C17 exporter encodes these same rows in flash.
 import type {
-  BarDirective, ChordQualityId, CompTier, DrumMode, DynamicArc, GrooveModeId,
+  BarDirective, BarParts, BassTrackMode, ChordQualityId, CompTier, DrumMode, DynamicArc, GrooveModeId,
   GrooveStyleBankId, IntroMode, OutroMode, ResolvedSongFormId, TemplatePartRole
 } from './types';
 
@@ -118,14 +118,17 @@ export const OUTRO_WEIGHTS = [
   [20, 0, 45, 0, 35, 0],   // pianosong: button / vamp_pedal_fade / plagal_cadence
 ];
 
+// Probability of a band stop if L2 actually supplies a two-slot buildup.
+export const SPLIT_DROP_PERCENT: Readonly<Record<GrooveStyleBankId, number>> = {
+  boombap: 35, jazz: 0, rnb: 35, pop: 35, pianosong: 0,
+};
+
 export const DRUM_LABELS: Record<DrumMode, string> = { tacet: '留白', fill_in: '鼓花先进', stripped: '轻律动', groove: '完整律动', drive: '高潮全鼓', drum_drop: '后两拍刹停' };
 export const DRUM_IDS = Object.keys(DRUM_LABELS) as DrumMode[];
 export const LIGHT_PIECES = ['side_stick', 'ghost_snare', 'closed_hat', 'pedal_hat', 'ride', 'ride_bell', 'shaker', 'brush_swirl', 'brush_tap', 'triangle', 'cabasa', 'maracas'] as const;
 const textureSlots = ['groove_pulse', 'groove_comp', 'groove_flow'] as const;
 const textureTiers = [[2, 0, 1], [1, 0, 0], [2, 1, 0], [1, 2, 0], [2, 0, 1]] as const;
-const simpleTextureSlots = [0, 1, 2, 2, 2] as const; // boombap=LF-01, jazz=JZ-02, rnb=RB-03, pop=PP-03, pianosong=PS-03
-export function sectionTexture(style: GrooveStyleBankId, groove: GrooveModeId, tier: CompTier, simple = false) {
-  if (simple) return textureSlots[simpleTextureSlots[STYLES.indexOf(style)]];
+export function sectionTexture(style: GrooveStyleBankId, groove: GrooveModeId, tier: CompTier) {
   return textureSlots[groove === 'jazz_bossa' && tier > 0 ? 2 : textureTiers[STYLES.indexOf(style)][tier]];
 }
 
@@ -361,57 +364,211 @@ export function sectionBars(profile: string, arc: DynamicArc, minor: boolean, st
         : (drum === 'drive' || drum === 'groove') && b % 4 === 3
           ? 1
           : 0;
+    // A two-bar button keeps one attack and lets the instrument ring.
     const hold = outro && mode === 'button' ? (b ? 2 : 1) : 0;
     return { source, pedal, chords, directive: { drum, tier, energy, fill, hold, entry } };
   });
 }
 
-export const BRIDGE_LABELS = { dom_pedal: '属踏板', epic: '降六降七上行', backdoor: '后门进行', plagal: '小四级回落', dim: '经过减七', sub: '半音滑入', classic: '属和弦推进' };
+// Style vocabulary for the inspector. The planner also checks the actual phrase,
+// the active tonal domain and enabled harmony modules before admitting a candidate.
+export const BRIDGE_LABELS = {
+  classic: '属和弦推进', dom_pedal: '属踏板', backdoor: '后门进行', epic: '降六降七上行',
+  dim: '经过减七', walk: '低音下行', common: '同根属化',
+} as const;
 export type Bridge = keyof typeof BRIDGE_LABELS;
-export const BRIDGES = Object.keys(BRIDGE_LABELS) as Bridge[];
 export const BRIDGE_POOLS: Record<GrooveStyleBankId, Bridge[]> = {
-  boombap: ['backdoor', 'plagal', 'classic'], jazz: ['classic', 'sub', 'backdoor', 'dim'],
-  rnb: ['backdoor', 'classic', 'dim', 'sub', 'dom_pedal'], pop: ['dom_pedal', 'epic', 'plagal', 'classic'],
-  pianosong: ['epic', 'dom_pedal', 'plagal', 'dim', 'sub', 'classic'],
+  boombap: ['classic', 'common', 'backdoor'],
+  jazz: ['classic', 'common', 'backdoor', 'dim'],
+  rnb: ['classic', 'dom_pedal', 'common', 'backdoor', 'dim', 'walk'],
+  pop: ['classic', 'dom_pedal', 'common', 'epic', 'dim', 'walk'],
+  pianosong: ['classic', 'dom_pedal', 'common', 'epic', 'dim', 'walk'],
 };
-export function targetFamily(intervals: readonly number[]) {
-  const has = (pc: number) => intervals.some(iv => iv % 12 === pc);
-  if (has(3) && !has(4) && !has(6)) return 'minor';
-  if (has(4) && !has(10) && !has(8)) return 'major';
-  return 'other';
+
+// Regular Pop and Ballad scores with existing short, stepwise chord connections.
+// Fill, solo, manual and narrow companions do not inherit this permission.
+export const COMP_CONNECT_PATTERNS: readonly number[] = [
+  1060, 1061, 1062, 1063, 1064, 1065, 1070, 1071, 1072, 1073, 1074,
+];
+
+// Auto Bass begins at this zero-based song bar. A negative index means
+// that the automatic arrangement leaves the low register to the piano.
+export function autoBassStart(groove: GrooveModeId, energy: number) {
+  if (groove === 'pianosong') return -1;
+  return groove === 'pianosong_cinematic' && energy < 0.6 ? 4 : 0;
 }
-export function bridgeChoices(style: GrooveStyleBankId, root: number, family: ReturnType<typeof targetFamily>) {
-  return BRIDGE_POOLS[style].filter(id => {
-    if (id === 'epic') return root === 0 && family !== 'other';
-    if (id === 'backdoor') return family === 'major' && (style === 'jazz' || root === 0);
-    if (id === 'plagal') return family === 'major' && (root === 0 || style !== 'boombap');
-    if (id === 'sub') return family !== 'other';
-    return true;
+
+// L1b orchestrates the band once. The C17 exporter evaluates this function for
+// both complexity settings, both grooves and the final reprise at build time.
+export function arrangeParts(style: GrooveStyleBankId, groove: GrooveModeId, profile: string,
+  arc: DynamicArc, barInSec: number, secBars: number, isFinalBodySection: boolean,
+  simple: boolean, dir: BarDirective, bassMode: BassTrackMode, songBar: number): BarParts {
+  const intro = profile.startsWith('in_'), outro = profile.startsWith('out_');
+  const peak = profile === 'B2' || profile === 'A3' || profile === 'B';
+  const reprise = profile === 'A2' && barInSec >= 4;
+  const expand = peak || reprise || ((profile === 'B1' || profile === 'B12') && barInSec >= 4);
+  // Separate the three choices here. A silent drum part carries no implicit
+  // instructions for either pitched player once this row has been published.
+  const solo = dir.drum === 'tacet' && (style === 'pianosong' || profile === 'C');
+  const bassStart = autoBassStart(groove, dir.energy);
+  const restBass = solo || ((intro || outro) && dir.drum === 'tacet') || bassMode === 'off' ||
+    (bassMode === 'auto' && (bassStart < 0 || songBar < bassStart));
+  const pad = resolveSectionPadPlan({ style, groove, profile, barInSec, secBars,
+    isFinalBodySection, dramatic: arc === 'dramatic', barIdx: barInSec, totalBars: secBars });
+  return Object.freeze({
+    drumSparse: simple && !expand,
+    bass: restBass ? 'off' : simple && !expand && !(style === 'jazz' && profile !== 'A1') ? 'support' : 'full',
+    compSolo: solo,
+    compSparse: simple && !expand,
+    allowPassing: !simple && !intro && !outro && !solo,
+    pad: Object.freeze({ ...pad, tier: simple ? (pad.tier && (peak || profile === 'C') ? 1 : 0) : pad.tier }),
   });
 }
-export function bridgeCategory(ch: LocalChord) {
-  if (ch.root === 7 && !ch.roman.includes('sus')) return 'secondary_dominant';
-  if (ch.roman.startsWith('subV')) return 'secondary_dominant';
-  if (ch.root === 8 || ch.root === 10 || ch.roman.startsWith('iv') || ch.roman.startsWith('♭II')) return 'modal_interchange';
-  return 'passing_chromatic';
-}
 
-// null retains the written first half of the bar, including split harmonies.
-export function bridgePair(id: Bridge, style: GrooveStyleBankId, minor: boolean): [LocalChord | null, LocalChord] {
-  switch (id) {
-    case 'dom_pedal': return [local(5, 'maj9', 0xad5, 'IV/V', 7), dominant(minor, style)];
-    case 'epic': return [local(8, 'maj9', 0xad5, '♭VI'), local(10, 'add9', 0x6b5, '♭VII')];
-    case 'backdoor': return [local(5, 'm9', 0x6ad, 'iv9'), local(10, 'full_dom13', 0x6d5, '♭VII13')];
-    case 'plagal': return [local(5, 'maj9', 0xad5, 'IV'), local(5, 'm6_9', 0xaad, 'iv6/9')];
-    case 'dim': return [null, local(11, 'dim7', 0xb6d, 'vii°7')];
-    case 'sub': return [ii(minor), minor ? local(1, 'maj7_sh11', 0xad5, '♭IIΔ♯11') : local(1, 'dom13_sh11', 0x6d5, 'subV13♯11')];
-    case 'classic':
-      if (style === 'boombap') return [ii(minor), sus];
-      if (style === 'pianosong') return [sus, local(7, 'dom7', 0x6b5, 'V7/3', 11)];
-      if (style === 'pop') return [sus, dominant(minor, style)];
-      return [style === 'jazz' ? ii(minor) : sus, local(7, 'h44_alt', 0x55b, 'V7alt')];
+/** Section-level PAD orchestration. The PAD player only solves safe sustained voices. */
+export function resolveSectionPadPlan(params: {
+  style: GrooveStyleBankId;
+  groove: GrooveModeId;
+  profile: string | null;
+  barInSec: number;
+  secBars: number;
+  isFinalBodySection: boolean;
+  dramatic: boolean;
+  barIdx: number;
+  totalBars: number;
+}): BarParts['pad'] {
+  const {
+    style,
+    groove,
+    profile,
+    barInSec,
+    secBars,
+    isFinalBodySection,
+    dramatic,
+    barIdx,
+    totalBars,
+  } = params;
+
+  if (profile === null) {
+    if (totalBars >= 8 && barIdx < 4) {
+      return { tier: 0, swell: 0, cutBeforeFill: false };
+    }
+    const lastBar = barIdx === totalBars - 1;
+    if (style === 'boombap') {
+      return { tier: 2, swell: 0, cutBeforeFill: lastBar };
+    }
+    return { tier: 2, swell: lastBar ? 2 : 0, cutBeforeFill: false };
   }
+
+  const isIntro = profile.startsWith('in_');
+  const isOutro = profile.startsWith('out_');
+  const lastOfSec = barInSec === secBars - 1;
+  const lastTwo = barInSec >= secBars - 2;
+  const secondHalf = barInSec >= 4;
+
+  if (style === 'jazz') {
+    if (isIntro || isOutro || profile === 'A1') return { tier: 0, swell: 0, cutBeforeFill: false };
+    return { tier: 2, swell: 0, cutBeforeFill: false };
+  }
+
+  if (style === 'boombap') {
+    if (isIntro || profile === 'A1' || profile === 'A2') {
+      return { tier: 0, swell: 0, cutBeforeFill: false };
+    }
+    if (profile === 'C') {
+      return { tier: 2, swell: barInSec === 0 ? 1 : 0, cutBeforeFill: lastOfSec };
+    }
+    if (isOutro) {
+      if (profile === 'out_vamp_fade' && barInSec < 2) {
+        return { tier: 2, swell: 3, cutBeforeFill: false };
+      }
+      return { tier: 0, swell: 0, cutBeforeFill: false };
+    }
+    return { tier: 2, swell: 0, cutBeforeFill: lastOfSec };
+  }
+
+  if (style === 'rnb') {
+    if (isIntro) {
+      return profile === 'in_dom_hold'
+        ? { tier: 2, swell: 1, cutBeforeFill: false }
+        : { tier: 0, swell: 0, cutBeforeFill: false };
+    }
+    if (profile === 'A1' || profile === 'A2') {
+      return { tier: 0, swell: 0, cutBeforeFill: false };
+    }
+    if (profile === 'B1') {
+      return { tier: 2, swell: barInSec === 0 ? 1 : 0, cutBeforeFill: false };
+    }
+    if (profile === 'C') {
+      return { tier: 2, swell: lastOfSec ? 2 : 0, cutBeforeFill: false };
+    }
+    if (isOutro) {
+      if (profile === 'out_half_strip') return { tier: 0, swell: 0, cutBeforeFill: false };
+      return barInSec < 2
+        ? { tier: 2, swell: 3, cutBeforeFill: false }
+        : { tier: 0, swell: 0, cutBeforeFill: false };
+    }
+    return { tier: 3, swell: 0, cutBeforeFill: false };
+  }
+
+  if (style === 'pianosong') {
+    if (isIntro) return { tier: 0, swell: 0, cutBeforeFill: false };
+    if (profile === 'A1') {
+      if (groove === 'pianosong_cinematic' && dramatic && lastTwo) {
+        return { tier: 2, swell: 1, cutBeforeFill: false };
+      }
+      return { tier: 0, swell: 0, cutBeforeFill: false };
+    }
+    if (profile === 'A2') {
+      if (isFinalBodySection) {
+        return secondHalf
+          ? { tier: 0, swell: 0, cutBeforeFill: false }
+          : { tier: 2, swell: barInSec === 3 ? 3 : 0, cutBeforeFill: false };
+      }
+      if (groove === 'pianosong') {
+        return { tier: 1, swell: 0, cutBeforeFill: false };
+      }
+      return secondHalf
+        ? { tier: 2, swell: barInSec === 4 ? 1 : 0, cutBeforeFill: false }
+        : { tier: 0, swell: 0, cutBeforeFill: false };
+    }
+    if (profile === 'B1') {
+      return { tier: 2, swell: barInSec === 0 ? 1 : 0, cutBeforeFill: false };
+    }
+    if (profile === 'C') {
+      return { tier: 2, swell: lastOfSec ? 2 : 0, cutBeforeFill: false };
+    }
+    if (isOutro) {
+      if (profile === 'out_half_strip') return { tier: 0, swell: 0, cutBeforeFill: false };
+      if (profile === 'out_vamp_pedal_fade' && barInSec >= 3) {
+        return { tier: 0, swell: 0, cutBeforeFill: false };
+      }
+      return { tier: 2, swell: 3, cutBeforeFill: false };
+    }
+    return { tier: 3, swell: 0, cutBeforeFill: false };
+  }
+
+  // Pop
+  if (isIntro) return { tier: 0, swell: 0, cutBeforeFill: false };
+  if (profile === 'A1') {
+    return !dramatic && lastTwo
+      ? { tier: 2, swell: 1, cutBeforeFill: false }
+      : { tier: 0, swell: 0, cutBeforeFill: false };
+  }
+  if (profile === 'A2') {
+    return secondHalf
+      ? { tier: 2, swell: barInSec === 4 ? 1 : 0, cutBeforeFill: false }
+      : { tier: 0, swell: 0, cutBeforeFill: false };
+  }
+  if (profile === 'B1') {
+    return { tier: 2, swell: barInSec === 0 ? 1 : 0, cutBeforeFill: false };
+  }
+  if (profile === 'C') {
+    return { tier: 2, swell: lastOfSec ? 2 : 0, cutBeforeFill: false };
+  }
+  if (isOutro) {
+    if (profile === 'out_half_strip') return { tier: 0, swell: 0, cutBeforeFill: false };
+    return { tier: 2, swell: 3, cutBeforeFill: false };
+  }
+  return { tier: 3, swell: 0, cutBeforeFill: false };
 }
-
-// A two-bar button keeps the final attack and lets the instrument's own envelope ring.
-

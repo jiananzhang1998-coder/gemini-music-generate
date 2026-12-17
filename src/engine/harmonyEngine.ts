@@ -1,15 +1,50 @@
-import { BORROW_MODES, LOCAL_BORROW_MODE, OVERLAY_LIMIT, selectDomainShift, BORROW_LABEL, countBorrowedSlots } from './modalBorrowing';
+import {
+  hasDominant7Intervals, hasDom7SusIntervals, hasIntervalMod12, isMinorQualityIntervals,
+} from './harmonyIntervals';
+import {
+  BORROW_MODES, OVERLAY_LIMIT, FIRST_PASS_CLEAN_LIMIT,
+  FIRST_PASS_SEMI_LIMIT, FIRST_PASS_TON_PREF, BORROW_LABEL, countBorrowedSlots
+} from './modalBorrowing';
+import {
+  BORROW_KIND,
+  borrowPair,
+  chooseDomainShift,
+  planLocalBorrows,
+  type BorrowChordSummary,
+} from './borrowPlanner';
+import {
+  chooseStyleDominant,
+  planTonicizations,
+  TON_ACTION,
+  type TonicizeSlotInfo,
+} from './tonicizePlanner';
 import { buildSectionPlan, playedSectionPlan } from './sectionPlan';
-import { arrangementRng } from './songAssembler';
-import { BRIDGE_LABELS, bridgeCategory, targetFamily, bridgeChoices, bridgePair, sectionBars, sectionTexture, type LocalChord } from './sectionArrangement';
+import { chooseSeam, type SeamNote } from './seamPlanner';
+import { BRIDGE_LABELS, sectionBars, sectionTexture, type Bridge, type LocalChord } from './sectionArrangement';
 import { planArrangement } from './arrangementPlan';
-import { arrangementContract, drumProgram } from './corpus100';
+import { resolveL1Band, snapshotInstrumentWhitelist } from './instrumentWhitelist';
+export {
+  BASS_INSTRUMENT_CATALOG,
+  BASS_PROGRAM_ORDER,
+  GROOVE_BASS_WHITELIST,
+  GROOVE_COMP_WHITELIST,
+  GROOVE_PAD_WHITELIST,
+  getGrooveInstrumentWhitelist,
+  resolveArrangementInstruments,
+  type ArrangementInstruments,
+  type BassInstrumentSpec,
+  type ResolvedBassInstrument,
+  type ResolvedCompInstrument,
+  type ResolvedDrumInstrument,
+  type ResolvedPadInstrument,
+} from './instrumentWhitelist';
 import { H44_IDS, h44Score, h44Meta, h44Quality, h44Bass, h44FixedBassPc, h44Category, h44ScaleIntervals, isH44Template, type H44TemplateId } from './h44Catalog';
 import {
   activeTonicization,
   buildScoreTonalContexts,
   getAuthoredSlotTag,
   shiftAuthoredTag,
+  tonalModeMask12,
   type AuthoredSlotTag,
   type RuntimeTonalOpTag,
 } from './tonalContext';
@@ -57,7 +92,7 @@ import {
   SONG_FORM_SKELETONS,
   type TemplateArrangementProfile,
 } from './songAssembler';
-import { closeNoteGates } from './midiNotes';
+import { closeNoteGates, MIDI_PPQN } from './midiNotes';
 import {
   BassFeelMode,
   BpmAlignedPocketMetrics,
@@ -458,9 +493,10 @@ export function resolveChordKbContract(
     hasTargetMode: chord.localTonalCenterPc !== undefined,
     targetIsMinor: chord.appliedTargetMinor,
     explicitScaleMask: explicitAbs,
-    borrowedFrom:
-      chord.borrowedFrom ??
-      (chord.category === 'modal_interchange' ? chord.functionLabel || 'parallel minor' : null),
+    // A chromatic annotation describes a function, not a borrowed scale.
+    // In particular, a cut-away landing must leave the dominant's own color intact.
+    borrowedFrom: chord.borrowedSource === 'chromatic_color' ? null :
+      chord.borrowedFrom ?? (chord.category === 'modal_interchange' ? chord.functionLabel || 'parallel minor' : null),
   });
 }
 
@@ -746,10 +782,31 @@ export function buildBaseBlueprints(template: TemplateId, keyRootPc = 0): ChordB
     row.cycleLabel = TEMPLATE_META[template].bars > 4 ? title + ' · 第' + phrase + '句' : title;
     const tag = getAuthoredSlotTag(template, i);
     if (tag) row.authoredTag = tag;
+    // WrittenChord in C17 uses the same root-relative masks. They survive
+    // slicing and transposition without consulting the home major/minor flag.
+    if ((tag?.kind === 'mode_shift' || tag?.kind === 'local_color') && tag.mode) {
+      const tonic = tag.kind === 'mode_shift' ? tag.relTonic : 0;
+      row.chordScaleIntervals ??= tonalModeMask12(tonic - row.relRoot, tag.mode);
+    }
     beat += row.durationBeats;
   }
   return rows;
 }
+
+// Canonical 12-bit chord-scale masks (hoisted so writtenBlueprints and L2 share one source).
+const SCALE_IONIAN        = afeScaleMaskByName('Ionian');
+const SCALE_DORIAN        = afeScaleMaskByName('Dorian');
+const SCALE_LYDIAN        = afeScaleMaskByName('Lydian');
+const SCALE_MIXOLYDIAN    = afeScaleMaskByName('Mixolydian');
+const SCALE_AEOLIAN       = afeScaleMaskByName('Aeolian');
+const SCALE_LOCRIAN_NAT2  = afeScaleMaskByName('Locrian Natural 2');
+const SCALE_PHRYGIAN_DOM  = afeScaleMaskByName('Phrygian Dominant');
+const SCALE_MIXOLYDIAN_B6 = afeScaleMaskByName('Mixolydian b6');
+const SCALE_LYDIAN_DOM    = afeScaleMaskByName('Lydian Dominant');
+const SCALE_ALTERED       = afeScaleMaskByName('Altered');
+const SCALE_WH_DIM        = afeScaleMaskByName('Whole-Half Diminished');
+const SCALE_HW_DIM        = afeScaleMaskByName('Half-Whole Diminished');
+const SCALE_MELODIC_MIN   = afeScaleMaskByName('Melodic Minor');
 
 function writtenBlueprints(template: TemplateId, keyRootPc = 0): ChordBlueprint[] {
   if (isH44Template(template)) {
@@ -760,9 +817,20 @@ function writtenBlueprints(template: TemplateId, keyRootPc = 0): ChordBlueprint[
       const label = [slot.borrowedFrom, slot.forcedScale, slot.appliedTarget && '→ ' + slot.appliedTarget.roman]
         .filter(Boolean).join(' · ') || slot.roman;
       const next = slots[(i + 1) % slots.length];
+      let category = h44Category(slot);
+      let chordScaleIntervals = h44ScaleIntervals(slot);
+      // H44 KB snapshot fixes (never hand-edit src/engine/kb/afe_source/progressions.json):
+      // - rnb_backdoor_8 #3 (A7#9) has P5+#9 -> requires Half-Whole Diminished (avoids 5-note fallback)
+      // - jazz_min_251_8 #7 (Ab7alt) lacks borrowedSource in upstream JSON -> passing_chromatic dominant
+      if (template === 'rnb_backdoor_8' && i === 3 && !chordScaleIntervals) {
+        chordScaleIntervals = SCALE_HW_DIM;
+      } else if (template === 'jazz_min_251_8' && i === 7 && category === 'diatonic') {
+        category = 'passing_chromatic';
+        if (!chordScaleIntervals) chordScaleIntervals = SCALE_ALTERED;
+      }
       return {
-        ...createChordBlueprint(0, template, slot.beats ?? 4, slot.rootOffset, bass, quality, slot.roman, label, h44Category(slot)),
-        fixedBassPc: h44FixedBassPc(slot, template), chordScaleIntervals: h44ScaleIntervals(slot),
+        ...createChordBlueprint(0, template, slot.beats ?? 4, slot.rootOffset, bass, quality, slot.roman, label, category),
+        fixedBassPc: h44FixedBassPc(slot, template), chordScaleIntervals,
         writtenBorrowedFrom: slot.borrowedSource === 'modal_interchange' ? slot.borrowedFrom ?? undefined : undefined,
         writtenResolution: slot.mustResolve || slot.appliedTarget ? {
           nextRoot: next.rootOffset, nextQuality: h44Quality(next),
@@ -772,10 +840,24 @@ function writtenBlueprints(template: TemplateId, keyRootPc = 0): ChordBlueprint[
     });
   }
   if (isSongForm(template)) {
-    return SONG_FORMS[template].slots.map(([root, quality, roman, fn, beats, cycle, sectionEnergy, bass]) => {
+    return SONG_FORMS[template].slots.map(([root, quality, roman, fn, beats, cycle, sectionEnergy, bass], i) => {
       const category = fn === 'Modal Interchange' ? 'modal_interchange' : fn === 'Secondary Dominant'
         ? 'secondary_dominant' : fn === 'Passing' ? 'passing_chromatic' : 'diatonic';
-      return { ...createChordBlueprint(cycle, '', beats, root, bass ?? root, quality, roman, fn, category), sectionEnergy };
+      let chordScaleIntervals: number | undefined;
+      // Explicit scales where H44 default scale would introduce a key clash:
+      // - jazz_4_turnaround #7 (bII9 subV7/I): Lydian Dominant (avoid Mixolydian b5/Gb clash on C)
+      if (template === 'jazz_4_turnaround' && i === 7) chordScaleIntervals = SCALE_LYDIAN_DOM;
+      else if (template === 'pop_8_creep_sigh' && i === 1) chordScaleIntervals = SCALE_MIXOLYDIAN_B6;
+      else if (template === 'lofi_4_dilla_slide' && i === 1) chordScaleIntervals = SCALE_DORIAN;
+      else if (template === 'piano_8_ghibli_lydian' && i === 5) chordScaleIntervals = SCALE_WH_DIM;
+      else if (template === 'piano_8_minor_chromatic_sigh' && i === 5) chordScaleIntervals = SCALE_DORIAN;
+      else if (template === 'jazz_8_minor_iv_line_cliche' && i === 1) chordScaleIntervals = SCALE_MELODIC_MIN;
+      else if ((quality as ChordQualityId) === 'dom9_sh11' || (quality as ChordQualityId) === 'dom13_sh11') chordScaleIntervals = SCALE_LYDIAN_DOM;
+      return {
+        ...createChordBlueprint(cycle, '', beats, root, bass ?? root, quality, roman, fn, category),
+        sectionEnergy,
+        ...(chordScaleIntervals ? { chordScaleIntervals } : {}),
+      };
     });
   }
   // ---- Core 4/8-Bar Curated Progressions (11) ----
@@ -821,7 +903,7 @@ function writtenBlueprints(template: TemplateId, keyRootPc = 0): ChordBlueprint[
     const cycle = '爵士标准曲 · ATrain A段 (8小节)';
     return [
       createChordBlueprint(0, cycle, 8, 0, 0, 'maj9', 'Imaj9', '第1-2小节：两小节主大九'),
-      createChordBlueprint(0, cycle, 8, 2, 2, 'dom9_sh11', 'II9(#11)', '第3-4小节：Lydian 重属 II9(#11)', 'secondary_dominant', 'ATrain 原谱第 3-4 小节 D7#11 两小节悬停'),
+      { ...createChordBlueprint(0, cycle, 8, 2, 2, 'dom9_sh11', 'II9(#11)', '第3-4小节：Lydian 重属 II9(#11)', 'secondary_dominant', 'ATrain 原谱第 3-4 小节 D7#11 两小节悬停'), chordScaleIntervals: SCALE_LYDIAN_DOM },
       createChordBlueprint(0, cycle, 4, 2, 2, 'm9', 'iim9', '第5小节：重属软化为小二九'),
       createChordBlueprint(0, cycle, 4, 7, 7, 'dom13', 'V13', '第6小节：属十三推进'),
       createChordBlueprint(0, cycle, 2, 0, 0, 'maj9', 'Imaj9', '第7小节：主大九落点'),
@@ -837,7 +919,7 @@ function writtenBlueprints(template: TemplateId, keyRootPc = 0): ChordBlueprint[
       createChordBlueprint(0, cycle, 8, 0, 0, 'm9', 'im9', '第1-2小节：小主九两小节', 'diatonic'),
       createChordBlueprint(0, cycle, 8, 5, 5, 'm9', 'ivm9', '第3-4小节：小四级下属 Fm9 两小节', 'diatonic'),
       createChordBlueprint(0, cycle, 4, 2, 2, 'm7b5', 'iim7(b5)', '第5小节：半减七 Dm7(b5)', 'diatonic'),
-      createChordBlueprint(0, cycle, 4, 7, 7, 'dom7b9', 'V7(b9)', '第6小节：和声小调属七降九 G7(b9)', 'modal_interchange'),
+      createChordBlueprint(0, cycle, 4, 7, 7, 'dom7b9', 'V7(b9)', '第6小节：和声小调属七降九 G7(b9)', 'diatonic'),
       createChordBlueprint(0, cycle, 8, 0, 0, 'm_maj7', 'im(maj7)', '第7-8小节：BlueBossa 原谱 Cm(maj7) 解决', 'modal_interchange', '对齐 BlueBossa 第 7-8 小节 CmM7 | /'),
     ];
   }
@@ -869,13 +951,13 @@ function writtenBlueprints(template: TemplateId, keyRootPc = 0): ChordBlueprint[
     return [
       createChordBlueprint(0, cycle, 4, 0, 0, 'm9', 'im9', '前4小节：小主九起点', 'diatonic'),
       createChordBlueprint(0, cycle, 4, 2, 2, 'm7b5', 'iim7(b5)', '小调顺阶半减七 Dm7(b5)', 'diatonic'),
-      createChordBlueprint(0, cycle, 4, 7, 7, 'dom7b9', 'V7(b9)', '小调和声属七降九 G7(b9)', 'modal_interchange'),
+      createChordBlueprint(0, cycle, 4, 7, 7, 'dom7b9', 'V7(b9)', '小调和声属七降九 G7(b9)', 'diatonic'),
       createChordBlueprint(0, cycle, 4, 0, 0, 'm6_9', 'im6(9)', 'Dorian 小主六九落点 Cm6(9)', 'modal_interchange'),
       createChordBlueprint(0, cycle, 4, 5, 5, 'm9', 'ivm9', '后4小节：关系大调 ii/bIII (Fm9)', 'diatonic'),
       createChordBlueprint(0, cycle, 4, 10, 10, 'dom13', 'bVII13', '关系大调属十三 Bb13 -> Ebmaj9', 'diatonic'),
       createChordBlueprint(0, cycle, 4, 3, 3, 'maj9', 'bIIImaj9', '关系大调主大九 Ebmaj9', 'diatonic'),
       createChordBlueprint(0, cycle, 2, 2, 2, 'm7b5', 'iim7(b5)', '第8小节：小调回转半减七', 'diatonic'),
-      createChordBlueprint(0, cycle, 2, 7, 7, 'dom7_alt', 'V7alt', '第8小节：变化属七 G7alt 归主', 'modal_interchange'),
+      createChordBlueprint(0, cycle, 2, 7, 7, 'dom7_alt', 'V7alt', '第8小节：变化属七 G7alt 归主', 'diatonic'),
     ];
   }
 
@@ -885,7 +967,7 @@ function writtenBlueprints(template: TemplateId, keyRootPc = 0): ChordBlueprint[
       createChordBlueprint(0, cycle, 4, 0, 0, 'maj9', 'Imaj9', '第1小节：主大九'),
       createChordBlueprint(0, cycle, 4, 0, 0, 'dom6_9', 'I6(9)', '第2小节：主六九延展'),
       createChordBlueprint(0, cycle, 4, 2, 2, 'dom9', 'II9', '第3小节：重属属九悬停 D9', 'secondary_dominant'),
-      createChordBlueprint(0, cycle, 4, 2, 2, 'dom9_sh11', 'II9(#11)', '第4小节：Lydian 重属 D9(#11)', 'secondary_dominant'),
+      { ...createChordBlueprint(0, cycle, 4, 2, 2, 'dom9_sh11', 'II9(#11)', '第4小节：Lydian 重属 D9(#11)', 'secondary_dominant'), chordScaleIntervals: SCALE_LYDIAN_DOM },
       createChordBlueprint(0, cycle, 4, 2, 2, 'm9', 'iim9', '第5小节：重属软化为小二九 Dm9'),
       createChordBlueprint(0, cycle, 4, 1, 1, 'dom9_sh11', 'bII9(#11)', '第6小节：三全音替代 Db9(#11)', 'passing_chromatic', '对齐 GirlFromIpanema 第 5-8 小节 Gm7 | Gb7 | FM7 | Gb7'),
       createChordBlueprint(0, cycle, 4, 0, 0, 'maj9', 'Imaj9', '第7小节：Bossa 主调归位'),
@@ -897,9 +979,12 @@ function writtenBlueprints(template: TemplateId, keyRootPc = 0): ChordBlueprint[
     const cycle = 'Neo-Soul / Glasper 平行小十一 (8小节)';
     return [
       createChordBlueprint(0, cycle, 4, 2, 2, 'm11', 'iim11', '前4小节：Dorian 小十一浑厚起点'),
-      createChordBlueprint(0, cycle, 4, 4, 4, 'm11', 'iiim11', 'Phrygian 小十一平行上移'),
+      {
+        ...createChordBlueprint(0, cycle, 4, 4, 4, 'm11', 'iiim11', 'Aeolian 小十一平行上移', 'passing_chromatic'),
+        chordScaleIntervals: SCALE_AEOLIAN,
+      },
       createChordBlueprint(0, cycle, 4, 5, 5, 'm11', 'ivm11', '同主音小四级十一和弦', 'modal_interchange', 'Robert Glasper 风格平行 m11 半音推升'),
-      createChordBlueprint(0, cycle, 4, 10, 10, 'dom9_sh11', 'bVII9#11', 'Backdoor Lydian 属九', 'modal_interchange'),
+      { ...createChordBlueprint(0, cycle, 4, 10, 10, 'dom9_sh11', 'bVII9#11', 'Backdoor Lydian 属九', 'modal_interchange'), chordScaleIntervals: SCALE_LYDIAN_DOM },
       createChordBlueprint(0, cycle, 4, 0, 0, 'maj9', 'Imaj9', '后4小节：Neo-Soul 主大九落点'),
       createChordBlueprint(0, cycle, 4, 9, 9, 'dom7_alt', 'VI7alt', '变化副属 A7(#9,b13) 撕裂感', 'secondary_dominant'),
       createChordBlueprint(0, cycle, 4, 8, 8, 'maj9_sh11', 'bVImaj9#11', '借用降六级 Lydian 大九', 'modal_interchange'),
@@ -913,7 +998,7 @@ function writtenBlueprints(template: TemplateId, keyRootPc = 0): ChordBlueprint[
       createChordBlueprint(0, cycle, 4, 9, 9, 'm9', 'vim9', '前4小节安达卢西亚：Am9'),
       createChordBlueprint(0, cycle, 4, 7, 7, 'add9', 'Vadd9', '顺阶低音下行至 G'),
       createChordBlueprint(0, cycle, 4, 5, 5, 'maj9_sh11', 'IVmaj9#11', '顺阶下行至利底亚 Fmaj9(#11)'),
-      createChordBlueprint(0, cycle, 4, 4, 4, 'dom7b9', 'III7(b9)', '弗里几亚属七 E7(b9)', 'secondary_dominant', 'vi - V - IV - III7(b9) 经典弗拉门戈/配乐下行'),
+      { ...createChordBlueprint(0, cycle, 4, 4, 4, 'dom7b9', 'III7(b9)', '弗里几亚属七 E7(b9)', 'secondary_dominant', 'vi - V - IV - III7(b9) 经典弗拉门戈/配乐下行'), chordScaleIntervals: SCALE_PHRYGIAN_DOM },
       createChordBlueprint(0, cycle, 4, 2, 2, 'm9', 'iim9', '后4小节变格升华：转向二五准备'),
       createChordBlueprint(0, cycle, 4, 5, 5, 'm6_9', 'iv6(9)', '久石让标志性小四级六九借用', 'modal_interchange'),
       createChordBlueprint(0, cycle, 4, 0, 4, 'maj9', 'Imaj9/3', '一转位大九辽阔展开'),
@@ -942,17 +1027,10 @@ function writtenBlueprints(template: TemplateId, keyRootPc = 0): ChordBlueprint[
 //   - Carries explicit recipes. H44 resolves missing scales after the final landing is known.
 //   - Guarantees budget-backed audible changes when enabled & verifies zero dangling obligations
 
-const SCALE_DORIAN        = afeScaleMaskByName('Dorian');
-const SCALE_LYDIAN        = afeScaleMaskByName('Lydian');
-const SCALE_MIXOLYDIAN    = afeScaleMaskByName('Mixolydian');
-const SCALE_LOCRIAN_NAT2  = afeScaleMaskByName('Locrian Natural 2');
-const SCALE_PHRYGIAN_DOM  = afeScaleMaskByName('Phrygian Dominant');
-const SCALE_MIXOLYDIAN_B6 = afeScaleMaskByName('Mixolydian b6');
-const SCALE_LYDIAN_DOM    = afeScaleMaskByName('Lydian Dominant');
-const SCALE_ALTERED       = afeScaleMaskByName('Altered');
-const SCALE_WH_DIM        = afeScaleMaskByName('Whole-Half Diminished');
-const SCALE_HW_DIM        = afeScaleMaskByName('Half-Whole Diminished');
-const SCALE_MELODIC_MIN   = afeScaleMaskByName('Melodic Minor');
+// M2 supplies the same pair for a full phrase or a compact cadence at a seam.
+function backdoorDominant(style: number): ChordQualityId {
+  return style === 1 ? 'dom9_sh11' : 'full_dom13';
+}
 
 const STYLE_TO_INDEX: Record<GrooveStyleBankId, number> = {
   boombap: 0,
@@ -996,35 +1074,12 @@ interface L2ChordDraft {
 }
 
 interface L2SlotPlan {
-  count: 0 | 1 | 2;
-  c0?: L2ChordDraft;
+  pairTail?: boolean;
+  protectPrevious?: boolean;
+  canSplitBorrow?: boolean;
+  c0: L2ChordDraft;
   c1?: L2ChordDraft;
   resolveTarget: number; // -1 = none, 0..11 = required next relRoot
-}
-
-interface L2Candidate {
-  idx: number;
-  score: number;
-  kind: number;
-}
-
-function isMinorQualityIntervals(intervals: readonly number[]): boolean {
-  let hasMin3 = false;
-  let hasMaj3 = false;
-  for (let i = 0; i < intervals.length; i++) {
-    const iv = intervals[i] % 12;
-    if (iv === 3) hasMin3 = true;
-    if (iv === 4) hasMaj3 = true;
-  }
-  return hasMin3 && !hasMaj3;
-}
-
-function hasIntervalMod12(intervals: readonly number[], targetIv: number): boolean {
-  const norm = ((targetIv % 12) + 12) % 12;
-  for (let i = 0; i < intervals.length; i++) {
-    if (((intervals[i] % 12) + 12) % 12 === norm) return true;
-  }
-  return false;
 }
 
 /**
@@ -1053,52 +1108,7 @@ function styleDomChoice(
   useSubV: boolean,
   isMinorKey = false
 ): { qualityId: ChordQualityId; scaleMask: number; use1stInv: boolean } {
-  if (useSubV) {
-    return style === 1
-      ? { qualityId: 'h44_alt', scaleMask: SCALE_ALTERED, use1stInv: false }
-      : { qualityId: 'dom9_sh11', scaleMask: SCALE_LYDIAN_DOM, use1stInv: false };
-  }
-  switch (style) {
-    case 0: // Lo-Fi: airy suspended dominants, never harsh
-      return {
-        qualityId: targetMinor ? 'dom7sus4' : 'dom9sus4',
-        scaleMask: SCALE_MIXOLYDIAN,
-        use1stInv: false,
-      };
-    case 1: // Jazz: altered minor targets, full 13th major targets
-      return targetMinor
-        ? { qualityId: 'h44_alt', scaleMask: SCALE_ALTERED, use1stInv: false }
-        : { qualityId: 'full_dom13', scaleMask: SCALE_MIXOLYDIAN, use1stInv: false };
-    case 2: // R&B: soulful #9 minor targets, warm 13th major targets
-      return targetMinor
-        ? { qualityId: 'dom7_sh9', scaleMask: SCALE_HW_DIM, use1stInv: false }
-        : { qualityId: 'full_dom13', scaleMask: SCALE_MIXOLYDIAN, use1stInv: false };
-    case 3: // Pop: pure clean dom7 / dom9 (NO harsh b13 / b9 on clean major Pop!)
-      return targetMinor
-        ? { qualityId: 'dom7', scaleMask: SCALE_MIXOLYDIAN_B6, use1stInv: false }
-        : { qualityId: 'dom9', scaleMask: SCALE_MIXOLYDIAN, use1stInv: false };
-    default: // Piano Song: clean dom7 in major keys, expressive b9 only in minor keys; 1st-inv gated by bass step <= 2
-      return targetMinor
-        ? isMinorKey
-          ? { qualityId: 'dom7b9', scaleMask: SCALE_PHRYGIAN_DOM, use1stInv: true }
-          : { qualityId: 'dom7', scaleMask: SCALE_MIXOLYDIAN_B6, use1stInv: true }
-        : { qualityId: 'dom9', scaleMask: SCALE_MIXOLYDIAN, use1stInv: true };
-  }
-}
-
-function sortCandidatesDesc(cands: L2Candidate[]): void {
-  for (let i = 1; i < cands.length; i++) {
-    const cur = cands[i];
-    let j = i - 1;
-    while (
-      j >= 0 &&
-      (cands[j].score < cur.score || (cands[j].score === cur.score && cands[j].idx > cur.idx))
-    ) {
-      cands[j + 1] = cands[j];
-      j--;
-    }
-    cands[j + 1] = cur;
-  }
+  return chooseStyleDominant(style, targetMinor, useSubV, isMinorKey);
 }
 
 function targetRomanLabel(relRoot: number, minor: boolean): string {
@@ -1108,14 +1118,19 @@ function targetRomanLabel(relRoot: number, minor: boolean): string {
   return minor ? min[r] : maj[r];
 }
 
+// A single verse shares the Step 2 budget without the first-pass draw or a saved reprise.
+const SINGLE_VERSE = 4;
+type RepriseStage = 0 | 1 | 2 | 3 | typeof SINGLE_VERSE; // 0=independent, 1=first, 2=reprise, 3=final_reprise
+
 interface L2SeamOverride {
   seamOnly?: boolean;
   seam?: SongPalette['sections'][number]['seam'];
   isMinorOverride?: boolean;
-  nextSectionTarget?: { relRoot: number; relBass: number; isMinor: boolean; isDom7?: boolean } | null;
-  introGentleOnly?: boolean;
-  isDomainTransition?: boolean;
-  nextIsOutro?: boolean;
+  nextSectionTarget?: { relRoot: number } | null;
+  repriseStage?: RepriseStage;
+  inheritedStep2Used?: number;
+  baseMaxStep2?: number;
+  step2StatsOut?: { used: number; baseMax: number };
 }
 
 const DIATONIC_MAJ_MASK = 0xab5; // {0,2,4,5,7,9,11}
@@ -1166,14 +1181,15 @@ export function classifyBlueprintsHarmonyTier(
     }
     // Pure diatonic bVII in minor (even if tagged modal_interchange in H44 metadata)
     if (isMinor && ch.relRoot === 10 && allIn) continue;
-    // Axis 3: Linear passing (#dim7, minor ii/X, or diatonic slash passing) — excludes chromatic bVII/bVI maj9
+    // Axis 3: Linear passing (#dim7, minor ii/X, passing/subV dominant, or diatonic slash passing) — excludes chromatic bVII/bVI maj9
     if (ch.category === 'passing_chromatic') {
       const isDim = isDimIntervals(ivs);
       const isMinorIi = hasIntervalMod12(ivs, 3) && !hasM3;
+      const isPassingDom = hasM3 && hasB7;
       const isSlashDiatonic =
         ((keyMask >> (ch.relRoot % 12)) & 1) !== 0 &&
         ivs.every(iv => ((keyMask >> ((ch.relRoot + iv) % 12)) & 1) !== 0);
-      if (isDim || isMinorIi || isSlashDiatonic) {
+      if (isDim || isMinorIi || isPassingDom || isSlashDiatonic) {
         hasTonOrPass = true;
         continue;
       }
@@ -1243,41 +1259,12 @@ function isBlueprintDiatonicToMode(bp: ChordBlueprint, isMinor: boolean): boolea
     }
   }
   if (!allInScale && isMinor && degree === 7) {
-    // Pure functional minor dominant (V7 / Vsus4) is part of the clean minor canvas
-    if (
-      bp.qualityId === 'dom7' ||
-      bp.qualityId === 'dom7sus4' ||
-      bp.qualityId === 'dom9sus4' ||
-      bp.qualityId === 'dom13sus4'
-    ) {
+    // Functional harmonic-minor V (V7 / V7b9 / V7b13 / V7alt / Vsus4) is part of the clean minor canvas
+    if (hasDominant7Intervals(bp.intervals) || hasDom7SusIntervals(bp.intervals)) {
       return true;
     }
   }
   return allInScale;
-}
-
-function hasDominant7Intervals(intervals: readonly number[]): boolean {
-  let hasM3 = false;
-  let hasB7 = false;
-  for (let i = 0; i < intervals.length; i++) {
-    const iv = intervals[i] % 12;
-    if (iv === 4) hasM3 = true;
-    if (iv === 10) hasB7 = true;
-  }
-  return hasM3 && hasB7;
-}
-
-function hasDom7SusIntervals(intervals: readonly number[]): boolean {
-  let hasP4 = false;
-  let hasB7 = false;
-  let hasM3 = false;
-  for (let i = 0; i < intervals.length; i++) {
-    const iv = intervals[i] % 12;
-    if (iv === 4) hasM3 = true;
-    if (iv === 5) hasP4 = true;
-    if (iv === 10) hasB7 = true;
-  }
-  return !hasM3 && hasP4 && hasB7;
 }
 
 function isDimIntervals(intervals: readonly number[]): boolean {
@@ -1327,20 +1314,35 @@ export function analyzeCleanZones(
   let authoredBorrow = 0;
   let authoredChromatic = 0;
 
-  // Pass 1: Identify authored non-diatonic color chords
+  const slotBar: number[] = new Array(n);
+  let beatCursor = 0;
+  for (let i = 0; i < n; i++) {
+    slotBar[i] = Math.floor((beatCursor + 1e-6) / 4);
+    beatCursor += base[i].durationBeats;
+  }
+
+  // Pass 1: Identify authored or inherited non-diatonic / Step-2 color chords
   for (let i = 0; i < n; i++) {
     const bp = base[i];
     if (!isBlueprintDiatonicToMode(bp, isMinor)) {
       isColor[i] = true;
       zones[i] = CLEAN_ZONE_FROZEN;
       authoredColorSlots++;
-      if (bp.category === 'secondary_dominant') authoredTonicize++;
-      else if (bp.category === 'passing_chromatic') authoredChromatic++;
+      if (bp.category === 'secondary_dominant' || bp.step2Module === 'M1_tonicize') authoredTonicize++;
+      else if (bp.category === 'passing_chromatic' || bp.step2Module === 'M3_passing') authoredChromatic++;
       else authoredBorrow++;
+    } else if (bp.step2Module === 'M1_tonicize') {
+      isColor[i] = true;
+      zones[i] = CLEAN_ZONE_FROZEN;
+      authoredColorSlots++;
+      authoredTonicize++;
+    } else if (bp.step2Module === 'M3_passing') {
+      zones[i] = CLEAN_ZONE_FROZEN;
+      authoredChromatic++;
     }
   }
 
-  // Pass 2: Freeze resolution anchors (i+1) & setup partners (i-1, e.g. IV->iv, ii/X->V/X)
+  // Pass 2: Freeze resolution anchors (i+1), setup partners (i-1), & split-bar partners
   for (let i = 0; i < n; i++) {
     if (!isColor[i]) continue;
     const cur = base[i];
@@ -1348,6 +1350,7 @@ export function analyzeCleanZones(
       if (
         cur.category === 'secondary_dominant' ||
         cur.category === 'passing_chromatic' ||
+        cur.step2Module === 'M1_tonicize' ||
         domainDegree(cur) === 10 ||
         domainDegree(cur) === 1 ||
         (!isMinor && (domainDegree(cur) === 5 || domainDegree(cur) === 2))
@@ -1359,6 +1362,10 @@ export function analyzeCleanZones(
       const prev = base[i - 1];
       const curMin = isMinorQualityIntervals(cur.intervals);
       const prevMin = isMinorQualityIntervals(prev.intervals);
+      // Same split bar as a color chord stays atomic on reprise inheritance
+      if (slotBar[i] === slotBar[i - 1]) {
+        zones[i - 1] = CLEAN_ZONE_FROZEN;
+      }
       // IV -> iv sigh pair
       if (!isMinor && domainDegree(cur) === 5 && curMin && domainDegree(prev) === 5 && !prevMin) {
         zones[i - 1] = CLEAN_ZONE_FROZEN;
@@ -1452,6 +1459,184 @@ export function getTemplatePurityTier(id: TemplateId): HarmonyPurityTier {
   return analyzeTemplateCleanZones(id).tier;
 }
 
+interface HarmonySlot {
+  readonly chord: ChordBlueprint;
+  readonly beatEnd: number;
+  readonly cleanZone: CleanZoneCode;
+  readonly protectedTarget: boolean;
+  readonly touched: boolean;
+  readonly energyLift: number;
+  readonly canSplitBorrow: boolean;
+}
+
+interface HarmonyStage {
+  readonly slots: readonly HarmonySlot[];
+  readonly used: number;
+}
+
+function relativeBass(ch: ChordBlueprint, key: number) {
+  return ch.fixedBassPc === undefined ? ch.relBass : (ch.fixedBassPc - key + 12) % 12;
+}
+
+// Each planner gets one actual chord per time interval. A split creates two slots.
+function plannerSlots(stage: HarmonyStage, key: number, minor: boolean): TonicizeSlotInfo[] {
+  return stage.slots.map(({ chord: ch, beatEnd, cleanZone, protectedTarget, touched, canSplitBorrow }, i, slots) => {
+    const prev = slots[i - 1]?.chord;
+    const isCadenceLanding = !!prev && (ch.relRoot - prev.relRoot + 12) % 12 === 5 && (
+      hasDominant7Intervals(prev.intervals) ||
+      (domainDegree(prev) === 7 && domainDegree(ch) === 0) ||
+      (minor && domainDegree(prev) === 10 && domainDegree(ch) === 3)
+    );
+    return {
+      relRoot: ch.relRoot, relBass: relativeBass(ch, key), qualityId: ch.qualityId,
+      intervals: ch.intervals, category: ch.category, modalShift: ch.modalShiftSemitones ?? 0,
+      durationHalfBeats: Math.round(ch.durationBeats * 2), beatEndHalf: Math.round(beatEnd * 2),
+      cleanZone, protectedTarget, borrowed: touched, canSplitBorrow,
+      isPhraseStart: i > 0 && slots[i - 1].beatEnd % 16 === 0, isCadenceLanding,
+    };
+  });
+}
+
+function materializeHarmonyChord(slot: HarmonySlot, d: L2ChordDraft): ChordBlueprint {
+  const src = slot.chord;
+  if (d.keepOriginal) {
+    return { ...src, intervals: [...src.intervals], durationBeats: d.dur };
+  }
+  const bp = createChordBlueprint(
+    src.cycleIndex,
+    src.cycleLabel,
+    d.dur,
+    d.relRoot,
+    d.relBass,
+    d.qualityId,
+    d.roman,
+    d.fnLabel,
+    d.category,
+    d.reason,
+    d.harmonyStep ?? 2
+  );
+  bp.step2Module = d.step2Module;
+  bp.chordScaleIntervals = d.scaleMask;
+  bp.tonalOp = d.tonalOp;
+  if (bp.harmonyStep !== 3 && src.modalShiftSemitones) {
+    bp.modalShiftSemitones = src.modalShiftSemitones;
+    bp.modalDomainLabel = src.modalDomainLabel;
+  }
+  if (src.sectionEnergy !== undefined && src.sectionEnergy > 0) {
+    // Two passes sharing a bar share its energy allowance too.
+    const delta = Math.max(0, Math.round((d.energyLift - slot.energyLift) * 100)) / 100;
+    bp.sectionEnergy = Math.min(1, src.sectionEnergy + delta);
+  }
+  return bp;
+}
+
+// Drafts belong to a single pass. Only accepted edits consume budget or protect a landing.
+// Unchanged slots can be shared because every pass treats the incoming score as read-only.
+function commitHarmonyStage(
+  input: HarmonyStage, edits: L2SlotPlan[], seam: L2SeamOverride | undefined, entryPickup: boolean
+): HarmonyStage {
+  const { slots } = input;
+  const n = slots.length;
+  if (!edits.some(Boolean)) return input;
+  const lastBar = slots[n - 1].beatEnd - 4;
+  const pairTails = edits.map(edit => edit.pairTail);
+  if (seam) {
+    edits.forEach((edit, i) => {
+      if (i === 0 ? !entryPickup || !edit.c0.keepOriginal
+        : (seam.seam === 'buildup' && slots[i].beatEnd > lastBar) || (seam.seam === 'none' && i === n - 1)) {
+        delete edits[i];
+      }
+    });
+  }
+
+  // Removing one draft may invalidate its predecessor. A two-bar cadence is one decision.
+  let changed: boolean;
+  do {
+    changed = false;
+    edits.forEach((edit, i) => {
+      if (edit.resolveTarget < 0) return;
+      const next = (i + 1) % n;
+      const head = edits[next]?.c0;
+      const landing = next === 0 && seam?.nextSectionTarget
+        ? seam.nextSectionTarget.relRoot
+        : head && !head.keepOriginal ? head.relRoot : slots[next].chord.relRoot;
+      if (landing !== edit.resolveTarget) {
+        delete edits[i];
+        changed = true;
+      }
+    });
+    pairTails.forEach((pair, i) => {
+      if (pair && !!edits[i - 1] !== !!edits[i]) {
+        delete edits[i - 1];
+        delete edits[i];
+        changed = true;
+      }
+    });
+  } while (changed);
+
+  const output: HarmonySlot[] = [];
+  let used = input.used;
+  for (let i = 0; i < n; ++i) {
+    const slot = slots[i];
+    const edit = edits[i];
+    const previous = edits[(i + n - 1) % n];
+    const protectedTarget = slot.protectedTarget || !!edits[i + 1]?.protectPrevious ||
+      (!!previous && previous.resolveTarget >= 0 && !edit?.pairTail);
+    if (!edit) {
+      output.push(protectedTarget === slot.protectedTarget ? slot : { ...slot, protectedTarget });
+      continue;
+    }
+    if (!edit.pairTail) ++used;
+    const head = materializeHarmonyChord(slot, edit.c0);
+    const beatEnd = slot.beatEnd - (edit.c1?.dur ?? 0);
+    output.push({ chord: head, beatEnd, protectedTarget, cleanZone: slot.cleanZone,
+      energyLift: Math.max(slot.energyLift, edit.c0.energyLift), touched: true, canSplitBorrow: !!edit.canSplitBorrow });
+    if (edit.c1) {
+      const tail = materializeHarmonyChord(slot, edit.c1);
+      const target = slots[i + 1]?.chord;
+      if (tail.step2Module === 'M1_tonicize' && target?.modalShiftSemitones) {
+        tail.modalShiftSemitones = target.modalShiftSemitones;
+        tail.modalDomainLabel = target.modalDomainLabel;
+      }
+      output.push({ chord: tail, beatEnd: slot.beatEnd, protectedTarget,
+        cleanZone: slot.cleanZone, energyLift: Math.max(slot.energyLift, edit.c1.energyLift), touched: true, canSplitBorrow: false });
+    }
+  }
+  return { slots: output, used };
+}
+
+function keepDownbeat(chord: ChordBlueprint, dur: number): L2ChordDraft {
+  return {
+    keepOriginal: true, dur, relRoot: chord.relRoot, relBass: chord.relBass, qualityId: chord.qualityId,
+    roman: chord.roman, fnLabel: chord.functionLabel, category: chord.category,
+    scaleMask: chord.chordScaleIntervals ?? 0, energyLift: 0, reason: '',
+  };
+}
+
+// A diatonic ii–V can still belong to another tonic. Reserve the surviving
+// chords against edits. An unchanged ii can still receive an incoming V/ii.
+function protectTonicizations(base: readonly ChordBlueprint[], seam?: L2SeamOverride) {
+  const n = base.length;
+  const protectedSlots = new Array<boolean>(n).fill(false);
+  for (let i = 0; i < n; ++i) {
+    const tag = base[i].tonalOp ?? base[i].authoredTag;
+    if (tag?.kind !== 'tonicization' || tag.targetOffset !== 1) continue;
+    const next = i + 1 === n && !seam ? 0 : i + 1;
+    const target = base[next];
+    if ((target?.relRoot ?? seam?.nextSectionTarget?.relRoot) !== tag.relTarget ||
+        (target && isDimIntervals(target.intervals))) continue;
+    protectedSlots[i] = true;
+    if (target) protectedSlots[next] = true;
+    // Include a tagged ii or the first half of a held V only if it shares this landing.
+    const prev = i === 0 && !seam ? n - 1 : i - 1;
+    const head = base[prev]?.tonalOp ?? base[prev]?.authoredTag;
+    if (head?.kind === 'tonicization' && head.targetOffset === 2 && head.relTarget === tag.relTarget) {
+      protectedSlots[prev] = true;
+    }
+  }
+  return protectedSlots;
+}
+
 function applyUnifiedLayer2Harmony(
   base: ChordBlueprint[],
   config: GeneratorConfig,
@@ -1466,80 +1651,33 @@ function applyUnifiedLayer2Harmony(
   const isMinor = seamOverride?.isMinorOverride ?? isMinorTemplate(config.template);
   const seamTarget = seamOverride?.nextSectionTarget ?? null;
   const cz = analyzeCleanZones(base, isMinor, seamTarget ? seamTarget.relRoot : -1);
+  const protectedSlots = protectTonicizations(base, seamOverride);
   const shifted = base.some(ch => ch.modalShiftSemitones);
   // A retained home tonic can lend its last two beats to the new domain.
   const entryPickup = shifted && !base[0].modalShiftSemitones && !!base[1]?.modalShiftSemitones &&
     cz.zones[0] === CLEAN_ZONE_ANCHOR && base[0].durationBeats === 4;
   if (seamOverride && !entryPickup) cz.zones[0] = CLEAN_ZONE_FROZEN;
-  const beatEnds: number[] = new Array(n);
   let totalBeats = 0;
-  for (let i = 0; i < n; i++) {
-    totalBeats += base[i].durationBeats;
-    beatEnds[i] = totalBeats;
-  }
+  const initial: HarmonyStage = {
+    used: 0,
+    slots: base.map((chord, i) => {
+      totalBeats += chord.durationBeats;
+      const prev = base[i - 1];
+      const protectedTarget = protectedSlots[i] || !!prev && (
+        (isMinor && domainDegree(prev) === 7 && domainDegree(chord) === 0 && hasDominant7Intervals(prev.intervals)) ||
+        (prev.category === 'secondary_dominant' &&
+          (chord.relRoot === (prev.relRoot + 5) % 12 || chord.relRoot === (prev.relRoot + 11) % 12))
+      );
+      return { chord, beatEnd: totalBeats, cleanZone: cz.zones[i], protectedTarget,
+        touched: false, canSplitBorrow: false, energyLift: 0 };
+    }),
+  };
   const totalBars = Math.max(1, Math.round(totalBeats / 4));
+  const secSeed = (config.seed ^ Math.imul(base[0].cycleIndex + 1, 0x9e3779b9)) >>> 0;
+  const seamLastBarHalf = Math.max(0, Math.round(2 * (totalBeats - 4)));
 
-  // Protect targets of already-authored secondary dominants (AFE obligation invariant)
-  const protectTarget: boolean[] = new Array(n).fill(false);
-  for (let i = 1; i < n; i++) {
-    const prev = base[i - 1];
-    if (isMinor && domainDegree(prev) === 7 && domainDegree(base[i]) === 0 &&
-        hasDominant7Intervals(prev.intervals)) protectTarget[i] = true;
-    if (prev.category === 'secondary_dominant') {
-      const r5 = (prev.relRoot + 5) % 12;
-      const rSub = (prev.relRoot + 11) % 12;
-      if (base[i].relRoot === r5 || base[i].relRoot === rSub) {
-        protectTarget[i] = true;
-      }
-    }
-  }
-
-  const plans: L2SlotPlan[] = Array.from({ length: n }, () => ({ count: 0, resolveTarget: -1 }));
-
-  const effectiveRoot = (idx: number): number => {
-    const p = plans[idx];
-    if (p.count > 0 && p.c0 && !p.c0.keepOriginal) return p.c0.relRoot;
-    return base[idx].relRoot;
-  };
-  const effectiveMinor = (idx: number): boolean => {
-    const p = plans[idx];
-    if (p.count > 0 && p.c0 && !p.c0.keepOriginal) {
-      return isMinorQualityIntervals(CHORD_QUALITY_REGISTRY[p.c0.qualityId].intervals);
-    }
-    return isMinorQualityIntervals(base[idx].intervals);
-  };
-  const effectiveIntervals = (idx: number): readonly number[] => {
-    const p = plans[idx];
-    if (p.count > 0 && p.c0 && !p.c0.keepOriginal) {
-      return CHORD_QUALITY_REGISTRY[p.c0.qualityId].intervals;
-    }
-    return base[idx].intervals;
-  };
-  const effectiveBass = (idx: number): number => {
-    const p = plans[idx];
-    if (p.count > 0 && p.c0 && !p.c0.keepOriginal) return p.c0.relBass;
-    return base[idx].relBass;
-  };
-  const effectiveIsDim = (idx: number): boolean => isDimIntervals(effectiveIntervals(idx));
-  const effectiveIsRootPos = (idx: number): boolean => effectiveBass(idx) === effectiveRoot(idx);
-  const isPhraseStart = (idx: number): boolean => idx > 0 && beatEnds[idx - 1] % 16 === 0;
-  const isCadenceLanding = (idx: number): boolean => {
-    if (idx <= 0) return false;
-    const prev = base[idx - 1];
-    const cur = base[idx];
-    if ((cur.relRoot - prev.relRoot + 12) % 12 !== 5) return false;
-    return (
-      hasDominant7Intervals(prev.intervals) ||
-      (domainDegree(prev) === 7 && domainDegree(cur) === 0) ||
-      (isMinor && domainDegree(prev) === 10 && domainDegree(cur) === 3)
-    );
-  };
-
-  // =========================================================================
-  // V3: M2 borrowing → M1 tonicization → M3 passing and seams
-  // (段内三大独立模块 — 整拍呼吸 · 真实低音感知 · 洁净张力 · CleanZone 克制)
-  // =========================================================================
-  const maxStep2Total =
+  // Purity and the reprise allowance describe the input section. Count each accepted edit once.
+  const rawMaxStep2Total =
     cz.tier === 'rich_colored'
       ? 0
       : cz.tier === 'semi_clean'
@@ -1552,12 +1690,35 @@ function applyUnifiedLayer2Harmony(
               ? (totalBars >= 8 ? 2 : 1) // Pop: clean mainstream restraint
               : (totalBars >= 12 ? 3 : totalBars >= 8 ? 2 : 1); // R&B & PianoSong
 
+  const repriseStage: RepriseStage = seamOverride?.repriseStage ?? 0;
+  const stageHash = Math.imul(secSeed ^ 0x52455052, 0x85ebca6b) >>> 0;
+  const stageByte = stageHash >>> 24;
+  let maxStep2Total = rawMaxStep2Total;
+  let firstPreferTon = false;
+  if (repriseStage === SINGLE_VERSE) {
+    maxStep2Total = Math.min(1, rawMaxStep2Total);
+  } else if (repriseStage === 1) {
+    if (cz.tier === 'pure_clean') {
+      maxStep2Total = stageByte < FIRST_PASS_CLEAN_LIMIT[style] ? Math.min(1, rawMaxStep2Total) : 0;
+    } else if (cz.tier === 'semi_clean') {
+      maxStep2Total = stageByte < FIRST_PASS_SEMI_LIMIT ? Math.min(1, rawMaxStep2Total) : 0;
+    } else {
+      maxStep2Total = 0;
+    }
+    firstPreferTon = maxStep2Total > 0 && ((stageHash >>> 16) & 0xff) < FIRST_PASS_TON_PREF[style];
+  } else if (repriseStage === 2) {
+    const baseCap = seamOverride?.baseMaxStep2 ?? rawMaxStep2Total;
+    const inherited = seamOverride?.inheritedStep2Used ?? 0;
+    const remaining = Math.max(0, baseCap - inherited);
+    maxStep2Total = Math.min(rawMaxStep2Total, remaining);
+    if (inherited > 0) maxStep2Total = Math.min(maxStep2Total, 1);
+  } else if (repriseStage === 3) {
+    maxStep2Total = 0;
+  }
+
   // STEP 2A · AXIS 2 (LOCAL SCOPE) · MODULE M2: MODAL BORROWING
   // Mutually exclusive with both authored parallel borrows and phrase/section borrowing (zero 2nd-order borrow!).
-  let step2Used = 0;
   const hasParallelBorrow = shifted || hasAuthoredParallelBorrow(base, isMinor, config.keyRootPc);
-  // Only independent, sustained colors can donate their second half.
-  const canSplitBorrow = new Array<boolean>(n).fill(false);
   const rawBorrowBudget =
     (l2Mask & HARMONY_L2_BORROW) === 0 || hasParallelBorrow
       ? 0
@@ -1566,279 +1727,160 @@ function applyUnifiedLayer2Harmony(
         : cz.tier === 'semi_clean' && cz.authoredBorrow === 0
           ? 1
           : 0;
-  const borrowBudget = Math.min(rawBorrowBudget, maxStep2Total);
-  if (borrowBudget > 0) {
-    const cands: L2Candidate[] = [];
-    for (let i = 0; i < n; i++) {
-      const cur = base[i];
-      if (cz.zones[i] !== CLEAN_ZONE_CLEAN || cur.category !== 'diatonic' || protectTarget[i]) continue;
-      // Reserve section final bar & buildup bridge bar for Step 3 Section Connectors (never waste Borrow budget!)
-      if (seamOverride && i === n - 1 && n > 3) continue;
-      if (seamOverride?.seam === 'buildup' && beatEnds[i] >= totalBeats - 4) continue;
-      const nextSlot = i + 1 < n ? base[i + 1] : base[0];
-      const nextRelRoot = i + 1 === n && seamTarget ? seamTarget.relRoot : nextSlot.relRoot;
+  const borrowBudget = firstPreferTon
+    ? 0
+    : Math.min(rawBorrowBudget, maxStep2Total);
+  function runBorrowing(input: HarmonyStage): HarmonyStage {
+    if (!borrowBudget) return input;
+    const plans: L2SlotPlan[] = [];
+    const picks = planLocalBorrows({
+      slots: plannerSlots(input, config.keyRootPc, isMinor),
+      style,
+      isMinor,
+      seed: secSeed,
+      borrowBudget,
+      hasSeamOverride: !!seamOverride,
+      isBuildupSeam: seamOverride?.seam === 'buildup',
+      seamLastBarHalf,
+      seamNextRoot: seamTarget ? seamTarget.relRoot : -1,
+      intervalsOf: id => CHORD_QUALITY_REGISTRY[id].intervals,
+    });
+
+    for (let k = 0; k < picks.length; k++) {
+      const { idx: ci, kind, useAltVariant } = picks[k];
+      const cur = input.slots[ci].chord;
       const dur = cur.durationBeats;
-      const keepDownbeat = isPhraseStart(i) || isCadenceLanding(i);
-      let weight = 0;
-      let kind = 0;
 
-      if (!isMinor) {
-        const prevSlot = i > 0 ? base[i - 1] : null;
-        const canPairPrevIi =
-          prevSlot !== null &&
-          prevSlot.relRoot === 2 &&
-          prevSlot.durationBeats >= 4 &&
-          prevSlot.category === 'diatonic' &&
-          cz.zones[i - 1] === CLEAN_ZONE_CLEAN &&
-          !protectTarget[i - 1] &&
-          !isCadenceLanding(i - 1);
-        if (
-          !keepDownbeat &&
-          cur.relRoot === 7 &&
-          nextRelRoot === 0 &&
-          dur >= 4 &&
-          canPairPrevIi &&
-          (style === 1 || style === 2 || style === 4)
-        ) {
-          // M2-B (R&B/Jazz 2-bar Backdoor iv9|bVII13) & PianoSong 2-bar minor ii-V (iiø7|V7b9)
-          weight = 105; kind = 1;
-        } else if (
-          !keepDownbeat &&
-          prevSlot !== null &&
-          prevSlot.relRoot === 5 &&
-          cur.relRoot === 7 &&
-          nextRelRoot === 0 &&
-          dur >= 4
-        ) {
-          // M2-A (Paired full-bar IV | iv -> I when preceded by IV, e.g. 1645 / warm ballad)
-          weight = 96; kind = 10;
-        } else if (i > 0 && cur.relRoot === 5 && nextRelRoot === 0 && dur >= 4) {
-          // M2-A (Direct IV(2b) -> iv(2b) -> I sigh split, e.g. Canon / pop_8_ballad_arc)
-          weight = 92; kind = 2;
-        } else if (
-          !keepDownbeat &&
-          i > 0 &&
-          cur.relRoot === 2 &&
-          nextRelRoot === 7 &&
-          style !== 3 &&
-          !hasIntervalMod12(nextSlot.intervals, 2)
-        ) {
-          // M2-C (Single ii -> iiø7 ONLY when following V has no nat-9 clash!)
-          weight = 72; kind = 3;
-        } else if (
-          !keepDownbeat &&
-          i > 0 &&
-          cur.relRoot === 9 &&
-          base[i - 1].relRoot !== 2 &&
-          (nextRelRoot === 7 || nextRelRoot === 10 || nextRelRoot === 0) &&
-          dur >= 4 &&
-          (style === 1 || style === 2 || style === 4)
-        ) {
-          // M2-C (Clean vi -> bVImaj9 in Jazz/R&B/PianoSong; Pop & Lo-Fi disabled; no ii->bVI tritone)
-          weight = 50; kind = 5;
-        } else if (!keepDownbeat && n <= 3 && cur.relRoot === 5 && nextRelRoot !== 7 && dur >= 3) {
-          weight = 42; kind = 6; // Short 2/3-bar loop fallback
-        }
-      } else {
-        if (i > 0 && cur.relRoot === 5 && nextRelRoot !== 8 && nextRelRoot !== 2 && dur >= 3) {
-          weight = 96; kind = style >= 3 ? 16 : 11; // M2-D: Minor Dorian IV9/IV13 (Jazz/R&B/Lo-Fi) or warm IVmaj9 (Pop/PianoSong)
-        } else if (
-          !keepDownbeat &&
-          i > 0 &&
-          (cur.relRoot === 2 || cur.relRoot === 5) &&
-          nextRelRoot === 7 &&
-          dur >= 4 &&
-          (style === 1 || style === 2 || style === 4)
-        ) {
-          weight = 78; kind = 13; // M2-D: Neapolitan bIImaj7(#11) -> V (Jazz/R&B/PianoSong only)
-        } else if (
-          i > 0 &&
-          cur.relRoot === 8 &&
-          (nextRelRoot === 10 || nextRelRoot === 7 || nextRelRoot === 0) &&
-          dur >= 3 &&
-          (style === 1 || style === 2)
-        ) {
-          weight = 62; kind = 14; // M2-D: Lydian bVImaj9(#11) (Jazz/R&B only)
-        } else if (i === n - 1 && !seamOverride && cur.relRoot === 0 && dur >= 3) {
-          weight = 54; kind = 15; // M2-D: Dorian tonic i6(9) on standalone loop end
-        }
-      }
-
-      if (weight > 0) {
-        cands.push({ idx: i, score: weight * 100 + Math.floor(rng() * 20), kind });
-      }
-    }
-    sortCandidatesDesc(cands);
-
-    const chosen: number[] = [];
-    let borrowUsed = 0, sourceMode = 0;
-    const minDist = n <= 3 ? 1 : 2;
-    for (let k = 0; k < cands.length && borrowUsed < borrowBudget; k++) {
-      const ci = cands[k].idx;
-      const kind = cands[k].kind;
-      const mode = LOCAL_BORROW_MODE[+isMinor][kind];
-      if (!mode || (sourceMode && sourceMode !== mode) || protectTarget[ci]) continue;
-      const isPair = kind === 1;
-      if ((isPair || kind === 10) && (ci === 0 || plans[ci - 1].count || protectTarget[ci - 1])) continue;
-      if (plans[ci].count !== 0) continue;
-      let tooClose = false;
-      for (let j = 0; j < chosen.length; j++) {
-        if (Math.abs(chosen[j] - ci) < minDist || (isPair && Math.abs(chosen[j] - (ci - 1)) < minDist)) {
-          tooClose = true;
-          break;
-        }
-      }
-      if (tooClose) continue;
-      sourceMode = mode;
-      if (kind === 10) protectTarget[ci - 1] = true; // IV → iv must remain contiguous
-      if (isPair) chosen.push(ci - 1);
-      chosen.push(ci);
-
-      const cur = base[ci];
-      const dur = cur.durationBeats;
-      const roll = rng();
-
-      if (kind === 1) {
-        // M2-B / M2-C: Two full-bar paired borrow on ii(4b) | V(4b) -> I
-        const prevDur = base[ci - 1].durationBeats;
-        if (style === 2) {
-          plans[ci - 1] = {
-            count: 1,
-            c0: { dur: prevDur, relRoot: 5, relBass: 5, qualityId: 'm9', roman: 'iv9', fnLabel: 'R&B 整拍后门前置', category: 'modal_interchange', scaleMask: SCALE_DORIAN, energyLift: 0.02, reason: '借调（R&B 两整小节后门）：以 iv9 - bVII13 从容滑回主和弦', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'backdoor_cadence', source: 'M2_borrow' } },
-            resolveTarget: 10,
-          };
-          plans[ci] = {
-            count: 1,
-            c0: { dur, relRoot: 10, relBass: 10, qualityId: 'full_dom13', roman: 'bVII13', fnLabel: 'R&B 整拍后门借用', category: 'modal_interchange', scaleMask: SCALE_LYDIAN_DOM, energyLift: 0.04, reason: '借调（R&B 两整小节后门）：后门属十三和弦温暖解决至主和弦', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'backdoor_cadence', source: 'M2_borrow' } },
-            resolveTarget: 0,
-          };
-        } else if (style === 1) {
-          if (roll < 0.70) {
-            plans[ci - 1] = {
-              count: 1,
-              c0: { dur: prevDur, relRoot: 5, relBass: 5, qualityId: 'm9', roman: 'iv9', fnLabel: '爵士整拍后门前置', category: 'modal_interchange', scaleMask: SCALE_DORIAN, energyLift: 0.02, reason: '借调（Jazz 两整小节后门）：iv9 - bVII9(#11) Yardbird 后门终止', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'backdoor_cadence', source: 'M2_borrow' } },
-              resolveTarget: 10,
-            };
-            plans[ci] = {
-              count: 1,
-              c0: { dur, relRoot: 10, relBass: 10, qualityId: 'dom9_sh11', roman: 'bVII9#11', fnLabel: '爵士整拍后门借用', category: 'modal_interchange', scaleMask: SCALE_LYDIAN_DOM, energyLift: 0.04, reason: '借调（Jazz 两整小节后门）：Lydian Dominant 后门优雅滑回主和弦', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'backdoor_cadence', source: 'M2_borrow' } },
-              resolveTarget: 0,
-            };
-          } else {
-            plans[ci - 1] = {
-              count: 1,
-              c0: { dur: prevDur, relRoot: 2, relBass: 2, qualityId: 'm7b5', roman: 'iim7b5', fnLabel: '爵士小调二五借用', category: 'modal_interchange', scaleMask: SCALE_LOCRIAN_NAT2, energyLift: 0.02, reason: '借调（Jazz 小调二五）：iiø7 - V7alt 成对暗色解决至主和弦', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
-              resolveTarget: 7,
-            };
-            plans[ci] = {
-              count: 1,
-              c0: { dur, relRoot: 7, relBass: 7, qualityId: 'h44_alt', roman: 'V7alt', fnLabel: '爵士小调属解决', category: 'modal_interchange', scaleMask: SCALE_ALTERED, energyLift: 0.04, reason: '借调（Jazz 小调二五）：衔接 iiø7 保持降六音顺滑归主', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
-              resolveTarget: 0,
-            };
-          }
-        } else {
-          // PianoSong (style === 4): lyrical paired iiø7 (4b) | V7(b9) (4b) -> I (consistent b6 Ab -> G!)
-          plans[ci - 1] = {
-            count: 1,
-            c0: { dur: prevDur, relRoot: 2, relBass: 2, qualityId: 'm7b5', roman: 'iim7b5', fnLabel: '抒情小调二级借用', category: 'modal_interchange', scaleMask: SCALE_LOCRIAN_NAT2, energyLift: 0.02, reason: '借调（钢琴曲成对小二五）：iiø7 - V7(b9) 携带降六叹息线归主', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
-            resolveTarget: 7,
-          };
-          plans[ci] = {
-            count: 1,
-            c0: { dur, relRoot: 7, relBass: 7, qualityId: 'dom7b9', roman: 'V7(b9)', fnLabel: '抒情降九属解决', category: 'modal_interchange', scaleMask: SCALE_PHRYGIAN_DOM, energyLift: 0.04, reason: '借调（钢琴曲成对小二五）：承接 iiø7 降六音半音落回主和弦五音', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
-            resolveTarget: 0,
-          };
-        }
-        protectTarget[(ci + 1) % n] = true;
-      } else if (kind === 10) {
-        // M2-A: Preceded by IV -> replace V with full-bar iv (Pop/PianoSong/Lo-Fi) or iv9-bVII13 (R&B/Jazz)
+      if (kind === BORROW_KIND.BACKDOOR_2BAR) {
+        const pair = borrowPair(kind, style);
+        // M2-B: 2-bar Backdoor (iv9 | bVII13 for R&B/Lo-Fi, iv9 | bVII9#11 for Jazz) -> I
+        const prevDur = input.slots[ci - 1].chord.durationBeats;
+        const isJazz = style === 1;
+        plans[ci - 1] = {
+          c0: { dur: prevDur, relRoot: pair.headRoot, relBass: pair.headRoot, qualityId: pair.headQuality, roman: 'iv9', fnLabel: '两小节后门前置', category: 'modal_interchange', scaleMask: SCALE_DORIAN, energyLift: 0.02, reason: '借调（两整小节后门）：以 iv9 温暖承接后门进行', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'backdoor_cadence', source: 'M2_borrow' } },
+          resolveTarget: pair.tailRoot,
+        };
+        plans[ci] = {
+          c0: { dur, relRoot: pair.tailRoot, relBass: pair.tailRoot, qualityId: pair.tailQuality, roman: isJazz ? 'bVII9#11' : 'bVII13', fnLabel: '两小节后门借用', category: 'modal_interchange', scaleMask: SCALE_LYDIAN_DOM, energyLift: 0.04, reason: '借调（两整小节后门）：后门降七属和弦温暖滑回主和弦', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'backdoor_cadence', source: 'M2_borrow' } },
+          resolveTarget: 0,
+        };
+        plans[ci].pairTail = true;
+      } else if (kind === BORROW_KIND.MINOR_II_V_2BAR) {
+        const pair = borrowPair(kind, style);
+        // M2-C: 2-bar Minor ii-V (iiø7 | V7alt in Jazz, iiø7 | V7(b9) in PianoSong) -> I
+        const prevDur = input.slots[ci - 1].chord.durationBeats;
+        const isJazz = style === 1;
+        plans[ci - 1] = {
+          c0: { dur: prevDur, relRoot: pair.headRoot, relBass: pair.headRoot, qualityId: pair.headQuality, roman: 'iim7b5', fnLabel: '成对小二五借用', category: 'modal_interchange', scaleMask: SCALE_LOCRIAN_NAT2, energyLift: 0.02, reason: '借调（成对小二五）：iiø7 携带降六叹息线归主', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
+          resolveTarget: pair.tailRoot,
+        };
+        plans[ci] = {
+          c0: { dur, relRoot: pair.tailRoot, relBass: pair.tailRoot, qualityId: pair.tailQuality, roman: isJazz ? 'V7alt' : 'V7(b9)', fnLabel: '成对小二五属解决', category: 'modal_interchange', scaleMask: isJazz ? SCALE_ALTERED : SCALE_PHRYGIAN_DOM, energyLift: 0.04, reason: '借调（成对小二五）：承接 iiø7 顺滑归回主和弦', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
+          resolveTarget: 0,
+        };
+        plans[ci].pairTail = true;
+      } else if (kind === BORROW_KIND.EPIC_2BAR) {
+        const pair = borrowPair(kind, style);
+        // M2-E: 2-bar Epic Aeolian (bVImaj9 | bVIIadd9 -> I) in Pop / PianoSong
+        const prevDur = input.slots[ci - 1].chord.durationBeats;
+        plans[ci - 1] = {
+          c0: { dur: prevDur, relRoot: pair.headRoot, relBass: pair.headRoot, qualityId: pair.headQuality, roman: 'bVImaj9', fnLabel: '史诗终止前置', category: 'modal_interchange', scaleMask: SCALE_LYDIAN, energyLift: 0.03, reason: '借调（史诗大终止）：bVImaj9 推开宽银幕色彩', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'aeolian_cadence', source: 'M2_borrow' } },
+          resolveTarget: pair.tailRoot,
+        };
+        plans[ci] = {
+          c0: { dur, relRoot: pair.tailRoot, relBass: pair.tailRoot, qualityId: pair.tailQuality, roman: 'bVIIadd9', fnLabel: '史诗终止回主', category: 'modal_interchange', scaleMask: SCALE_MIXOLYDIAN, energyLift: 0.04, reason: '借调（史诗大终止）：bVIIadd9 全音级进推回主和弦', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'aeolian_cadence', source: 'M2_borrow' } },
+          resolveTarget: 0,
+        };
+        plans[ci].pairTail = true;
+      } else if (kind === BORROW_KIND.IV_TO_IV_FULL) {
         if (style === 2 || style === 1) {
           const isJazz = style === 1;
           plans[ci] = {
-            count: 2,
             c0: { dur: dur - 2, relRoot: 5, relBass: 5, qualityId: 'm9', roman: 'iv9', fnLabel: '后门小四级延续', category: 'modal_interchange', scaleMask: SCALE_DORIAN, energyLift: 0.02, reason: '借调：承接大四级转小四级 iv9 进入后门进行', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'backdoor_cadence', source: 'M2_borrow' } },
-            c1: { dur: 2, relRoot: 10, relBass: 10, qualityId: isJazz ? 'dom9_sh11' : 'full_dom13', roman: isJazz ? 'bVII9#11' : 'bVII13', fnLabel: '后门降七回主', category: 'modal_interchange', scaleMask: SCALE_LYDIAN_DOM, energyLift: 0.04, reason: '借调：后门降七属和弦柔和回主', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'backdoor_cadence', source: 'M2_borrow' } },
+            c1: { dur: 2, relRoot: 10, relBass: 10, qualityId: backdoorDominant(style), roman: isJazz ? 'bVII9#11' : 'bVII13', fnLabel: '后门降七回主', category: 'modal_interchange', scaleMask: SCALE_LYDIAN_DOM, energyLift: 0.04, reason: '借调：后门降七属和弦柔和回主', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'backdoor_cadence', source: 'M2_borrow' } },
             resolveTarget: 0,
           };
         } else {
-          const use69 = style === 4 || (style === 0 && roll < 0.5);
+          const use69 = style === 4 || (style === 0 && useAltVariant);
           plans[ci] = {
-            count: 1,
             c0: { dur, relRoot: 5, relBass: 5, qualityId: use69 ? 'm6_9' : 'm9', roman: use69 ? 'iv6(9)' : 'iv9', fnLabel: '成对小四级叹息', category: 'modal_interchange', scaleMask: use69 ? SCALE_MELODIC_MIN : SCALE_DORIAN, energyLift: 0.02, reason: '借调（成对 IV→iv→I）：整小节小四级承接大四级温柔回主', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
             resolveTarget: 0,
           };
         }
-      } else if (kind === 2) {
-        // M2-A: Direct IV(4b) -> I sigh split into IV(2b) -> iv(2b) -> I
+      } else if (kind === BORROW_KIND.IV_IV_SPLIT) {
         const use69 = style === 4 || style === 1;
         plans[ci] = {
-          count: 2,
-          c0: { dur: dur - 2, relRoot: cur.relRoot, relBass: cur.relBass, qualityId: cur.qualityId, roman: cur.roman, fnLabel: cur.functionLabel, category: cur.category, scaleMask: cur.chordScaleIntervals ?? 0, energyLift: 0, reason: '', keepOriginal: true },
+          c0: keepDownbeat(cur, dur - 2),
           c1: { dur: 2, relRoot: 5, relBass: 5, qualityId: use69 ? 'm6_9' : 'm9', roman: use69 ? 'iv6(9)' : 'iv9', fnLabel: '小四级叹息借用', category: 'modal_interchange', scaleMask: use69 ? SCALE_MELODIC_MIN : SCALE_DORIAN, energyLift: 0.02, reason: '借调（IV→iv→I）：后两拍转小四级制造半音下行叹息内声部', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
-          resolveTarget: -1,
+          resolveTarget: 0,
         };
-      } else if (kind === 3) {
+      } else if (kind === BORROW_KIND.MIXOLYDIAN_BVII) {
         plans[ci] = {
-          count: 1,
+          c0: { dur, relRoot: 10, relBass: 10, qualityId: 'add9', roman: 'bVIIadd9', fnLabel: '混合利底亚降七借用', category: 'modal_interchange', scaleMask: SCALE_LYDIAN, energyLift: 0.03, reason: '借调（Mixolydian）：以开阔的 bVIIadd9 替代属和弦柔和回主', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', mode: 'mixolydian', source: 'M2_borrow' } },
+          resolveTarget: 0,
+        };
+      } else if (kind === BORROW_KIND.SINGLE_II_HDIM) {
+        plans[ci] = {
           c0: { dur, relRoot: 2, relBass: 2, qualityId: 'm7b5', roman: 'iim7b5', fnLabel: '小调半减二级借用', category: 'modal_interchange', scaleMask: SCALE_LOCRIAN_NAT2, energyLift: 0.02, reason: '借调：借用同主小调 iiø7 降五音，制造微酸涩过渡', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
-          resolveTarget: -1,
+          resolveTarget: 7,
         };
-      } else if (kind === 5) {
+      } else if (kind === BORROW_KIND.CLEAN_BVI) {
         plans[ci] = {
-          count: 1,
           c0: { dur, relRoot: 8, relBass: 8, qualityId: 'maj9', roman: 'bVImaj9', fnLabel: '降六级宽广借用', category: 'modal_interchange', scaleMask: SCALE_LYDIAN, energyLift: 0.03, reason: '借调：将 vi 借换为清澈的同主小调降六级 bVImaj9', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
           resolveTarget: -1,
         };
-      } else if (kind === 6) {
+      } else if (kind === BORROW_KIND.CHROMATIC_BIII) {
         plans[ci] = {
-          count: 1,
+          c0: { dur, relRoot: 3, relBass: 3, qualityId: 'maj9', roman: 'bIIImaj9', fnLabel: '降三级半音三度借用', category: 'modal_interchange', scaleMask: SCALE_LYDIAN, energyLift: 0.03, reason: '借调（半音三度）：以明亮的 bIIImaj9 衔接下属四级', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
+          resolveTarget: 5,
+        };
+      } else if (kind === BORROW_KIND.SHORT_LOOP_IV) {
+        plans[ci] = {
           c0: { dur, relRoot: 5, relBass: 5, qualityId: 'm9', roman: 'iv9', fnLabel: '小四级借用', category: 'modal_interchange', scaleMask: SCALE_DORIAN, energyLift: 0.02, reason: '借调：以同主小调 iv9 替代大四级', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
           resolveTarget: -1,
         };
-      } else if (kind === 11 || kind === 16) {
-        if (kind === 16) {
+      } else if (kind === BORROW_KIND.DORIAN_IV || kind === BORROW_KIND.PARALLEL_IV_MAJ) {
+        if (kind === BORROW_KIND.PARALLEL_IV_MAJ) {
           plans[ci] = {
-            count: 1,
             c0: { dur, relRoot: 5, relBass: 5, qualityId: 'maj9', roman: 'IVmaj9', fnLabel: '同主大调温暖大四', category: 'modal_interchange', scaleMask: SCALE_LYDIAN, energyLift: 0.03, reason: '借调（小调）：借用清澈的同主大调 IVmaj9 温柔提亮', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
             resolveTarget: -1,
           };
         } else {
           const use13 = style === 1 || style === 2;
           plans[ci] = {
-            count: 1,
             c0: { dur, relRoot: 5, relBass: 5, qualityId: use13 ? 'full_dom13' : 'dom9', roman: use13 ? 'IV13 (Dorian)' : 'IV9 (Dorian)', fnLabel: '小调多利亚借用', category: 'modal_interchange', scaleMask: SCALE_MIXOLYDIAN, energyLift: 0.03, reason: '借调（小调）：借用 Dorian 大四级制造明亮上扬感', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
             resolveTarget: -1,
           };
         }
-      } else if (kind === 13) {
+      } else if (kind === BORROW_KIND.NEAPOLITAN_BII) {
         plans[ci] = {
-          count: 1,
           c0: { dur, relRoot: 1, relBass: 1, qualityId: 'maj7_sh11', roman: 'bIImaj7#11', fnLabel: '弗里几亚降二级借用', category: 'modal_interchange', scaleMask: SCALE_LYDIAN, energyLift: 0.03, reason: '借调（小调）：弗里几亚/那不勒斯 bIImaj7(#11) 半音滑向属和弦', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
+          resolveTarget: 7,
+        };
+      } else if (kind === BORROW_KIND.DORIAN_TONIC_I69) {
+        plans[ci] = {
+          c0: { dur, relRoot: 0, relBass: 0, qualityId: 'm6_9', roman: 'i6(9)', fnLabel: '多利亚主和弦亮色', category: 'modal_interchange', scaleMask: SCALE_DORIAN, energyLift: 0, reason: '借调（小调）：借用多利亚大六度 i6(9) 提亮小主色彩', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
           resolveTarget: -1,
         };
-      } else if (kind === 14) {
+      } else if (kind === BORROW_KIND.PICARDY_I_MAJ) {
         plans[ci] = {
-          count: 1,
-          c0: { dur, relRoot: 8, relBass: 8, qualityId: 'maj9_sh11', roman: 'bVImaj9#11', fnLabel: '降六级亮色借用', category: 'modal_interchange', scaleMask: SCALE_LYDIAN, energyLift: 0.02, reason: '借调（小调）：Lydian 升十一延伸点亮 bVI 色彩', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
-          resolveTarget: -1,
-        };
-      } else if (kind === 15) {
-        plans[ci] = {
-          count: 1,
-          c0: { dur, relRoot: 0, relBass: 0, qualityId: 'm6_9', roman: 'i6(9)', fnLabel: '多利亚主和弦亮色', category: 'modal_interchange', scaleMask: SCALE_DORIAN, energyLift: 0, reason: '借调（小调）：收尾借用多利亚大六度 i6(9) 更通透', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
+          c0: { dur, relRoot: 0, relBass: 0, qualityId: 'maj9', roman: 'Imaj9', fnLabel: '皮卡第同主大调借用', category: 'modal_interchange', scaleMask: SCALE_IONIAN, energyLift: 0.03, reason: '借调（皮卡第大三）：以明澈同主大调 Imaj9 制造破晓微光', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
           resolveTarget: -1,
         };
       }
-      if (kind === 2) plans[ci].resolveTarget = 0;
-      if (kind === 3 || kind === 13) plans[ci].resolveTarget = 7;
-      canSplitBorrow[ci] = dur === 4 && (kind === 5 || kind === 11 || kind === 14 || kind === 16);
-      if (plans[ci].resolveTarget >= 0) protectTarget[(ci + 1) % n] = true;
-      borrowUsed++;
-      step2Used++;
+
+      plans[ci].protectPrevious = kind === BORROW_KIND.IV_TO_IV_FULL;
+      plans[ci].canSplitBorrow =
+        dur === 4 &&
+        (kind === BORROW_KIND.CLEAN_BVI ||
+          kind === BORROW_KIND.CHROMATIC_BIII ||
+          kind === BORROW_KIND.DORIAN_IV ||
+          kind === BORROW_KIND.DORIAN_TONIC_I69 ||
+          kind === BORROW_KIND.PARALLEL_IV_MAJ);
     }
+    return commitHarmonyStage(input, plans, seamOverride, entryPickup);
   }
 
-  // =========================================================================
   // STEP 2B · MODULE M1: TONICIZATION (离调 2-5-1 与单副属)
   //   - True-bass guard: NEVER place V/X before a slash-bass target (e.g. G/F)!
   //   - Natural-5th full-bar preference (e.g. Em7 -> E7 4 beats, no choppy 2+2!)
@@ -1858,273 +1900,188 @@ function applyUnifiedLayer2Harmony(
         : cz.tier === 'semi_clean' && cz.authoredTonicize === 0
           ? 1
           : 0;
-  // Independent quota, with a single focus in an already shifted section.
-  // Independent of candidate count and of random draws for M2 and the seam.
-  const densityDraw = Math.imul(config.seed ^ Math.imul(base[0].cycleIndex + 1, 0x9e3779b9), 0x85ebca6b) >>> 24;
-  const rest = seamOverride && (shifted || step2Used) && densityDraw >= OVERLAY_LIMIT[style];
-  const tonBudget = rest ? 0 : shifted ? Math.min(1, rawTonBudget) : rawTonBudget;
-  const isMinorCadence = (i: number, t: number) =>
-    isMinor && domainDegree(base[i]) === 7 && effectiveRoot(t) === (base[i].modalShiftSemitones ?? 0) &&
-    effectiveMinor(t) && !plans[i].count;
-  if (tonBudget > 0) {
-    const cands: L2Candidate[] = [];
-    for (let i = 0; i < n; i++) {
-      const cur = base[i];
-      if ((plans[i].count && !canSplitBorrow[i]) || cur.category !== 'diatonic' || protectTarget[i]) continue;
-      if (i > 0 && plans[i - 1].count &&
-          !(canSplitBorrow[i - 1] && isMinorCadence(i, (i + 1) % n))) continue;
-      if (cur.relBass !== cur.relRoot) continue;
-      const z = cz.zones[i];
-      const zoneOk =
-        z === CLEAN_ZONE_CLEAN ||
-        (cz.tier === 'pure_clean' && z === CLEAN_ZONE_ANCHOR && cur.durationBeats >= 4.0);
-      if (!zoneOk) continue;
-      if (i === 0 && cur.durationBeats < 3.0) continue;
-      if (i === n - 1 && (seamOverride || n > 3)) continue; // reserve final slot for Step 3 Section Connector
-      if (seamOverride?.seam === 'buildup' && beatEnds[i] >= totalBeats - 4) continue;
-      const tIdx = (i + 1) % n;
-      const tRoot = effectiveRoot(tIdx);
-      const crossing = cur.modalShiftSemitones !== base[tIdx].modalShiftSemitones;
-      if (tRoot === effectiveRoot(i) && !crossing) continue;
-      if (cz.zones[tIdx] === CLEAN_ZONE_FROZEN && !plans[tIdx].count) continue;
-      if (effectiveIsDim(tIdx)) continue; // never tonicize diminished / half-diminished targets
-      if (!effectiveIsRootPos(tIdx)) continue; // V2.1 true-bass guard: NEVER place V/X before slash-bass targets (e.g. G/F)!
+  function runTonicization(input: HarmonyStage): HarmonyStage {
+    if (!rawTonBudget) return input;
+    const { slots, used } = input;
+    const hasMidCut = shifted && slots.some(({chord}, i) => i + 1 < slots.length &&
+      (chord.modalShiftSemitones ?? 0) !== (slots[i + 1].chord.modalShiftSemitones ?? 0));
+    const densityDraw = Math.imul(secSeed, 0x85ebca6b) >>> 24;
+    if (seamOverride && (shifted || used) && !hasMidCut && densityDraw >= OVERLAY_LIMIT[style]) return input;
+    const quota = shifted ? Math.min(1, rawTonBudget) : rawTonBudget;
+    const tonBudget = repriseStage > 0 ? Math.min(quota, Math.max(0, maxStep2Total - used)) : quota;
+    if (!tonBudget) return input;
+    const plans: L2SlotPlan[] = [];
+    const czTierCode: 0 | 1 | 2 = cz.tier === 'pure_clean' ? 0 : cz.tier === 'semi_clean' ? 1 : 2;
+    const picks = planTonicizations({
+      slots: plannerSlots(input, config.keyRootPc, isMinor),
+      style,
+      isMinor,
+      seed: secSeed,
+      tonBudget,
+      czTier: czTierCode,
+      totalBars,
+      hasSeamOverride: !!seamOverride,
+      isBuildupSeam: seamOverride?.seam === 'buildup',
+      seamLastBarHalf,
+      rhythmicDisplacement: !!config.rhythmicDisplacement,
+      intervalsOf: id => CHORD_QUALITY_REGISTRY[id].intervals,
+    });
 
-      const degree = (tRoot + 12 - (base[tIdx].modalShiftSemitones ?? 0)) % 12;
-      const cadence = isMinorCadence(i, tIdx);
-      if (cadence) {
-        // Keep written V7, leave Lo-Fi soft and only delay a sus if it has room to resolve.
-        if (style === 0 || (!isMinorQualityIntervals(cur.intervals) && !hasDom7SusIntervals(cur.intervals)) ||
-            cur.durationBeats < 4 || i === 0) continue;
-      } else if (!plans[i].count && hasDominant7Intervals(cur.intervals) &&
-                 (cur.relRoot + 5) % 12 === tRoot) continue;
-      let w = 50;
-      if (!isMinor) {
-        if (degree === 9) w = 100;
-        else if (degree === 2) w = 95;
-        else if (degree === 5) w = 92;
-        else if (degree === 7) w = 88;
-        else if (degree === 0 && domainDegree(cur) !== 7) w = 78;
-        else if (degree === 4) w = 65;
-      } else {
-        if (degree === 7) w = 100;
-        else if (degree === 5) w = 95;
-        else if (degree === 3) w = 90;
-        else if (degree === 8) w = 85;
-        else if (degree === 0 && domainDegree(cur) !== 7) w = 82;
-        else if (degree === 10) w = 76;
-      }
-      if (effectiveRoot(i) === (tRoot + 7) % 12) w += 28; // M1-A priority: natural 5th-above root (iii->vi, vi->ii, I->IV)
-      if (crossing) w += 64;
-      else if (plans[tIdx].count || (tIdx + 1 < n && protectTarget[tIdx] && plans[tIdx + 1].count)) w += 40;
-      else if (canSplitBorrow[i]) w += 26;
-      if (cadence) w = isMinorQualityIntervals(cur.intervals) ? 168 : 122;
-      if (base[tIdx].modalShiftSemitones && degree === 0) w += 36;
-      if (beatEnds[i] % 16 === 0 && i < n - 1) {
-        if (style === 1) w += 24;        // Jazz: classic 4-bar turnaround into bar 5
-        else if (style === 2) w += 12;   // R&B: Neo-Soul mid-section ii-V / approach
-        else if (style === 0) w -= 18;   // Lo-Fi: keep loop hypnotic, avoid chopping bar 4
-      }
-      cands.push({ idx: i, score: w * 100 + Math.floor(rng() * 20), kind: tIdx });
-    }
-    sortCandidatesDesc(cands);
-
-    const chosen: number[] = [];
-    const minDist = n <= 3 ? 1 : 2;
-    for (let k = 0; k < cands.length && chosen.length < tonBudget; k++) {
-      const ci = cands[k].idx;
-      let tooClose = false;
-      for (let j = 0; j < chosen.length; j++) {
-        if (Math.abs(chosen[j] - ci) < minDist) { tooClose = true; break; }
-      }
-      if (tooClose) continue;
-
-      const cur = base[ci];
+    for (let k = 0; k < picks.length; k++) {
+      const pick = picks[k];
+      const ci = pick.idx;
+      const tIdx = pick.targetIdx;
+      const cur = slots[ci].chord;
       const dur = cur.durationBeats;
-      const tIdx = cands[k].kind;
-      const tRoot = effectiveRoot(tIdx);
-      const tMinor = effectiveMinor(tIdx);
-      const degree = (tRoot + 12 - (base[tIdx].modalShiftSemitones ?? 0)) % 12;
+      const target = slots[tIdx].chord;
+      const tRoot = target.relRoot;
+      const tMinor = isMinorQualityIntervals(target.intervals);
+      const degree = (tRoot + 12 - (target.modalShiftSemitones ?? 0)) % 12;
       const tLabel = targetRomanLabel(degree, tMinor);
-      const donor = canSplitBorrow[ci] ? plans[ci].c0 : undefined;
-      const sourceRoot = effectiveRoot(ci);
-      const sourceBass = effectiveBass(ci);
-      const naturalFifth = sourceRoot === (tRoot + 7) % 12;
-      if (isMinorCadence(ci, tIdx)) {
-        const delayed = hasDom7SusIntervals(cur.intervals);
-        if (delayed && (plans[tIdx].count === 2 || base[tIdx].durationBeats < 4 ||
-            (ci > 0 && (plans[ci - 1].count === 2 || base[ci - 1].durationBeats < 4)))) continue;
-        const dom = styleDomChoice(style, true, false, true);
+
+      if (pick.action === TON_ACTION.MINOR_CADENCE_WHOLE || pick.action === TON_ACTION.MINOR_CADENCE_DELAYED) {
+        const delayed = pick.action === TON_ACTION.MINOR_CADENCE_DELAYED;
         const strong: L2ChordDraft = {
-          dur: delayed ? 2 : dur, relRoot: sourceRoot, relBass: sourceBass,
-          qualityId: dom.qualityId, roman: ['V7', 'V7alt', 'V7(#9)', 'V7', 'V7(b9)'][style],
-          fnLabel: delayed ? '小调挂留解决' : '小调导音终止', category: 'diatonic',
-          scaleMask: dom.scaleMask, energyLift: 0.04, harmonyStep: 2, step2Module: 'M1_tonicize',
+          dur: delayed ? 2 : dur,
+          relRoot: pick.domRoot,
+          relBass: pick.domBass,
+          qualityId: pick.domQuality,
+          roman: 'V' + CHORD_QUALITY_REGISTRY[pick.domQuality].suffix,
+          fnLabel: delayed ? '小调挂留解决' : '小调导音终止',
+          category: 'diatonic',
+          scaleMask: pick.domScale,
+          energyLift: 0.04,
+          harmonyStep: 2,
+          step2Module: 'M1_tonicize',
           reason: delayed ? '小调终止 · 保留挂四后引入导音回主' : '小调终止 · 自然小调五级升导音回主',
           tonalOp: { kind: 'home_dominant', source: 'M1_tonicize' },
         };
         plans[ci] = delayed
-          ? { count: 2, c0: { ...strong, keepOriginal: true, dur: dur - 2 }, c1: strong, resolveTarget: tRoot }
-          : { count: 1, c0: strong, resolveTarget: tRoot };
-        protectTarget[tIdx] = true;
-        chosen.push(ci);
-        step2Used++;
+          ? { c0: keepDownbeat(cur, dur - 2), c1: strong, resolveTarget: tRoot }
+          : { c0: strong, resolveTarget: tRoot };
         continue;
       }
-      const isBar4Anchor = totalBars >= 8 && beatEnds[ci] === 16 && (domainDegree(cur) === 9 || domainDegree(cur) === 0);
-      const protectFullSlot = !!donor || cur.modalShiftSemitones !== base[tIdx].modalShiftSemitones ||
-        ci === 0 || cz.tier === 'semi_clean' || isPhraseStart(ci) || isCadenceLanding(ci) || isBar4Anchor ||
-        (!!cur.modalShiftSemitones && domainDegree(cur) === 0);
-      // 0=whole V, 1=back half V, 2=ii–V, 3=tritone substitution.
-      // Prefer the original bass on natural fifths. A protected source retains its downbeat.
-      const roll = Math.floor(rng() * 100);
-      let placement = 1;
-      if (protectFullSlot) {
-        if (dur < 3) continue;
-      } else if (naturalFifth && dur >= 3) {
-        if (style === 1) placement = roll < 55 ? 0 : roll < 80 ? 3 : 2;
-        else placement = style === 2 && roll >= 90 ? 2 : 0;
-      } else {
-        if (style === 1) placement = roll < 40 ? 2 : roll < 75 ? 3 : roll < 90 ? 1 : 0;
-        else if (style === 2) placement = roll < 90 ? 2 : 3;
-        else if (style >= 3 && roll >= 85) placement = 2;
-        if (dur < 3 && placement !== 3) placement = 0;
-      }
 
-      if (placement === 2) {
-        if (ci === 0 || dur < 4.0 || protectFullSlot) {
-          placement = dur >= 3.0 ? 1 : 0;
-        } else {
-          const iiRootCheck = (tRoot + 2) % 12;
-          const prevR = effectiveRoot(ci - 1);
-          const prevB = effectiveBass(ci - 1);
-          const dDown = (prevB - iiRootCheck + 12) % 12;
-          const bassOk = style === 1 ? dDown !== 6 : dDown === 1 || dDown === 2 ||
-            (style === 2 && (dDown === 10 || dDown === 11 || (iiRootCheck === sourceRoot && dDown !== 6)));
-          if (iiRootCheck === prevR || !bassOk) {
-            placement = dur >= 3.0 ? 1 : 0;
-          }
-        }
-      }
-      // Never emit subV7 into a dominant-7th target (avoids semitone dom7 -> dom7 clash like F13 -> E13)
-      if (placement === 3 && hasDominant7Intervals(effectiveIntervals(tIdx))) {
-        placement = naturalFifth && !protectFullSlot ? 0 : 1;
-      }
-      // Guard whole-bar dominant replacement against duplicate root or non-Jazz tritone bass jump from previous bar
-      if ((placement === 0 || (placement === 3 && (naturalFifth || dur < 3.0))) && ci > 0 && dur >= 3.0) {
-        const candDomRoot = placement === 3 ? (tRoot + 1) % 12 : (tRoot + 7) % 12;
-        const prevR = effectiveRoot(ci - 1);
-        const prevB = effectiveBass(ci - 1);
-        if (candDomRoot === prevR || ((candDomRoot - prevB + 12) % 12 === 6 && style !== 1)) {
-          placement = 1;
-        }
-      }
-      // Anti-consecutive-split guard (non-Jazz): preserve J-Pop Canon 4b -> 2+2 -> 4b breathing; avoid back-to-back splits
-      const willSplit =
-        placement === 1 || placement === 2 || (placement === 3 && !(naturalFifth || dur < 3.0));
-      const adjacentSplit =
-        (ci > 0 && (base[ci - 1].durationBeats < 4.0 || plans[ci - 1].count === 2)) ||
-        (ci + 1 < n && (base[ci + 1].durationBeats < 4.0 || plans[ci + 1].count === 2));
-      if (willSplit && adjacentSplit && style !== 1) {
-        const candDomRoot = (tRoot + 7) % 12;
-        const wholeBarOk =
-          naturalFifth &&
-          !protectFullSlot &&
-          (ci === 0 ||
-            (candDomRoot !== effectiveRoot(ci - 1) &&
-              (candDomRoot - effectiveBass(ci - 1) + 12) % 12 !== 6));
-        if (wholeBarOk) {
-          placement = 0;
-        } else {
-          continue;
-        }
-      }
-
-      const useSub = placement === 3;
-      const domRoot = useSub ? (tRoot + 1) % 12 : (tRoot + 7) % 12;
-      if (
-        sourceRoot === domRoot &&
-        (hasDominant7Intervals(cur.intervals) || (style === 0 && hasDom7SusIntervals(cur.intervals)))
-      ) continue;
-      const dom = styleDomChoice(style, tMinor, useSub, isMinor);
-      const leadPrevBass =
-        placement === 1
-          ? sourceBass
-          : placement === 2
-            ? (tRoot + 2) % 12
-            : ci > 0
-              ? effectiveBass(ci - 1)
-              : null;
-      const use1stInv = allows1stInvBass(
-        dom.use1stInv,
-        domRoot,
-        effectiveIsRootPos(tIdx),
-        leadPrevBass,
-        placement === 0 ? cur.relBass : -1
-      );
-      const domBass = use1stInv ? (domRoot + 4) % 12 : domRoot;
-      const backHalf = placement === 1 || (useSub && !naturalFifth && dur >= 3);
-      if (backHalf && (sourceBass === domBass || (sourceBass + 6) % 12 === domBass)) continue;
-      if (donor && placement !== 1) continue;
-      chosen.push(ci);
+      const useSub = pick.action === TON_ACTION.SUB_V_WHOLE || pick.action === TON_ACTION.SUB_V_BACK_HALF;
+      const domCat: ChordCategory = pick.isHomeTarget
+        ? (useSub ? 'passing_chromatic' : 'diatonic')
+        : 'secondary_dominant';
       const domRoman = useSub
         ? 'subV7'
-        : use1stInv
-          ? `V/${tLabel} (1转)`
-          : `V/${tLabel}`;
+        : pick.isHomeTarget
+          ? 'V' + CHORD_QUALITY_REGISTRY[pick.domQuality].suffix + (pick.use1stInv ? ' (1转)' : '')
+          : pick.use1stInv
+            ? `V/${tLabel} (1转)`
+            : `V/${tLabel}`;
+      const domOp: RuntimeTonalOpTag = pick.isHomeTarget
+        ? (useSub
+            ? { kind: 'local_color', color: 'tritone_sub_home', source: 'M1_tonicize' }
+            : { kind: 'home_dominant', source: 'M1_tonicize' })
+        : {
+            kind: 'tonicization',
+            source: 'M1_tonicize',
+            relTarget: tRoot,
+            targetMinor: tMinor,
+            phase: useSub ? 'sub_v' : 'dom_v',
+            chainLen: pick.action === TON_ACTION.II_V ? 3 : 2,
+            targetOffset: 1,
+          };
 
-      if (placement === 0) {
+      if (pick.action === TON_ACTION.WHOLE_V || pick.action === TON_ACTION.SUB_V_WHOLE) {
         plans[ci] = {
-          count: 1,
-          c0: { dur, relRoot: domRoot, relBass: domBass, qualityId: dom.qualityId, roman: domRoman, fnLabel: '离调整拍副属', category: 'secondary_dominant', scaleMask: dom.scaleMask, energyLift: 0.05, reason: `离调（整拍副属）：以 ${domRoman} 从容强化导向 ${tLabel}`, harmonyStep: 2, step2Module: 'M1_tonicize', tonalOp: { kind: 'tonicization', source: 'M1_tonicize', relTarget: tRoot, targetMinor: tMinor, phase: 'dom_v', chainLen: 2, targetOffset: 1 } },
+          c0: {
+            dur,
+            relRoot: pick.domRoot,
+            relBass: pick.domBass,
+            qualityId: pick.domQuality,
+            roman: domRoman,
+            fnLabel: useSub ? '三全音替代离调' : '离调整拍副属',
+            category: domCat,
+            scaleMask: pick.domScale,
+            energyLift: 0.05,
+            reason: useSub
+              ? `离调（三全音替代）：以半音下行的 subV7 滑向 ${tLabel}`
+              : `离调（整拍副属）：以 ${domRoman} 从容强化导向 ${tLabel}`,
+            harmonyStep: 2,
+            step2Module: 'M1_tonicize',
+            tonalOp: domOp,
+          },
           resolveTarget: tRoot,
         };
-      } else if (placement === 3) {
-        const subOp: RuntimeTonalOpTag = { kind: 'tonicization', source: 'M1_tonicize', relTarget: tRoot, targetMinor: tMinor, phase: 'sub_v', chainLen: 2, targetOffset: 1 };
-        if (naturalFifth || dur < 3.0) {
-          plans[ci] = {
-            count: 1,
-            c0: { dur, relRoot: domRoot, relBass: domBass, qualityId: dom.qualityId, roman: 'subV7', fnLabel: '三全音替代离调', category: 'secondary_dominant', scaleMask: dom.scaleMask, energyLift: 0.05, reason: `离调（三全音替代）：以半音下行的 subV7 滑向 ${tLabel}`, harmonyStep: 2, step2Module: 'M1_tonicize', tonalOp: subOp },
-            resolveTarget: tRoot,
-          };
-        } else {
-          const sync = config.rhythmicDisplacement && style !== 4 && dur === 4.0 && rng() < 0.5;
-          const firstDur = sync ? 2.5 : dur - 2.0;
-          plans[ci] = {
-            count: 2,
-            c0: { dur: firstDur, relRoot: cur.relRoot, relBass: cur.relBass, qualityId: cur.qualityId, roman: cur.roman, fnLabel: cur.functionLabel, category: cur.category, scaleMask: cur.chordScaleIntervals ?? 0, energyLift: 0, reason: '', keepOriginal: true },
-            c1: { dur: dur - firstDur, relRoot: domRoot, relBass: domBass, qualityId: dom.qualityId, roman: 'subV7', fnLabel: '三全音替代推进', category: 'secondary_dominant', scaleMask: dom.scaleMask, energyLift: 0.06, reason: `离调（三全音推进）：后半拍插入 subV7 半音滑向 ${tLabel}`, harmonyStep: 2, step2Module: 'M1_tonicize', tonalOp: subOp },
-            resolveTarget: tRoot,
-          };
-        }
-      } else if (placement === 1) {
-        const sync = !donor && config.rhythmicDisplacement && style !== 4 && dur === 4.0 && rng() < 0.25;
-        const firstDur = sync ? 2.5 : dur - 2.0;
+      } else if (pick.action === TON_ACTION.BACK_HALF_V || pick.action === TON_ACTION.SUB_V_BACK_HALF) {
+        const firstDur = pick.syncAnticipate ? 2.5 : dur - 2.0;
         plans[ci] = {
-          count: 2,
-          c0: donor ? { ...donor, dur: firstDur } : { dur: firstDur, relRoot: cur.relRoot, relBass: cur.relBass, qualityId: cur.qualityId, roman: cur.roman, fnLabel: cur.functionLabel, category: cur.category, scaleMask: cur.chordScaleIntervals ?? 0, energyLift: 0, reason: '', keepOriginal: true },
-          c1: { dur: dur - firstDur, relRoot: domRoot, relBass: domBass, qualityId: dom.qualityId, roman: domRoman, fnLabel: '后半副属推进', category: 'secondary_dominant', scaleMask: dom.scaleMask, energyLift: 0.06, reason: `离调（后半推进）：保留原和弦并在后半切入 ${domRoman} 推向 ${tLabel}`, harmonyStep: 2, step2Module: 'M1_tonicize', tonalOp: { kind: 'tonicization', source: 'M1_tonicize', relTarget: tRoot, targetMinor: tMinor, phase: 'dom_v', chainLen: 2, targetOffset: 1 } },
+          c0: keepDownbeat(cur, firstDur),
+          c1: {
+            dur: dur - firstDur,
+            relRoot: pick.domRoot,
+            relBass: pick.domBass,
+            qualityId: pick.domQuality,
+            roman: domRoman,
+            fnLabel: useSub ? '三全音替代推进' : '后半副属推进',
+            category: domCat,
+            scaleMask: pick.domScale,
+            energyLift: 0.06,
+            reason: useSub
+              ? `离调（三全音推进）：后半拍插入 subV7 半音滑向 ${tLabel}`
+              : `离调（后半推进）：保留原和弦并在后半切入 ${domRoman} 推向 ${tLabel}`,
+            harmonyStep: 2,
+            step2Module: 'M1_tonicize',
+            tonalOp: domOp,
+          },
           resolveTarget: tRoot,
         };
-      } else {
-        // placement === 2: M1-B stepwise-descending ii/X -> V/X
+      } else if (pick.action === TON_ACTION.II_V) {
         const iiRoot = (tRoot + 2) % 12;
         const iiQual: ChordQualityId = tMinor ? 'm7b5' : 'm7';
         const iiScale = tMinor ? SCALE_LOCRIAN_NAT2 : SCALE_DORIAN;
         const half = dur / 2;
         plans[ci] = {
-          count: 2,
-          c0: { dur: half, relRoot: iiRoot, relBass: iiRoot, qualityId: iiQual, roman: `ii/${tLabel}`, fnLabel: '离调小二五前置', category: 'passing_chromatic', scaleMask: iiScale, energyLift: 0.03, reason: `离调（顺低音二五）：以 ii/${tLabel} - ${domRoman} 顺滑推向 ${tLabel}`, harmonyStep: 2, step2Module: 'M1_tonicize', tonalOp: { kind: 'tonicization', source: 'M1_tonicize', relTarget: tRoot, targetMinor: tMinor, phase: 'prep_ii', chainLen: 3, targetOffset: 2 } },
-          c1: { dur: dur - half, relRoot: domRoot, relBass: domBass, qualityId: dom.qualityId, roman: domRoman, fnLabel: '离调小二五属解决', category: 'secondary_dominant', scaleMask: dom.scaleMask, energyLift: 0.06, reason: `离调（顺低音二五）：${domRoman} 解决至 ${tLabel}`, harmonyStep: 2, step2Module: 'M1_tonicize', tonalOp: { kind: 'tonicization', source: 'M1_tonicize', relTarget: tRoot, targetMinor: tMinor, phase: 'dom_v', chainLen: 3, targetOffset: 1 } },
+          c0: {
+            dur: half,
+            relRoot: iiRoot,
+            relBass: iiRoot,
+            qualityId: iiQual,
+            roman: `ii/${tLabel}`,
+            fnLabel: '离调小二五前置',
+            category: 'passing_chromatic',
+            scaleMask: iiScale,
+            energyLift: 0.03,
+            reason: `离调（顺低音二五）：以 ii/${tLabel} - ${domRoman} 顺滑推向 ${tLabel}`,
+            harmonyStep: 2,
+            step2Module: 'M1_tonicize',
+            tonalOp: {
+              kind: 'tonicization',
+              source: 'M1_tonicize',
+              relTarget: tRoot,
+              targetMinor: tMinor,
+              phase: 'prep_ii',
+              chainLen: 3,
+              targetOffset: 2,
+            },
+          },
+          c1: {
+            dur: dur - half,
+            relRoot: pick.domRoot,
+            relBass: pick.domBass,
+            qualityId: pick.domQuality,
+            roman: domRoman,
+            fnLabel: '离调小二五属解决',
+            category: domCat,
+            scaleMask: pick.domScale,
+            energyLift: 0.06,
+            reason: `离调（顺低音二五）：${domRoman} 解决至 ${tLabel}`,
+            harmonyStep: 2,
+            step2Module: 'M1_tonicize',
+            tonalOp: domOp,
+          },
           resolveTarget: tRoot,
         };
       }
-      protectTarget[tIdx] = true;
-      step2Used++;
     }
+    return commitHarmonyStage(input, plans, seamOverride, entryPickup);
   }
 
-  // =========================================================================
   // STEP 2C · MODULE M3: PASSING CHORDS (经过和弦 — 与离调/借用分家，独立轻配额)
   //   M3-A: Ascending Chromatic Passing Dim7 (#dim7→, Lo-Fi disabled)
   //   M3-B: Safe Downward Slash-Bass Walkdown (I | V/3 | vi; never puts M3 bass under sus4!)
@@ -2139,63 +2096,52 @@ function applyUnifiedLayer2Harmony(
           : cz.tier === 'semi_clean' && cz.authoredChromatic === 0 && (style === 1 || style === 2)
             ? 1
             : 0;
-  const passingBudget = Math.min(rawPassingBudget, Math.max(0, maxStep2Total - step2Used));
-  // A slash-only walk changes neither the root nor the attack density.
-  const walkBudget = rawPassingBudget && totalBars >= 8 ? 1 : passingBudget;
-  if (walkBudget > 0) {
+  function runPassing(input: HarmonyStage): HarmonyStage {
+    if (!rawPassingBudget) return input;
+    const { slots, used } = input;
+    const n = slots.length;
+    const plans: L2SlotPlan[] = [];
+    const passingBudget = Math.min(rawPassingBudget, Math.max(0, maxStep2Total - used));
+    // A slash-only walk still counts against the shared body budget.
+    const walkBudget = maxStep2Total === 0 || (repriseStage > 0 && used >= maxStep2Total)
+      ? 0
+      : rawPassingBudget && totalBars >= 8 ? 1 : passingBudget;
+    if (!walkBudget) return input;
+    const available = (i: number) => {
+      const { chord, beatEnd, touched, cleanZone, protectedTarget } = slots[i];
+      if (seamOverride && (beatEnd > totalBeats - 4 ||
+          (seamOverride.seam === 'buildup' && beatEnd >= totalBeats - 4))) return false;
+      if (touched || cleanZone !== CLEAN_ZONE_CLEAN || protectedTarget ||
+          chord.category !== 'diatonic' || chord.durationBeats < 4 ||
+          relativeBass(chord, config.keyRootPc) !== chord.relRoot) return false;
+      return n <= 3 || (!slots[i - 1]?.touched && !slots[i + 1]?.touched);
+    };
     let passingUsed = 0;
     const passProb = style === 2 ? 0.50 : style === 1 ? 0.45 : style === 4 ? 0.35 : 0.25;
     if (passingBudget && rng() < passProb) {
       // M3-A: Ascending whole-step passing dim7 (#dim7→) — Axis 3 hard wall: strictly bar < section.endBar!
       for (let i = 0; i < n - 1 && passingUsed < passingBudget; i++) {
-        if (
-          seamOverride &&
-          (beatEnds[i] > totalBeats - 4 || (seamOverride.seam === 'buildup' && beatEnds[i] >= totalBeats - 4))
-        ) continue;
-        const cur = base[i];
-        if (
-          plans[i].count !== 0 ||
-          cz.zones[i] !== CLEAN_ZONE_CLEAN ||
-          cz.zones[i + 1] === CLEAN_ZONE_FROZEN ||
-          cur.category !== 'diatonic' ||
-          protectTarget[i] ||
-          cur.durationBeats < 4.0 ||
-          cur.relBass !== cur.relRoot
-        ) continue;
-        if (n > 3 && ((i > 0 && plans[i - 1].count > 0) || (i + 1 < n && plans[i + 1].count > 0))) continue;
+        if (!available(i) || slots[i + 1].cleanZone === CLEAN_ZONE_FROZEN) continue;
+        const cur = slots[i].chord;
         if (style === 3 && domainDegree(cur) !== 5 && domainDegree(cur) !== 0 && !(isMinor && domainDegree(cur) === 8)) continue;
-        const nextRoot = effectiveRoot(i + 1);
-        if ((nextRoot - cur.relRoot + 12) % 12 !== 2 || !effectiveIsRootPos(i + 1) || effectiveIsDim(i + 1)) continue;
+        const next = slots[i + 1].chord;
+        if ((next.relRoot - cur.relRoot + 12) % 12 !== 2 ||
+            relativeBass(next, config.keyRootPc) !== next.relRoot || isDimIntervals(next.intervals)) continue;
         const passRoot = (cur.relRoot + 1) % 12;
         const dur = cur.durationBeats;
         plans[i] = {
-          count: 2,
-          c0: { dur: dur - 2.0, relRoot: cur.relRoot, relBass: cur.relBass, qualityId: cur.qualityId, roman: cur.roman, fnLabel: cur.functionLabel, category: cur.category, scaleMask: cur.chordScaleIntervals ?? 0, energyLift: 0, reason: '', keepOriginal: true },
+          c0: keepDownbeat(cur, dur - 2),
           c1: { dur: 2.0, relRoot: passRoot, relBass: passRoot, qualityId: 'dim7', roman: '#dim7→', fnLabel: '经过减七桥接', category: 'passing_chromatic', scaleMask: SCALE_WH_DIM, energyLift: 0.03, reason: '经过（半音减七）：全音上行槽位插入半音经过减七顺滑低音线', harmonyStep: 2, step2Module: 'M3_passing', tonalOp: { kind: 'local_color', color: 'passing_chromatic', source: 'M3_passing' } },
           resolveTarget: -1,
         };
-        protectTarget[i + 1] = true;
         passingUsed++;
-        step2Used++;
       }
     }
     // M3-B: Safe Downward Slash-Bass Walkdown (Pop / PianoSong / R&B, zero sus4 clash!) — strictly bar < section.endBar!
     if (passingUsed < walkBudget && style >= 2 && cz.tier === 'pure_clean') {
       for (let i = 1; i < n - 1 && passingUsed < walkBudget; i++) {
-        if (
-          seamOverride &&
-          (beatEnds[i] > totalBeats - 4 || (seamOverride.seam === 'buildup' && beatEnds[i] >= totalBeats - 4))
-        ) continue;
-        const cur = base[i];
-        if (
-          plans[i].count !== 0 ||
-          cz.zones[i] !== CLEAN_ZONE_CLEAN ||
-          cur.category !== 'diatonic' ||
-          protectTarget[i] ||
-          cur.durationBeats < 4.0 ||
-          cur.relBass !== cur.relRoot
-        ) continue;
-        if (n > 3 && ((i > 0 && plans[i - 1].count > 0) || (i + 1 < n && plans[i + 1].count > 0))) continue;
+        if (!available(i)) continue;
+        const cur = slots[i].chord;
         const curMinor = isMinorQualityIntervals(cur.intervals);
         const hasThird = hasIntervalMod12(cur.intervals, 3) || hasIntervalMod12(cur.intervals, 4);
         const canUpgradeSus =
@@ -2205,8 +2151,8 @@ function applyUnifiedLayer2Harmony(
           !hasDominant7Intervals(cur.intervals);
         if (!hasThird && !canUpgradeSus) continue;
         const invBass = (cur.relRoot + (curMinor ? 3 : 4)) % 12;
-        const prevB = effectiveBass(i - 1);
-        const nextB = effectiveBass(i + 1);
+        const prevB = relativeBass(slots[i - 1].chord, config.keyRootPc);
+        const nextB = relativeBass(slots[i + 1].chord, config.keyRootPc);
         const dPrev = (prevB - invBass + 12) % 12;
         const dNext = (invBass - nextB + 12) % 12;
         if (!((dPrev === 1 || dPrev === 2) && (dNext === 1 || dNext === 2))) continue;
@@ -2217,7 +2163,6 @@ function applyUnifiedLayer2Harmony(
         // An inversion preserves the written scale. A new quality is resolved at the final H44 pass.
         const nextScale = canUpgradeSus ? 0 : cur.chordScaleIntervals ?? 0;
         plans[i] = {
-          count: 1,
           c0: {
             dur: cur.durationBeats,
             relRoot: cur.relRoot,
@@ -2235,357 +2180,144 @@ function applyUnifiedLayer2Harmony(
           resolveTarget: -1,
         };
         passingUsed++;
-        step2Used++;
       }
     }
+    return commitHarmonyStage(input, plans, seamOverride, entryPickup);
   }
 
-  // Fixed-point Step-2 obligation convergence BEFORE Step 3 Section Connectors run (guarantees 0 dangling V/X!)
-  const enforceSectionBoundariesAndObligations = () => {
-    if (seamOverride) {
-      if (!entryPickup || !plans[0].c0?.keepOriginal) {
-        plans[0].count = 0;
-        plans[0].resolveTarget = -1;
-      }
-      for (let i = 1; i < n; i++) {
-        if (seamOverride.seam === 'buildup' && beatEnds[i] > totalBeats - 4) {
-          plans[i].count = 0;
-          plans[i].resolveTarget = -1;
-        }
-        if (seamOverride.seam === 'none' && i === n - 1) {
-          plans[i].count = 0;
-          plans[i].resolveTarget = -1;
-        }
-      }
-    }
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (let i = 0; i < n; i++) {
-        if (plans[i].count > 0 && plans[i].resolveTarget >= 0) {
-          const nextRoot =
-            i + 1 === n && seamTarget ? seamTarget.relRoot : effectiveRoot((i + 1) % n);
-          if (nextRoot !== plans[i].resolveTarget) {
-            plans[i] = { count: 0, resolveTarget: -1 };
-            changed = true;
-          }
-        }
-      }
-    }
-  };
-  enforceSectionBoundariesAndObligations();
-
-  // =========================================================================
-  // STEP 3: SECTION-TO-SECTION CONNECTORS ONLY (段落连接器 — 永远最后一步，仅作用在换段边界!)
-  // =========================================================================
-  if ((l2Mask & HARMONY_L2_CONNECTOR) !== 0) {
-    const lastIdx = n - 1;
-    // 3A. Section-to-Section Gentle Seam Connector (and single-template loop turnaround when !seamOverride)
-    if (!seamOverride || seamOverride.seam === 'gentle') {
-      const beforeConnector = plans[lastIdx];
-      const startRoot = seamTarget ? seamTarget.relRoot : effectiveRoot(0);
-      const startMinor = seamTarget ? seamTarget.isMinor : effectiveMinor(0);
-      const startIsDom7 = seamTarget
-        ? !!seamTarget.isDom7
-        : hasDominant7Intervals(effectiveIntervals(0));
-      const startIsRootPos = seamTarget
-        ? seamTarget.relBass === seamTarget.relRoot
-        : effectiveIsRootPos(0);
-      const cur = base[lastIdx];
-      const tailDraft =
-        plans[lastIdx].count === 2
-          ? plans[lastIdx].c1
-          : plans[lastIdx].count === 1
-            ? plans[lastIdx].c0
-            : undefined;
-      const tailRoot = tailDraft && !tailDraft.keepOriginal ? tailDraft.relRoot : cur.relRoot;
-      const tailIvs =
-        tailDraft && !tailDraft.keepOriginal
-          ? CHORD_QUALITY_REGISTRY[tailDraft.qualityId].intervals
-          : cur.intervals;
-      const tailCat = tailDraft && !tailDraft.keepOriginal ? tailDraft.category : cur.category;
-
-      const tailIsDomConn =
-        hasDominant7Intervals(tailIvs) || (style === 0 && hasDom7SusIntervals(tailIvs));
-      const alreadyConnects =
-        ((tailRoot === (startRoot + 7) % 12 || tailRoot === (startRoot + 1) % 12) &&
-          tailIsDomConn) ||
-        (isDim7Intervals(tailIvs) && (startRoot - tailRoot + 12) % 12 === 1) ||
-        (tailRoot === (startRoot + 10) % 12 &&
-          hasDominant7Intervals(tailIvs) &&
-          !hasIntervalMod12(tailIvs, 1) &&
-          !startMinor);
-      const isOrphanDom =
-        !alreadyConnects &&
-        (hasDominant7Intervals(tailIvs) || tailCat === 'secondary_dominant') &&
-        (tailCat === 'secondary_dominant' || !!seamTarget);
-      const isSameAsNext = !!seamTarget && tailRoot === startRoot;
-      const authoredColorEnding =
-        cz.tier === 'rich_colored' &&
-        cur.category !== 'diatonic' &&
-        !isOrphanDom &&
-        !isSameAsNext;
-      const isRepeatedTail =
-        n >= 2 &&
-        plans[lastIdx].count === 0 &&
-        cur.durationBeats >= 4.0 &&
-        cur.relRoot === effectiveRoot(lastIdx - 1);
-      const isRepeatedTailNatural5th = isRepeatedTail && cur.relRoot === (startRoot + 7) % 12;
-
-      const buildSeamConnectorDraft = (
-        dur: number,
-        prevBassForSeam: number | null,
-        curBassHint = -1
-      ): { draft: L2ChordDraft; target: number } => {
-        let connRoot = (startRoot + 7) % 12;
-        let connBass = connRoot;
-        let connQual: ChordQualityId = 'dom9';
-        let connScale = SCALE_MIXOLYDIAN;
-        const seamTag = seamTarget ? targetRomanLabel(startRoot, startMinor) : targetRomanLabel(startRoot, startMinor);
-        let connRoman = `V/${seamTag}`;
-        let connCat: ChordCategory = 'secondary_dominant';
-        let connTarget = startRoot;
-        let connOp: RuntimeTonalOpTag;
-
-        if (style === 1 && !startIsDom7) {
-          connRoot = (startRoot + 1) % 12;
-          connBass = connRoot;
-          connQual = 'full_dom13';
-          connScale = SCALE_LYDIAN_DOM;
-          connRoman = 'subV7';
-          connOp = { kind: 'tonicization', source: 'connector', relTarget: startRoot, targetMinor: startMinor, phase: 'sub_v', chainLen: 2, targetOffset: 1 };
-        } else if (style === 2 && startRoot === 0 && !isMinor) {
-          connRoot = 10;
-          connBass = 10;
-          connQual = 'full_dom13';
-          connScale = SCALE_LYDIAN_DOM;
-          connRoman = 'bVII13→';
-          connCat = 'modal_interchange';
-          connTarget = -1;
-          connOp = { kind: 'local_color', color: 'backdoor_cadence', source: 'connector' };
-        } else {
-          const dom = styleDomChoice(style, startMinor, false, isMinor);
-          connQual = dom.qualityId;
-          connScale = dom.scaleMask;
-          const use1stInv = allows1stInvBass(dom.use1stInv, connRoot, startIsRootPos, prevBassForSeam, curBassHint);
-          connBass = use1stInv ? (connRoot + 4) % 12 : connRoot;
-          connRoman = use1stInv ? `V/${seamTag} (1转)` : `V/${seamTag}`;
-          connOp = { kind: 'tonicization', source: 'connector', relTarget: startRoot, targetMinor: startMinor, phase: 'dom_v', chainLen: 2, targetOffset: 1 };
-        }
-        return {
-          target: connTarget,
-          draft: {
-            dur,
-            relRoot: connRoot,
-            relBass: connBass,
-            qualityId: connQual,
-            roman: connRoman,
-            fnLabel: seamTarget ? '段落衔接连接器' : '首尾循环回接器',
-            category: connCat,
-            scaleMask: connScale,
-            energyLift: 0.05,
-            harmonyStep: 3,
-            tonalOp: connOp,
-            reason: seamTarget
-              ? `段落连接器：段末动态重定向至下段首和弦 ${seamTag}`
-              : `连接器（首尾回接）：末尾自然衔接回下一遍起点 ${seamTag}`,
-          },
-        };
-      };
-
-      const applyRepeatedTailNatural5th = (dur: number): void => {
-        const seamTag = targetRomanLabel(startRoot, startMinor);
-        const domRoot = cur.relRoot;
-        const invBass = (domRoot + 4) % 12;
-        if (style === 1 || style === 2) {
-          const iiRoot = (startRoot + 2) % 12;
-          const dom = styleDomChoice(style, startMinor, false, isMinor);
-          const half = dur / 2;
-          plans[lastIdx] = {
-            count: 2,
-            c0: { dur: half, relRoot: iiRoot, relBass: iiRoot, qualityId: startMinor ? 'm7b5' : 'm9', roman: `ii/${seamTag}`, fnLabel: '段落连接二五前置', category: 'passing_chromatic', scaleMask: startMinor ? SCALE_LOCRIAN_NAT2 : SCALE_DORIAN, energyLift: 0.03, harmonyStep: 3, tonalOp: { kind: 'tonicization', source: 'connector', relTarget: startRoot, targetMinor: startMinor, phase: 'prep_ii', chainLen: 3, targetOffset: 2 }, reason: `段落连接器（重复尾整拍二五）：以 ii/${seamTag} - V/${seamTag} 丝滑接下段 ${seamTag}` },
-            c1: { dur: dur - half, relRoot: domRoot, relBass: domRoot, qualityId: dom.qualityId, roman: `V/${seamTag}`, fnLabel: '段落连接二五属解决', category: 'secondary_dominant', scaleMask: dom.scaleMask, energyLift: 0.05, harmonyStep: 3, tonalOp: { kind: 'tonicization', source: 'connector', relTarget: startRoot, targetMinor: startMinor, phase: 'dom_v', chainLen: 3, targetOffset: 1 }, reason: `段落连接器（重复尾整拍二五）：V/${seamTag} 推向下段起点 ${seamTag}` },
-            resolveTarget: startRoot,
-          };
-        } else if (style === 0) {
-          // Lo-Fi: spacious full-bar C9sus4 (root bass avoids E/F minor-9th rub!)
-          plans[lastIdx] = {
-            count: 1,
-            c0: { dur, relRoot: domRoot, relBass: domRoot, qualityId: startMinor ? 'dom7sus4' : 'dom9sus4', roman: `V/${seamTag}`, fnLabel: '段落衔接柔和属悬留', category: 'secondary_dominant', scaleMask: SCALE_MIXOLYDIAN, energyLift: 0.04, harmonyStep: 3, tonalOp: { kind: 'tonicization', source: 'connector', relTarget: startRoot, targetMinor: startMinor, phase: 'dom_v', chainLen: 2, targetOffset: 1 }, reason: `段落连接器（重复尾整拍属化）：整小节柔和属悬留滑向下段起点 ${seamTag}` },
-            resolveTarget: startRoot,
-          };
-        } else {
-          // Pop / PianoSong: clean full-bar C7/E (preserves authored 3rd bass E -> F!)
-          const keep3rd = cur.relBass === invBass || allows1stInvBass(true, domRoot, startIsRootPos, lastIdx > 0 ? effectiveBass(lastIdx - 1) : null, cur.relBass);
-          const domBass = keep3rd && startIsRootPos ? invBass : domRoot;
-          plans[lastIdx] = {
-            count: 1,
-            c0: { dur, relRoot: domRoot, relBass: domBass, qualityId: 'dom7', roman: domBass === invBass ? `V/${seamTag} (1转)` : `V/${seamTag}`, fnLabel: '段落整拍属化连接', category: 'secondary_dominant', scaleMask: startMinor ? SCALE_MIXOLYDIAN_B6 : SCALE_MIXOLYDIAN, energyLift: 0.04, harmonyStep: 3, tonalOp: { kind: 'tonicization', source: 'connector', relTarget: startRoot, targetMinor: startMinor, phase: 'dom_v', chainLen: 2, targetOffset: 1 }, reason: `段落连接器（重复尾整拍属化）：整小节转为纯净 ${domBass === invBass ? `V/${seamTag}(1转)` : `V/${seamTag}`} 从容拉入 ${seamTag}` },
-            resolveTarget: startRoot,
-          };
-        }
-      };
-
-      if (seamTarget) {
-        const isDomainTransition = !!seamOverride?.isDomainTransition;
-        const nextIsOutro = !!seamOverride?.nextIsOutro;
-        const naturalDiff = (startRoot - tailRoot + 12) % 12;
-        const isNaturalGentleFlow =
-          !isOrphanDom &&
-          !isSameAsNext &&
-          !isRepeatedTail &&
-          !isDomainTransition &&
-          (tailCat === 'diatonic' || tailCat === 'modal_interchange') &&
-          (nextIsOutro || (style !== 1 && naturalDiff !== 6));
-        const allowGentleAction =
-          (!seamOverride?.introGentleOnly && !authoredColorEnding && !isNaturalGentleFlow) ||
-          isOrphanDom ||
-          isSameAsNext ||
-          isDomainTransition;
-        if (!alreadyConnects && allowGentleAction) {
-          const dur = cur.durationBeats;
-          const prevBarBass = lastIdx > 0 ? effectiveBass(lastIdx - 1) : null;
-          if (isOrphanDom) {
-            if (plans[lastIdx].count === 2 && plans[lastIdx].c0 && plans[lastIdx].c1) {
-              const built = buildSeamConnectorDraft(plans[lastIdx].c1.dur, plans[lastIdx].c0.relBass);
-              plans[lastIdx] = {
-                ...plans[lastIdx],
-                c1: built.draft,
-                resolveTarget: built.target,
-              };
-            } else {
-              const built = buildSeamConnectorDraft(dur, prevBarBass, cur.relBass);
-              plans[lastIdx] = { count: 1, c0: built.draft, resolveTarget: built.target };
-            }
-          } else if (isRepeatedTailNatural5th) {
-            applyRepeatedTailNatural5th(dur);
-          } else if (isRepeatedTail && isSameAsNext) {
-            const built = buildSeamConnectorDraft(dur, prevBarBass, cur.relBass);
-            plans[lastIdx] = { count: 1, c0: built.draft, resolveTarget: built.target };
-          } else if (plans[lastIdx].count === 0 && dur >= 3.0) {
-            const sync = config.rhythmicDisplacement && style !== 4 && dur === 4.0 && rng() < 0.35;
-            const firstDur = sync ? 2.5 : dur - 2.0;
-            const built = buildSeamConnectorDraft(dur - firstDur, cur.relBass);
-            plans[lastIdx] = {
-              count: 2,
-              c0: { dur: firstDur, relRoot: cur.relRoot, relBass: cur.relBass, qualityId: cur.qualityId, roman: cur.roman, fnLabel: cur.functionLabel, category: cur.category, scaleMask: cur.chordScaleIntervals ?? 0, energyLift: 0, reason: '', keepOriginal: true },
-              c1: built.draft,
-              resolveTarget: built.target,
-            };
-          } else if (isSameAsNext && plans[lastIdx].count === 1 && plans[lastIdx].c0 && dur >= 3.0) {
-            const sync = config.rhythmicDisplacement && style !== 4 && dur === 4.0 && rng() < 0.35;
-            const firstDur = sync ? 2.5 : dur - 2.0;
-            const built = buildSeamConnectorDraft(dur - firstDur, plans[lastIdx].c0.relBass);
-            plans[lastIdx] = {
-              count: 2,
-              c0: { ...plans[lastIdx].c0, dur: firstDur },
-              c1: built.draft,
-              resolveTarget: built.target,
-            };
-          } else if (isSameAsNext && plans[lastIdx].count === 0 && dur >= 2.0) {
-            const built = buildSeamConnectorDraft(dur, prevBarBass, cur.relBass);
-            plans[lastIdx] = { count: 1, c0: built.draft, resolveTarget: built.target };
-          }
-        }
-      } else if (
-        !alreadyConnects &&
-        !cz.hasNativeTurnaround &&
-        plans[lastIdx].count === 0 &&
-        cur.durationBeats >= 3.0 &&
-        cur.relRoot !== startRoot &&
-        !protectTarget[lastIdx]
-      ) {
-        const dur = cur.durationBeats;
-        if (isRepeatedTailNatural5th) {
-          applyRepeatedTailNatural5th(dur);
-        } else {
-          const sync = config.rhythmicDisplacement && style !== 4 && dur === 4.0 && rng() < 0.35;
-          const firstDur = sync ? 2.5 : dur - 2.0;
-          const built = buildSeamConnectorDraft(dur - firstDur, cur.relBass);
-          plans[lastIdx] = {
-            count: 2,
-            c0: { dur: firstDur, relRoot: cur.relRoot, relBass: cur.relBass, qualityId: cur.qualityId, roman: cur.roman, fnLabel: cur.functionLabel, category: cur.category, scaleMask: cur.chordScaleIntervals ?? 0, energyLift: 0, reason: '', keepOriginal: true },
-            c1: built.draft,
-            resolveTarget: built.target,
-          };
-        }
-      }
-
-      // Protect the previous resolution. Keep its destination on the downbeat
-      // and fit the connector into the last half-bar, never rewrite lastIdx-1.
-      const plan = plans[lastIdx];
-      if (lastIdx > 0 && plan.count && plan.c0 && !plan.c0.keepOriginal && plan.c0.harmonyStep === 3) {
-        const prev = plans[lastIdx - 1];
-        const prevDraft = prev.count === 2 ? prev.c1 : prev.count ? prev.c0 : undefined;
-        const ivs = prevDraft ? CHORD_QUALITY_REGISTRY[prevDraft.qualityId].intervals : base[lastIdx - 1].intervals;
-        if (hasDominant7Intervals(ivs) || hasDom7SusIntervals(ivs) || prev.resolveTarget >= 0 ||
-            prevDraft?.step2Module === 'M3_passing') {
-          if (cur.durationBeats >= 4 && !beforeConnector.count && plan.count === 1) {
-            plans[lastIdx] = { count: 2, resolveTarget: plan.resolveTarget,
-              c0: { ...plan.c0, keepOriginal: true, dur: cur.durationBeats - 2 },
-              c1: { ...plan.c0, dur: 2 } };
-          } else {
-            plans[lastIdx] = beforeConnector;
-          }
-        }
-      }
-    }
+  const borrowed = runBorrowing(initial);
+  const tonicized = runTonicization(borrowed);
+  const connected = runPassing(tonicized);
+  if (seamOverride?.step2StatsOut) {
+    seamOverride.step2StatsOut.used = connected.used;
+    seamOverride.step2StatsOut.baseMax = rawMaxStep2Total;
   }
 
-  // =========================================================================
-  // PASS 4: FINAL FIXED-POINT OBLIGATION VERIFICATION & MATERIALIZATION
-  // =========================================================================
-  enforceSectionBoundariesAndObligations();
-
-  const out: ChordBlueprint[] = [];
-  const materialize = (src: ChordBlueprint, d: L2ChordDraft): ChordBlueprint => {
-    if (d.keepOriginal) {
-      return { ...src, intervals: [...src.intervals], durationBeats: d.dur };
-    }
-    const bp = createChordBlueprint(
-      src.cycleIndex,
-      src.cycleLabel,
-      d.dur,
-      d.relRoot,
-      d.relBass,
-      d.qualityId,
-      d.roman,
-      d.fnLabel,
-      d.category,
-      d.reason,
-      d.harmonyStep ?? 2
-    );
-    bp.step2Module = d.step2Module;
-    bp.chordScaleIntervals = d.scaleMask;
-    bp.tonalOp = d.tonalOp;
-    if (bp.harmonyStep !== 3 && src.modalShiftSemitones) {
-      bp.modalShiftSemitones = src.modalShiftSemitones;
-      bp.modalDomainLabel = src.modalDomainLabel;
-    }
-    if (src.sectionEnergy !== undefined && src.sectionEnergy > 0) {
-      bp.sectionEnergy = Math.min(1, src.sectionEnergy + d.energyLift);
-    }
-    return bp;
-  };
-
-  for (let i = 0; i < n; i++) {
-    const p = plans[i];
-    if (p.count === 0) {
-      out.push({ ...base[i], intervals: [...base[i].intervals] });
-    } else if (p.count === 1 && p.c0) {
-      out.push(materialize(base[i], p.c0));
-    } else if (p.count === 2 && p.c0 && p.c1) {
-      out.push(materialize(base[i], p.c0));
-      const tail = materialize(base[i], p.c1);
-      if (tail.step2Module === 'M1_tonicize' && base[i + 1]?.modalShiftSemitones) {
-        tail.modalShiftSemitones = base[i + 1].modalShiftSemitones;
-        tail.modalDomainLabel = base[i + 1].modalDomainLabel;
-      }
-      out.push(tail);
-    }
+  // The seam editor owns its result. Keep the input template and the earlier passes intact.
+  const out = connected.slots.map(({ chord }) => ({ ...chord, intervals: [...chord.intervals] }));
+  if (!seamOverride && (l2Mask & HARMONY_L2_CONNECTOR) && !cz.hasNativeTurnaround) {
+    connectPhrases(out, config, l2Mask, style, isMinor);
   }
-
   return out;
+}
+
+// M1 owns dominant quality, scale and bass. A repeated major chord can keep
+// its written third in the bass while its seventh changes under a held root.
+function seamDominant(style: number, minor: boolean, prev: ChordBlueprint, tail: ChordBlueprint,
+  head: ChordBlueprint, repeatedFifth: boolean) {
+  const root = (head.relRoot + 7) % 12;
+  const targetMinor = isMinorQualityIntervals(head.intervals);
+  const repeat = repeatedFifth && style >= 3 && !targetMinor;
+  const dom = repeat
+    ? {qualityId: 'dom7' as const, scaleMask: SCALE_MIXOLYDIAN, use1stInv: true}
+    : styleDomChoice(style, targetMinor, false, minor);
+  const inverted = allows1stInvBass(dom.use1stInv, root, head.relBass === head.relRoot,
+    repeat ? prev.relBass : tail.relBass, tail.relBass);
+  return {root, bass: inverted ? (root + 4) % 12 : root, quality: dom.qualityId, scale: dom.scaleMask};
+}
+
+// Step 3 runs once on the completed bodies. Only a changed ending can add a
+// slot. The cursor always skips the insertion and the following entrance.
+function connectPhrases(score: ChordBlueprint[], config: GeneratorConfig, mask: number,
+  style: number, minor: boolean, palette?: SongPalette) {
+  let lastChorus: Bridge | undefined;
+  const sections = palette?.sections;
+  let end = 0;
+  for (let index = 0; index < (sections ? sections.length - 1 : 1); ++index) {
+    const start = end;
+    const section = sections?.[index];
+    const nextRole = sections?.[index + 1].slotRef ?? 'none';
+    let hasBackdoor = false, hasAeolian = false;
+    if (section) {
+      while (end < score.length && score[end].cycleIndex === index) {
+        const ch = score[end++];
+        const tag = ch.tonalOp ?? ch.authoredTag;
+        if (tag?.kind !== 'local_color') continue;
+        hasBackdoor ||= tag.color === 'backdoor_cadence';
+        hasAeolian ||= tag.color === 'aeolian_cadence';
+      }
+      if (section.seam === 'none' || section.profile === 'in_dom_hold' || section.profile === 'in_vamp_pedal') continue;
+    } else end = score.length;
+    if (end - start < 2) continue;
+    const prev = score[end - 2], tail = score[end - 1];
+    const tailTag = tail.tonalOp ?? tail.authoredTag;
+    const next = section ? end : 0;
+    const head = score[next];
+    const ahead = (n: number) => !section || score[next + n]?.cycleIndex === index + 1 ? score[next + n] : undefined;
+    const buildup = section?.seam === 'buildup';
+    const decision = chooseSeam({
+      prev, tail, head, second: ahead(1), third: ahead(2), style, minor, mask, buildup, nextRole,
+      hasBackdoor, hasAeolian, tailColor: tailTag?.kind === 'local_color' ? tailTag.color : 'none',
+      loop: !section, seed: (config.seed ^ Math.imul(index + 1, 0x9e3779b9)) >>> 0,
+      key: config.keyRootPc, register: GROOVE_MODE_META[config.groove].contract.bassRegisterMidi,
+      lastChorus, targetDominant: repeated => seamDominant(style, minor, prev, tail, head, repeated),
+      backdoor: backdoorDominant(style),
+      intervals: id => CHORD_QUALITY_REGISTRY[id].intervals,
+    });
+    if (!decision) continue;
+    const {kind, first, last, whole} = decision;
+    const label = BRIDGE_LABELS[kind];
+    if (buildup) {
+      section.bridge = label;
+      if (nextRole === 'B') lastChorus = kind;
+    }
+    const domain = head.modalShiftSemitones ?? 0;
+    const degree = (head.relRoot - domain + 12) % 12;
+    const targetMinor = isMinorQualityIntervals(head.intervals);
+    const home = degree === 0 && targetMinor === minor;
+    const energy = (lift: number) => tail.sectionEnergy === undefined ? undefined : Math.min(1, tail.sectionEnergy + lift);
+    const make = (v: SeamNote, opening: boolean) => {
+      let category: ChordCategory = 'diatonic';
+      let op: RuntimeTonalOpTag | undefined;
+      let scale: number | undefined;
+      let roman: string;
+      if (kind === 'dim' || kind === 'walk') {
+        category = 'passing_chromatic';
+        op = {kind: 'local_color', source: 'connector', color: 'passing_chromatic'};
+        scale = kind === 'dim' ? SCALE_WH_DIM : tail.chordScaleIntervals;
+        roman = kind === 'dim' ? '#dim7→' : tail.roman + '/♭7';
+      } else if (kind === 'backdoor' || kind === 'epic') {
+        category = 'modal_interchange';
+        op = {kind: 'local_color', source: 'connector', color: kind === 'backdoor' ? 'backdoor_cadence' : 'aeolian_cadence'};
+        scale = kind === 'backdoor' ? (opening ? SCALE_DORIAN : SCALE_LYDIAN_DOM) : (opening ? SCALE_LYDIAN : SCALE_MIXOLYDIAN);
+        roman = kind === 'backdoor' ? (opening ? 'iv9' : style === 1 ? '♭VII9#11' : '♭VII13') : opening ? '♭VI' : '♭VII';
+      } else if (opening) {
+        const pedal = kind === 'dom_pedal';
+        scale = pedal ? (minor ? SCALE_DORIAN : SCALE_LYDIAN) : SCALE_MIXOLYDIAN;
+        roman = pedal ? (minor ? 'iv7/V' : 'IVmaj9/V') : minor ? 'V7sus4' : 'V9sus4';
+      } else {
+        scale = v.scale ?? (minor ? SCALE_PHRYGIAN_DOM : SCALE_MIXOLYDIAN);
+        if (home) {
+          op = {kind: 'home_dominant', source: 'connector'};
+          roman = 'V' + CHORD_QUALITY_REGISTRY[v.quality].suffix;
+        } else {
+          category = 'secondary_dominant';
+          op = {kind: 'tonicization', source: 'connector', relTarget: head.relRoot,
+            targetMinor, phase: 'dom_v', chainLen: 2, targetOffset: 1};
+          roman = 'V/' + targetRomanLabel(degree, targetMinor);
+        }
+        if (v.root !== v.bass) roman += ' (1转)';
+      }
+      const ch = createChordBlueprint(tail.cycleIndex, tail.cycleLabel, whole ? 4 : 2, v.root, v.bass,
+        v.quality, roman, label, category, '连接器 · ' + label, 3);
+      ch.chordScaleIntervals = scale;
+      ch.tonalOp = op;
+      ch.sectionEnergy = energy(buildup ? (opening || whole ? 0.08 : 0.12) : 0.05);
+      if (domain) {
+        ch.borrowScope = head.borrowScope;
+        ch.modalShiftSemitones = domain;
+        ch.modalDomainLabel = head.modalDomainLabel;
+      }
+      return ch;
+    };
+    const finish = make(last, false);
+    if (whole) score[end - 1] = finish;
+    else {
+      const downbeat = first ? make(first, true) : {...tail, durationBeats: 2, sectionEnergy: energy(buildup ? 0.08 : 0)};
+      score.splice(end - 1, 1, downbeat, finish);
+      ++end;
+    }
+  }
 }
 
 function sliceBeats(base: ChordBlueprint[], start: number, length: number) {
@@ -2601,12 +2333,21 @@ function sliceBeats(base: ChordBlueprint[], start: number, length: number) {
   return sliced;
 }
 
-function relativeChord(local: LocalChord, target: number, beats: number, bridge?: string) {
-  const category = bridge ? bridgeCategory(local) : 'diatonic';
+function relativeChord(local: LocalChord, target: number, beats: number) {
   const ch = createChordBlueprint(0, '', beats, (target + local.root) % 12, (target + local.bass) % 12,
-    local.quality, local.roman, bridge ?? '段落和声', category, bridge && '连接器 · ' + bridge, bridge ? 3 : 1);
+    local.quality, local.roman, '段落和声');
   ch.chordScaleIntervals = local.scale;
   return ch;
+}
+
+// A sliced or sustained dominant inherits its function from the actual landing.
+function authoredDominantTag(head: ChordBlueprint, minor: boolean, offset = 1): RuntimeTonalOpTag {
+  const targetMinor = isMinorQualityIntervals(head.intervals);
+  if (head.relRoot === 0 && targetMinor === minor) return { kind: 'home_dominant', source: 'authored' };
+  return {
+    kind: 'tonicization', source: 'authored', relTarget: head.relRoot, targetMinor,
+    phase: 'dom_v', chainLen: 2, targetOffset: offset,
+  };
 }
 
 const MODAL_MAJOR_KEY_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
@@ -2627,72 +2368,111 @@ export function formatModalDomainLabel(keyRootPc: number, shift: number, isMinor
 }
 
 /**
- * M2.2 乐句借用与 M2.3 段落借用共享调域表。
- * - 大调：同主音 Aeolian/Phrygian/Dorian → 关系大调 +3 / +8 / +10（权重 55% / 30% / 15%）
- * - 小调（12 - shift 镜像对称）：同主音 Ionian/Lydian/Mixolydian → 关系小调 +9 / +4 / +2（权重 55% / 25% / 20%）
- * - 可在 C 段第 5 小节进入，也可从 A2 延续至 C 段。
+ * M2.2 乐句借用与 M2.3 段落借用（Bridge-only，边界共同音与属解决评分门控）：
+ * - 大调：Aeolian (+3 bIII) / Mixolydian (+5 IV 桥段) / Phrygian (+8 bVI，需共同音门控)
+ * - 小调：Subdominant (+5 iv 桥段) / Ionian (+9 平行大调关系小调，需共同音门控) / Mixolydian (+2 仅爵士)
+ * - 严格限定在桥段 C（不移调主歌 A2），并保护阶梯斜杠低音不被 keepBar1 截断。
  */
 function planSongModalInterchange(
   sections: SongSection[],
+  raw: readonly (readonly (readonly ChordBlueprint[])[])[],
   style: GrooveStyleBankId,
   isMinor: boolean,
   seed: number,
   mask: number,
   keyRootPc: number
-): void {
+): boolean[] {
+  const keepBar1Flags = new Array<boolean>(sections.length).fill(false);
   const styleIdx = STYLE_TO_INDEX[style];
-  if ((mask & HARMONY_L2_BORROW) === 0 || styleIdx === 0) return;
+  if ((mask & HARMONY_L2_BORROW) === 0 || styleIdx === 0) return keepBar1Flags;
 
-  const canBorrowDomain = (tpl: TemplateId): boolean =>
-    classifyBlueprintsHarmonyTier(buildBaseBlueprints(tpl, 0), isMinor, 0) !== 'parallel_borrow';
-
-  // Domain placement:
-  // - A1 & B1 ALWAYS stay in Home Key so both Verse and First Chorus anchor the tonic cleanly.
-  // - C (Bridge) is the primary home of M2.2/M2.3 borrowing across all forms.
-  // - In 5-part standard form (A1-B1-A2-C-B2) where both A2 (after B1) and C have 0 parallel borrows,
-  //   40% of eligible domain shifts enter in A2 (preserving Bar-1 Home Tonic) and sustain across C into final B2!
   let cIdx = -1;
-  for (let i = 0; i < sections.length - 1; i++) {
-    if (sections[i].profile === 'C' && canBorrowDomain(sections[i].template)) {
-      cIdx = i;
-      break;
+  for (let i = 1; i < sections.length - 1; i++) {
+    if (sections[i].profile === 'C') {
+      const tier = classifyTemplateHarmonyTier(sections[i].template);
+      if (tier !== 'parallel_borrow') {
+        cIdx = i;
+        break;
+      }
     }
   }
-  if (cIdx < 0) return;
+  if (cIdx < 0) return keepBar1Flags;
 
-  const a2Idx =
-    cIdx >= 2 &&
-    sections[cIdx - 1].profile === 'A2' &&
-    sections[cIdx - 2].profile === 'B1' &&
-    canBorrowDomain(sections[cIdx - 1].template)
-      ? cIdx - 1
-      : -1;
+  const toSummary = (ch: ChordBlueprint): BorrowChordSummary => {
+    const effBass =
+      ch.fixedBassPc !== undefined
+        ? ((ch.fixedBassPc - keyRootPc) % 12 + 12) % 12
+        : ch.relBass;
+    return {
+      relRoot: ch.relRoot,
+      relBass: effBass,
+      qualityId: ch.qualityId,
+      intervals: ch.intervals,
+      category: ch.category,
+      durationHalfBeats: Math.round(ch.durationBeats * 2),
+    };
+  };
 
-  const rng = createRng((seed ^ 0x4d344943) >>> 0);
-  const probs = [0, 0.40, 0.45, 0.45, 0.55];
-  if (rng() >= probs[styleIdx]) return;
-
-  const useTwoPartArc = a2Idx >= 0 && rng() < 0.40;
-  const shift = selectDomainShift(isMinor, rng());
-  // Enter on the second four-bar phrase only on clean scores. Do not
-  // transpose half of a written secondary cadence across the phrase cut.
   const bridge = sections[cIdx];
-  const phrase = !useTwoPartArc && bridge.bars === 8 &&
-    classifyTemplateHarmonyTier(bridge.template) === 'diatonic' && rng() < 0.25;
-  const domainLabel = formatModalDomainLabel(keyRootPc, shift, isMinor);
-  for (let i = useTwoPartArc ? a2Idx : cIdx; i <= cIdx; i++) {
-    const section = sections[i];
-    section.borrowScope = phrase ? BorrowScope.Phrase : BorrowScope.Section;
-    if (phrase) section.modalPhraseStart = 5;
-    section.modalShiftSemitones = shift;
-    section.modalSustainFromPrev = useTwoPartArc && i === cIdx;
-    section.modalDomainLabel = domainLabel;
+  const prevSecBars = raw[cIdx - 1];
+  const bridgeBars = raw[cIdx];
+  const nextSecBars = raw[cIdx + 1];
+  if (!prevSecBars?.length || !bridgeBars?.length || !nextSecBars?.length) return keepBar1Flags;
+
+  const prevTailCh = prevSecBars[prevSecBars.length - 1].at(-1)!;
+  const bridgeHeadCh = bridgeBars[0][0];
+  const bridgeTailCh = bridgeBars[bridgeBars.length - 1].at(-1)!;
+  const nextHeadCh = nextSecBars[0][0];
+
+  const firstHalfFlat = bridgeBars.slice(0, Math.min(4, bridgeBars.length)).flat();
+  const bridgeSecondCh = firstHalfFlat.length > 1 ? firstHalfFlat[1] : null;
+  let slashCount = 0;
+  for (let k = 0; k < firstHalfFlat.length; k++) {
+    const s = toSummary(firstHalfFlat[k]);
+    if (s.relBass !== s.relRoot) slashCount++;
   }
+  const headSum = toSummary(bridgeHeadCh);
+  const secSum = bridgeSecondCh ? toSummary(bridgeSecondCh) : null;
+  const hasStepwiseBass =
+    headSum.relBass !== headSum.relRoot ||
+    (secSum !== null && secSum.relBass !== secSum.relRoot) ||
+    slashCount >= 2;
+
+  const bridgeBar4Ch = bridge.bars === 8 && bridgeBars[3]?.length ? bridgeBars[3].at(-1)! : null;
+  const bridgeBar5Ch = bridge.bars === 8 && bridgeBars[4]?.length ? bridgeBars[4][0] : null;
+  const tier = classifyTemplateHarmonyTier(bridge.template);
+  const axisTierCode: 0 | 1 | 2 = tier === 'diatonic' ? 0 : tier === 'tonicize_only' ? 1 : 2;
+
+  const decision = chooseDomainShift({
+    style: styleIdx,
+    isMinor,
+    seed,
+    bridgeBars: bridge.bars,
+    bridgeAxisTier: axisTierCode,
+    hasStepwiseBass,
+    prevTail: toSummary(prevTailCh),
+    bridgeHead: headSum,
+    bridgeSecond: secSum,
+    bridgeBar4: bridgeBar4Ch ? toSummary(bridgeBar4Ch) : null,
+    bridgeBar5: bridgeBar5Ch ? toSummary(bridgeBar5Ch) : null,
+    bridgeTail: toSummary(bridgeTailCh),
+    nextHead: toSummary(nextHeadCh),
+  });
+
+  if (decision.shift === 0) return keepBar1Flags;
+
+  const domainLabel = formatModalDomainLabel(keyRootPc, decision.shift, isMinor);
+  bridge.borrowScope = decision.phraseCut ? BorrowScope.Phrase : BorrowScope.Section;
+  if (decision.phraseCut) bridge.modalPhraseStart = 5;
+  bridge.modalShiftSemitones = decision.shift;
+  bridge.modalSustainFromPrev = false;
+  bridge.modalDomainLabel = domainLabel;
+  keepBar1Flags[cIdx] = decision.keepBar1;
+  return keepBar1Flags;
 }
 
-function assembleSongProgressionBlueprints(config: GeneratorConfig, mask: number) {
+function assembleSongProgressionBlueprints(config: GeneratorConfig, mask: number, minor: boolean) {
   const style = GROOVE_MODE_META[config.groove].bankGroove;
-  const minor = config.songMinor ?? isMinorTemplate(config.template);
   const palette = buildSongPalette(style, minor, config.seed, config.songAssembly ?? 'auto',
     TEMPLATE_ORDER, id => TEMPLATE_META[id].bars, config);
   const opening = buildBaseBlueprints(palette.templateA, config.keyRootPc)[0];
@@ -2736,17 +2516,9 @@ function assembleSongProgressionBlueprints(config: GeneratorConfig, mask: number
       const cells = local ? local.map(ch => {
         const bp = relativeChord(ch, hold ? opening.relRoot : 0, 4 / local.length);
         if (hold) {
-          bp.tonalOp = {
-            kind: 'tonicization',
-            source: 'authored',
-            relTarget: opening.relRoot,
-            targetMinor: isMinorQualityIntervals(opening.intervals),
-            phase: 'dom_v',
-            chainLen: 2,
-            targetOffset: Math.max(1, sec.bars - b),
-          };
+          bp.tonalOp = authoredDominantTag(opening, minor, Math.max(1, sec.bars - b));
         } else if (sec.profile === 'out_plagal_cadence' && b === 1) {
-          bp.tonalOp = { kind: 'local_color', color: 'borrowed_chord', source: 'authored' };
+          bp.category = 'modal_interchange';
         }
         return bp;
       })
@@ -2759,44 +2531,34 @@ function assembleSongProgressionBlueprints(config: GeneratorConfig, mask: number
     return rows;
   });
 
-  // Plan M2.2/M2.3 borrowing (domain-level shift + Return vs Sustain across Parts) BEFORE Step 3 targets are resolved
-  planSongModalInterchange(sections, style, minor, config.seed, mask, config.keyRootPc);
+  // Plan M2.2/M2.3 borrowing (Bridge-only, boundary-scored with stepwise-bass keepBar1 guard) BEFORE Step 3 targets are resolved
+  const secKeepBar1 = planSongModalInterchange(sections, raw, style, minor, config.seed, mask, config.keyRootPc);
   const secShifts = sections.map(sec => sec.modalShiftSemitones ?? 0);
-  const secKeepBar1 = sections.map((sec, idx) => {
-    const sh = secShifts[idx];
-    if (sh === 0 || sec.modalSustainFromPrev || sec.borrowScope === BorrowScope.Phrase) return false;
-    const firstCh = raw[idx]?.[0]?.[0];
-    if (!firstCh) return false;
-    const effBass =
-      firstCh.fixedBassPc !== undefined
-        ? ((firstCh.fixedBassPc - config.keyRootPc) % 12 + 12) % 12
-        : firstCh.relBass;
-    return (
-      firstCh.relRoot === 0 &&
-      effBass === 0 &&
-      firstCh.category === 'diatonic' &&
-      !hasDominant7Intervals(firstCh.intervals)
-    );
-  });
   const secEntryShifts = sections.map((_, idx) => (secKeepBar1[idx] || sections[idx].borrowScope === BorrowScope.Phrase ? 0 : secShifts[idx]));
+
+  const roleTotal: Record<'A' | 'B' | 'C', number> = { A: 0, B: 0, C: 0 };
+  for (const sec of sections) {
+    if (sec.slotRef === 'A' || sec.slotRef === 'B' || sec.slotRef === 'C') roleTotal[sec.slotRef]++;
+  }
+  const roleSeen: Record<'A' | 'B' | 'C', number> = { A: 0, B: 0, C: 0 };
+  const savedBody: Partial<Record<'A' | 'B', { chords: ChordBlueprint[]; used: number; baseMax: number }>> = {};
+  const a2WillShift = sections.some(s => s.slotRef === 'A' && (s.modalShiftSemitones ?? 0) > 0);
 
   const blueprints: ChordBlueprint[] = [];
   for (const [i, sec] of sections.entries()) {
     // Section i+1's opening chord (shifted if section i+1 enters shifted without keeping Bar-1 tonic!)
     const next = raw[i + 1]?.[0][0];
-    const nextEntryShift = i + 1 < sections.length ? secEntryShifts[i + 1] : 0;
-    const nextRawBass = next
-      ? (next.fixedBassPc !== undefined
-          ? ((next.fixedBassPc - config.keyRootPc) % 12 + 12) % 12
-          : next.relBass)
-      : 0;
-    const target = next && {
-      relRoot: (next.relRoot + nextEntryShift) % 12,
-      relBass: (nextRawBass + nextEntryShift) % 12,
-      isMinor: isMinorQualityIntervals(next.intervals),
-      isDom7: hasDominant7Intervals(next.intervals),
-    };
+    const target = next && { relRoot: (next.relRoot + secEntryShifts[i + 1]) % 12 };
     const seed = (config.seed ^ Math.imul(i + 1, 0x9e3779b9)) >>> 0;
+    let repriseStage: RepriseStage = 0;
+    if (sec.slotRef === 'A' || sec.slotRef === 'B' || sec.slotRef === 'C') {
+      const seen = roleSeen[sec.slotRef]++;
+      if (roleTotal[sec.slotRef] > 1) {
+        repriseStage = seen === 0 ? 1 : seen === 1 ? 2 : 3;
+      } else if (sec.slotRef === 'A') {
+        repriseStage = SINGLE_VERSE;
+      }
+    }
 
     // Repair secondary dominants orphaned purely by Step-1 intro/outro bar slicing (before Step 2 runs)
     const tplBars = TEMPLATE_META[sec.template].bars;
@@ -2805,10 +2567,9 @@ function assembleSongProgressionBlueprints(config: GeneratorConfig, mask: number
     for (let b = 0; b < sec.bars; b++) {
       const prevBar = raw[i][b];
       if (!prevBar.length || sources[b] < 0) continue;
-      const head = b + 1 < sec.bars ? raw[i][b + 1][0] : (sec.profile === 'in_vamp_2x' ? next : undefined);
-      const broken = b + 1 < sec.bars
-        ? (sources[b + 1] < 0 || sources[b + 1] !== (sources[b] + 1) % tplBars)
-        : (sec.profile === 'in_vamp_2x' && !!next);
+      // The inter-section boundary is reserved for the final M3 pass.
+      const head = raw[i][b + 1]?.[0];
+      const broken = sources[b + 1] < 0 || sources[b + 1] !== (sources[b] + 1) % tplBars;
       if (!broken || !head) continue;
       const tail = prevBar[prevBar.length - 1];
       if (tail.category !== 'secondary_dominant' || !hasDominant7Intervals(tail.intervals)) continue;
@@ -2826,43 +2587,65 @@ function assembleSongProgressionBlueprints(config: GeneratorConfig, mask: number
         const use1stInv = !pedals[b] && allows1stInvBass(dom.use1stInv, domRoot, head.relBass === head.relRoot, prevBarBass, tail.relBass);
         const domBass = pedals[b] ? 0 : (use1stInv ? (domRoot + 4) % 12 : domRoot);
         const tgtLabel = targetRomanLabel(head.relRoot, headMinor);
-        const isSecSeam = b + 1 === sec.bars;
+        const op = authoredDominantTag(head, minor);
+        const home = op.kind === 'home_dominant';
+        const roman = home ? 'V' + CHORD_QUALITY_REGISTRY[dom.qualityId].suffix : 'V/' + tgtLabel;
         const rep = createChordBlueprint(
           0, tail.cycleLabel, tail.durationBeats, domRoot, domBass, dom.qualityId,
-          use1stInv ? `V/${tgtLabel} (1转)` : `V/${tgtLabel}`,
-          isSecSeam ? '段落衔接属和弦' : '前奏循环重定向',
-          'secondary_dominant',
-          isSecSeam ? `段落连接器 · 重定向至下段首和弦 ${tgtLabel}` : `原谱截取重定向至下小节 ${tgtLabel}`,
-          isSecSeam ? 3 : 1
+          roman + (use1stInv ? ' (1转)' : ''),
+          '前奏循环重定向',
+          home ? 'diatonic' : 'secondary_dominant',
+          `原谱截取重定向至下小节 ${tgtLabel}`, 1
         );
         rep.chordScaleIntervals = dom.scaleMask;
-        rep.tonalOp = {
-          kind: 'tonicization',
-          source: isSecSeam ? 'connector' : 'authored',
-          relTarget: head.relRoot,
-          targetMinor: headMinor,
-          phase: 'dom_v',
-          chainLen: 2,
-          targetOffset: 1,
-        };
+        rep.tonalOp = op;
         prevBar[0] = rep;
       }
     }
 
-    // Flatten PURE Step-1 section chords (never poisoned by buildup bridge!)
-    const step1Flat = raw[i].flatMap((row, b) =>
-      row.map(ch => ({
+    // Flatten section canvas: reprises (A2/B2/A3) inherit prior finalized body
+    // bars (0 .. bars-2) cleanly, appending a fresh final bar for their own seam.
+    const inherited = (repriseStage === 2 || repriseStage === 3) && (sec.slotRef === 'A' || sec.slotRef === 'B')
+      ? savedBody[sec.slotRef]
+      : undefined;
+    let step1Flat: ChordBlueprint[];
+    if (inherited && sec.bars > 1) {
+      let beatPos = 0;
+      const bodyChords = inherited.chords.map(ch => {
+        const bIdx = Math.min(sec.bars - 2, Math.floor((beatPos + 1e-6) / 4));
+        beatPos += ch.durationBeats;
+        return {
+          ...ch,
+          intervals: [...ch.intervals],
+          cycleIndex: i,
+          cycleLabel: sec.label,
+          sectionEnergy: sec.directives[bIdx].energy,
+        };
+      });
+      const tailBar = raw[i][sec.bars - 1].map(ch => ({
         ...ch,
+        intervals: [...ch.intervals],
         cycleIndex: i,
         cycleLabel: sec.label,
         harmonyStep: ch.harmonyStep ?? (1 as const),
-        sectionEnergy: sec.directives[b].energy,
-      }))
-    );
+        sectionEnergy: sec.directives[sec.bars - 1].energy,
+      }));
+      step1Flat = [...bodyChords, ...tailBar];
+    } else {
+      step1Flat = raw[i].flatMap((row, b) =>
+        row.map(ch => ({
+          ...ch,
+          cycleIndex: i,
+          cycleLabel: sec.label,
+          harmonyStep: ch.harmonyStep ?? (1 as const),
+          sectionEnergy: sec.directives[b].energy,
+        }))
+      );
+    }
 
     // =========================================================================
     // STEP 2 · M2.2 / M2.3 (保留一级开头或整段/延续切换至同主音关系调域)
-    // Keep original `category` until after Step 3A so analyzeCleanZone doesn't suppress return connectors!
+    // Preserve the source category for the in-domain Step 2 analysis.
     // =========================================================================
     const modalShift = secShifts[i];
     if (modalShift > 0) {
@@ -2885,8 +2668,10 @@ function assembleSongProgressionBlueprints(config: GeneratorConfig, mask: number
         if (ch.tonalOp && ch.tonalOp.kind === 'tonicization') {
           ch.tonalOp = { ...ch.tonalOp, relTarget: (ch.tonalOp.relTarget + modalShift) % 12 };
         }
-        ch.harmonyStep = 2;
-        ch.step2Module = 'M2_borrow';
+        if (!ch.step2Module) {
+          ch.harmonyStep = 2;
+          ch.step2Module = 'M2_borrow';
+        }
         const label = BORROW_LABEL[sec.borrowScope!];
         if (ch.category === 'diatonic') ch.functionLabel = label;
         const entry = sec.modalSustainFromPrev ? '延续上段' : secKeepBar1[i] ? '保留一级后切换'
@@ -2896,7 +2681,7 @@ function assembleSongProgressionBlueprints(config: GeneratorConfig, mask: number
     }
 
     // =========================================================================
-    // STEP 2 -> STEP 3A/B/C: Step 2 Borrow/Tonicize FIRST, then gentle/intra Connectors!
+    // STEP 2: complete each body and save its reprise before crossing any section boundary.
     // A domain shift blocks a second borrow, while allowing in-domain M1 and M3.
     // =========================================================================
     const isGentleIntro =
@@ -2909,111 +2694,39 @@ function assembleSongProgressionBlueprints(config: GeneratorConfig, mask: number
         ? 0
         : sec.slotRef === 'intro'
           ? (isGentleIntro ? (mask & HARMONY_L2_CONNECTOR) : 0)
-          : sec.profile === 'A1'
-            ? (mask & HARMONY_L2_CONNECTOR)
+          : (repriseStage === 1 && sec.slotRef === 'A' && a2WillShift)
+            ? (mask & ~HARMONY_L2_BORROW)
             : mask;
-    let secChords = applyUnifiedLayer2Harmony(step1Flat, config, createRng(seed), secMask, {
+    const step2Stats = { used: 0, baseMax: 0 };
+    const secChords = applyUnifiedLayer2Harmony(step1Flat, config, createRng(seed), secMask, {
       isMinorOverride: minor,
       nextSectionTarget: target ?? null,
       seam: sec.seam,
-      introGentleOnly: isGentleIntro,
-      seamOnly: isGentleIntro || sec.profile === 'A1',
-      isDomainTransition: modalShift !== nextEntryShift,
-      nextIsOutro: i + 1 < sections.length && sections[i + 1].slotRef === 'outro',
+      seamOnly: isGentleIntro,
+      repriseStage,
+      inheritedStep2Used: inherited?.used ?? 0,
+      baseMaxStep2: inherited?.baseMax,
+      step2StatsOut: step2Stats,
     });
-
-    // =========================================================================
-    // STEP 3D: FINAL CROSS-SECTION BUILDUP BRIDGE (严格最后一步，在 Step 2 之后落笔!)
-    // =========================================================================
-    if (sec.seam === 'buildup' && target && (mask & HARMONY_L2_CONNECTOR)) {
-      const rng = arrangementRng(seed ^ 0x5345414d);
-      const choices = bridgeChoices(style, target.relRoot, targetFamily(next.intervals));
-      const chosen = choices[Math.floor(rng() * choices.length)];
-      // A vamp may already end in a redirected V. A dim bridge would leave V without its target.
-      const tail = secChords.at(-1);
-      const id = chosen === 'dim' && tail?.harmonyStep === 3 && tail.category === 'secondary_dominant'
-        ? 'classic' : chosen;
-      const pair = bridgePair(id, style, target.isMinor);
-      sec.bridge = BRIDGE_LABELS[id];
-      const lastBar = sec.bars - 1;
-      sec.directives[lastBar].bridgeBar = true;
-      const secTotalBeats = sec.bars * 4;
-      const cutBeat = secTotalBeats - 4;
-
-      const headChords = sliceBeats(secChords, 0, cutBeat);
-      const lastBarStep1 = sliceBeats(secChords, cutBeat, 4);
-      const prevTail = headChords.at(-1);
-      const keepLanding = prevTail && (hasDominant7Intervals(prevTail.intervals) || hasDom7SusIntervals(prevTail.intervals));
-      let bridgeOffset = 0;
-      const bridgeOp = (half: number): RuntimeTonalOpTag | undefined => {
-        if (id === 'epic') return { kind: 'local_color', color: 'aeolian_cadence', source: 'connector' };
-        if (id === 'backdoor') return { kind: 'local_color', color: 'backdoor_cadence', source: 'connector' };
-        if (id === 'plagal') return half === 1 ? { kind: 'local_color', color: 'borrowed_chord', source: 'connector' } : undefined;
-        if (id === 'dim') return half === 1 ? { kind: 'local_color', color: 'passing_chromatic', source: 'connector' } : undefined;
-        if (id === 'dom_pedal') {
-          return half === 1
-            ? { kind: 'tonicization', source: 'connector', relTarget: target.relRoot, targetMinor: target.isMinor, phase: 'dom_v', chainLen: 2, targetOffset: 1 }
-            : undefined;
-        }
-        if (id === 'sub') {
-          if (target.isMinor) {
-            return half === 1 ? { kind: 'local_color', color: 'borrowed_chord', source: 'connector' } : undefined;
-          }
-          if (half === 0) {
-            return { kind: 'tonicization', source: 'connector', relTarget: target.relRoot, targetMinor: target.isMinor, phase: 'prep_ii', chainLen: 3, targetOffset: 2 };
-          }
-          return { kind: 'tonicization', source: 'connector', relTarget: target.relRoot, targetMinor: target.isMinor, phase: 'sub_v', chainLen: keepLanding ? 2 : 3, targetOffset: 1 };
-        }
-        // id === 'classic'
-        const hasIi = style === 'boombap' || style === 'jazz';
-        if (half === 0) {
-          return hasIi
-            ? { kind: 'tonicization', source: 'connector', relTarget: target.relRoot, targetMinor: target.isMinor, phase: 'prep_ii', chainLen: 3, targetOffset: 2 }
-            : { kind: 'tonicization', source: 'connector', relTarget: target.relRoot, targetMinor: target.isMinor, phase: 'dom_v', chainLen: 2, targetOffset: 2 };
-        }
-        return { kind: 'tonicization', source: 'connector', relTarget: target.relRoot, targetMinor: target.isMinor, phase: 'dom_v', chainLen: hasIi && !keepLanding ? 3 : 2, targetOffset: 1 };
+    if ((repriseStage === 1 || (repriseStage === 2 && modalShift === 0)) &&
+        (sec.slotRef === 'A' || sec.slotRef === 'B') && sec.bars > 1) {
+      const bodySlice = sliceBeats(secChords, 0, (sec.bars - 1) * 4).map(ch => ({
+        ...ch,
+        intervals: [...ch.intervals],
+      }));
+      savedBody[sec.slotRef] = {
+        chords: bodySlice,
+        used: repriseStage === 1 ? step2Stats.used : (inherited?.used ?? 0) + step2Stats.used,
+        baseMax: repriseStage === 1 ? step2Stats.baseMax : (inherited?.baseMax ?? step2Stats.baseMax),
       };
-      const bridgeChords = pair.flatMap((ch, half) => {
-        const piece = ch && !(half === 0 && keepLanding)
-          ? [Object.assign(relativeChord(ch, target.relRoot, 2, sec.bridge), { tonalOp: bridgeOp(half) })]
-          : sliceBeats(lastBarStep1, half * 2, 2);
-        return piece.map(item => {
-          const lift = bridgeOffset >= 2 ? 0.12 : 0.08;
-          bridgeOffset += item.durationBeats;
-          return {
-            ...item,
-            cycleIndex: i,
-            cycleLabel: sec.label,
-            sectionEnergy: Math.min(1, sec.directives[lastBar].energy + lift),
-          };
-        });
-      });
-
-      if (['boombap', 'pop', 'rnb'].includes(style) && !['fill_in', 'tacet'].includes(sec.directives[lastBar].drum) && rng() < 0.35) {
-        sec.directives[lastBar].drum = 'drum_drop';
-        sec.directives[lastBar].fill = 0;
-      }
-
-      secChords = [...headChords, ...bridgeChords];
     }
 
-    // A connector may anticipate the next domain. Keep it out of the current section's scope.
     sec.borrowScope ??= secChords.some(ch => ch.step2Module === 'M2_borrow') ? BorrowScope.Local : BorrowScope.None;
-    if (modalShift > 0 || nextEntryShift > 0) {
-      const nextDomLabel = i + 1 < sections.length ? sections[i + 1].modalDomainLabel : undefined;
-      for (const ch of secChords) {
-        if (ch.modalShiftSemitones) {
-          ch.borrowScope = sec.borrowScope;
-        }
-        if (ch.harmonyStep === 3 && nextEntryShift > 0) {
-          ch.borrowScope = sections[i + 1].borrowScope;
-          ch.modalShiftSemitones = nextEntryShift;
-          ch.modalDomainLabel = nextDomLabel;
-        }
-      }
-    }
-
+    for (const ch of secChords) if (ch.modalShiftSemitones) ch.borrowScope = sec.borrowScope;
     blueprints.push(...secChords);
+  }
+  if (mask & HARMONY_L2_CONNECTOR) {
+    connectPhrases(blueprints, config, mask, STYLE_TO_INDEX[style], minor, palette);
   }
   return { blueprints, palette };
 }
@@ -3230,7 +2943,9 @@ export function stampHarmonyContractStickers(
       } else {
         borrowedSource = 'modal_interchange';
         tsd = rel === 0 ? 'T' : rel === 10 || rel === 7 ? 'D' : 'S';
-        if (!isMinor) {
+        if ((tag?.kind === 'mode_shift' || tag?.kind === 'local_color') && tag.mode) {
+          borrowedFrom = tag.mode + ' ' + ch.roman;
+        } else if (!isMinor) {
           borrowedFrom =
             rel === 5 ? 'parallel minor iv'
               : rel === 2 ? 'parallel minor ii'
@@ -3244,7 +2959,7 @@ export function stampHarmonyContractStickers(
             rel === 5 && !isMin ? (hasIntervalMod12(ch.intervals, 10) ? 'dorian IV' : 'parallel major IV')
               : rel === 1 ? 'phrygian bII'
                 : rel === 0 ? (isMin ? 'dorian i' : 'parallel major I')
-                  : rel === 8 ? 'lydian bVI'
+                  : rel === 8 ? (isMin ? 'relative minor iv' : 'lydian bVI')
                     : 'parallel major';
         }
       }
@@ -3254,6 +2969,12 @@ export function stampHarmonyContractStickers(
         borrowedSource = 'chromatic_color';
         mustResolve = !!next && (next.rootPc - ch.rootPc + 12) % 12 === 1;
         borrowedFrom = 'passing dim7';
+      } else if (isDom7) {
+        tsd = 'D';
+        borrowedSource = 'chromatic_color';
+        mustResolve = resolvesSub && !!next;
+        if (mustResolve && next) localCenter = next.rootPc;
+        borrowedFrom = resolvesSub ? 'tritone substitution' : 'special dominant';
       } else if (ch.roman.startsWith('ii/')) {
         tsd = 'S';
         borrowedSource = 'chromatic_color';
@@ -3290,6 +3011,9 @@ export function stampHarmonyContractStickers(
   // Hints are derived only from surviving, adjacent events after the seam is final.
   for (let i = 1; i + 1 < n; ++i) {
     const a = chords[i - 1], c = chords[i], b = chords[i + 1];
+    if (c.harmonyStep === 3 && c.cycleIndex !== b.cycleIndex && c.category === 'passing_chromatic') {
+      c.bassDirection = isDim7Intervals(c.intervals) ? 1 : -1;
+    }
     if (a.cycleIndex !== c.cycleIndex || c.cycleIndex !== b.cycleIndex) continue;
     if (c.step2Module === 'M3_passing') c.bassDirection = isDim7Intervals(c.intervals) ? 1 : -1;
     if (isMinor || c.borrowScope !== BorrowScope.Local || b.rootPc !== keyRootPc ||
@@ -3387,8 +3111,12 @@ export function finalizeHarmonyScore(
 
 /** All decisions refer to written or straight beats. */
 export function createArrangementPlan(config: GeneratorConfig) {
-  config = Object.freeze({ ...config });
+  config = Object.freeze({ ...config, ...(config.instrumentWhitelist && {
+    instrumentWhitelist: snapshotInstrumentWhitelist(config.instrumentWhitelist),
+  }) });
   const assembledSong = isAssembledSongMode(config.songAssembly);
+  const minor = (assembledSong ? config.songMinor : undefined) ?? isMinorTemplate(config.template);
+  const band = resolveL1Band(config, minor);
   const effectiveL2Mask = resolveEffectiveL2Mask(config);
   const originalH44 = !assembledSong && isH44Template(config.template);
   const authoredForm = !assembledSong && isSongForm(config.template);
@@ -3396,7 +3124,7 @@ export function createArrangementPlan(config: GeneratorConfig) {
   let mutated: ChordBlueprint[];
   let songPalette: SongPalette | undefined;
   if (assembledSong) {
-    const assembled = assembleSongProgressionBlueprints(config, effectiveL2Mask);
+    const assembled = assembleSongProgressionBlueprints(config, effectiveL2Mask, minor);
     mutated = assembled.blueprints;
     songPalette = assembled.palette;
   } else {
@@ -3422,12 +3150,11 @@ export function createArrangementPlan(config: GeneratorConfig) {
       bp.qualitySuffix
     );
 
-    const simpleTexture = config.textureComplexity === 'simple';
     const chord: ChordEvent = {
       id: `ch-${idx}`,
       directive: directives?.[Math.floor(currentBeat / 4)],
       compTexture: songPalette && directives && config.autoSectionArrangement !== false
-        ? sectionTexture(songPalette.style, config.groove, directives[Math.floor(currentBeat/4)].tier, simpleTexture) : undefined,
+        ? sectionTexture(songPalette.style, config.groove, directives[Math.floor(currentBeat/4)].tier) : undefined,
       sectionEnergy: bp.sectionEnergy,
       chordScaleIntervals: bp.chordScaleIntervals,
       cycleIndex: bp.cycleIndex,
@@ -3453,13 +3180,10 @@ export function createArrangementPlan(config: GeneratorConfig) {
       modalDomainLabel: bp.modalDomainLabel,
     };
 
-    if (songPalette?.sections[bp.cycleIndex].bridge && chord.directive && mutated[idx+1]?.cycleIndex !== bp.cycleIndex)
-      chord.directive = {...chord.directive, approach:true};
     score.push(chord);
     currentBeat += bp.durationBeats;
   });
 
-  const minor = songPalette?.isMinor ?? isMinorTemplate(config.template);
   const avoidMasks = finalizeHarmonyScore(score, config.keyRootPc, minor, assembledSong, mutated);
   const totalBars = Math.ceil(currentBeat / 4);
   // Dynamics follow the written phrase, including the second change in a split bar.
@@ -3480,12 +3204,10 @@ export function createArrangementPlan(config: GeneratorConfig) {
       barEnergies[bar] ??= useExplicitEnergy ? chord.sectionEnergy : energyAt(bar * 4, chord.cycleIndex);
     }
   }
-  const plan = planArrangement(config, score, songPalette, barEnergies, minor, authoredForm, originalH44, avoidMasks);
+  const plan = planArrangement(config, score, songPalette, barEnergies, band, authoredForm, originalH44, avoidMasks);
   const structure = songPalette && buildSectionPlan(songPalette, config.keyRootPc, plan);
   if (songPalette) {
     for (const section of songPalette.sections) {
-      section.directives.forEach(Object.freeze);
-      Object.freeze(section.directives);
       Object.freeze(section);
     }
     Object.freeze(songPalette.sections);
@@ -3494,10 +3216,10 @@ export function createArrangementPlan(config: GeneratorConfig) {
   return Object.freeze({ ...plan, config, structure, songPalette, authoredForm, originalH44, totalBeats: currentBeat });
 }
 
-/** L3 projects each group once. PAD still inspects the sounding intervals for its collision check. */
+/** L4 projects each group once. PAD still inspects the sounding intervals for its collision check. */
 export function performArrangement(score: ReturnType<typeof generateArrangementScore>): ProgressionResult {
   const { plan, drumScore, bassScore, comp, phrased, fillBars, padScore } = score;
-  const { config, contract, kit, songPalette, totalBars, totalBeats: currentBeat } = plan;
+  const { config, contract, instruments, songPalette, totalBars, totalBeats: currentBeat } = plan;
   const activeGroove = config.groove;
   const fillBarsSet = new Set(fillBars);
   const project = (grid: number) => warpBeatByGrooveContract(grid, 'HARMONY', contract, false, config.tempoBpm);
@@ -3508,7 +3230,9 @@ export function performArrangement(score: ReturnType<typeof generateArrangementS
     return { ...ch, beatStart, durationBeats: end - beatStart };
   });
   const drums = performDrums(drumScore, warpBeatByGrooveContract);
-  const { activeBassEnabled, bassTimbre, bassProgram } = bassScore;
+  const { activeBassEnabled } = bassScore;
+  const bassTimbre = instruments.bass.timbre;
+  const bassProgram = instruments.bass.program;
   const bassNotes = performBass(bassScore, warpBeatByGrooveContract, config.tempoBpm);
   const cleanBassNotes = closeNoteGates(bassNotes, () => 0, currentBeat, 1, config.tempoBpm);
   const pianoClock = (grid: number, piano: number) =>
@@ -3518,26 +3242,29 @@ export function performArrangement(score: ReturnType<typeof generateArrangementS
   for (const n of phrasedNotes) {
     if (n.articulation === 'passing' && !passingStarts.has(n.chordId)) passingStarts.set(n.chordId, n.startBeat);
   }
-  const stops = new Map<string, number>();
+  const stops = new Map<string, { cut: number; end: number }>();
   for (const { harmony, release } of plan.slots) {
-    if (release.stopBar) stops.set(harmony.id, plan.bars[release.stopBar-1].comp.releaseBy!);
+    if (!release.stopBar) continue;
+    const limit = plan.bars[release.stopBar-1].comp.releaseBy!;
+    stops.set(harmony.id, { cut: Math.round(project(limit) * MIDI_PPQN) / MIDI_PPQN, end: release.stopBar * 4 });
   }
   if (stops.size) {
     phrasedNotes = phrasedNotes.filter(n => {
-      const cut = stops.get(n.chordId);
-      if (cut === undefined || n.startBeat >= cut + 1.06) return true;
+      const stop = stops.get(n.chordId);
+      if (!stop || n.startBeat >= stop.end) return true;
+      const { cut } = stop;
       if (n.startBeat >= cut - 0.04) return false;
       if (n.startBeat + n.durationBeats > cut)
-        n.durationBeats = Math.round((cut - n.startBeat) * 10000) / 10000;
+        n.durationBeats = cut - n.startBeat;
       return true;
     });
   }
   const cleanNotes = closeNoteGates(phrasedNotes, n => n.midi, currentBeat, 1, config.tempoBpm);
   const pedals = generatePedalsForTexture(chords, activeGroove, contract,
-    fillBarsSet, { notes: cleanNotes, passingStarts, slots: plan.slots });
+    fillBarsSet, { notes: cleanNotes, passingStarts, slots: plan.slots, project });
 
   const padRes = performPadScore(padScore, project, cleanBassNotes, cleanNotes, config.tempoBpm);
-  const { padNotes, padCcEvents, padProgram, padModeLabel, activePadEnabled } = padRes;
+  const { padNotes, padCcEvents, padModeLabel, activePadEnabled } = padRes;
 
   const secondaryDominantCount = chords.filter(
     (c) => c.category === 'secondary_dominant' || c.category === 'passing_chromatic'
@@ -3561,15 +3288,15 @@ export function performArrangement(score: ReturnType<typeof generateArrangementS
     chords,
     notes: cleanNotes,
     compPatterns: comp.patterns,
-    drumProgram: drumProgram(kit, config.popBKitProgram),
+    drumProgram: instruments.drum.program,
     bassNotes: cleanBassNotes,
     bassTimbre,
-    pianoProgram: contract.pianoProgram ?? 0,
+    pianoProgram: instruments.comp.program,
     bassProgram,
     activeBassEnabled,
     padNotes,
     padCcEvents,
-    padProgram,
+    padProgram: instruments.pad.program,
     padModeLabel,
     activePadEnabled,
     drums,
