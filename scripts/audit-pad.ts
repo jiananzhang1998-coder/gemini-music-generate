@@ -44,7 +44,7 @@ for (let seed = 1; seed <= count; seed++) {
     const overlaps = (p: { startBeat: number; durationBeats: number }) =>
       tick(p.startBeat + p.durationBeats) > on + 24 && tick(p.startBeat) < off - 24;
     if (comp.some(p => overlaps(p) && Math.abs(n.midi - p.midi) === 1)) stats.compMinorSeconds++;
-    if (n.midi < 60 && left.some(p => overlaps(p) && n.midi !== p.midi && Math.abs(n.midi - p.midi) <= 2))
+    if (left.some(p => overlaps(p) && n.midi !== p.midi && Math.abs(n.midi - p.midi) <= (n.midi < 60 ? 2 : 1)))
       stats.leftClashes++;
     if (s.bassNotes.some(b => overlaps(b) &&
         ((cello ? n.midi < 53 : n.midi - b.midi < 10) || pc(n.midi - b.midi) === 1))) stats.badBass++;

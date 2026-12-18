@@ -30,10 +30,12 @@ export const DRUM_GM_NOTE: Record<DrumPiece, number> = {
 };
 
 export const MIDI_PPQN = 480;
+export const TRANSPORT_MS = 5;
+export const COMP_RH_POCKET_MS = 28;
 
 // One 5 ms transport step, rounded up. A missing tempo denotes a straight L3 score.
 export function transportStepTicks(tempoBpm = 0) {
-  return Math.max(1, Math.ceil(tempoBpm * MIDI_PPQN * 5 / 60000));
+  return Math.max(1, Math.ceil(tempoBpm * MIDI_PPQN * TRANSPORT_MS / 60000));
 }
 
 // One zeroed row per MIDI channel. Feed performed attacks in tick order.

@@ -10,6 +10,28 @@ import { resolveSeedToConfig } from './seedFunnel';
 import { compileMidiScore } from './midiExport';
 
 const tick = (beat: number) => Math.round(beat * MIDI_PPQN);
+
+test('turning off pickups keeps the bass entry window and projects the swung kit only once', () => {
+  const plan = createArrangementPlan({ ...resolveSeedToConfig(15), rhythmicDisplacement: false });
+  const score = generateArrangementScore(plan);
+  const song = performArrangement(score);
+  for (const [i, slot] of plan.slots.entries()) {
+    assert.equal(slot.timing.gridStart, slot.timing.scoreStart);
+    assert.deepEqual(score.chords[i].timing, slot.timing);
+    assert.deepEqual(song.chords[i].timing, slot.timing);
+  }
+  const entry = score.chords.find(ch => ch.beatStart === 14)!;
+  assert.equal(entry.timing.bassGridStart, 15);
+  assert.equal(song.bassNotes[0].chordId, entry.id);
+  assert.equal(song.bassNotes[0].startBeat, 15);
+  const hit = score.bassScore.bassNotes.find(n => n.startBeat === 17.5 && n.lockKick)!;
+  const on = tick(song.bassNotes.find(n => n.id === hit.id)!.startBeat);
+  assert.equal(on, tick(17.62));
+  const messages = compileMidiScore(song).events.filter(e => e.tick === on);
+  assert.ok(messages.some(e => e.data[0] === 0x93 && e.data[1] === hit.midi));
+  assert.ok(messages.some(e => e.data[0] === 0x99 && e.data[1] === 36));
+});
+
 const locked = (seed: number, afePattern: number) => ({
   ...resolveSeedToConfig(seed), textureComplexity: 'complex' as const, autoSectionArrangement: false, afePattern, bassMode: 'on' as const,
 });
@@ -18,7 +40,7 @@ test('arrangement retains the full template, chord, drum and regular Comp librar
   assert.equal(new Set(TEMPLATE_ORDER).size, 105);
   assert.equal(Object.keys(CHORD_QUALITY_REGISTRY).length, 38);
   assert.equal(new Set(AFE_DRUM_KITS.map(k => k.code)).size, 20);
-  assert.equal(new Set(GROOVE_MODES.flatMap(g => afePatterns(g).map(p => p.id))).size, 53);
+  assert.equal(new Set(GROOVE_MODES.flatMap(g => afePatterns(g).map(p => p.id))).size, 62);
 });
 
 test('an editable performed chord cannot mutate L1 or the next take’s drum row', () => {
@@ -32,7 +54,7 @@ test('an editable performed chord cannot mutate L1 or the next take’s drum row
   assert.ok(Object.isFrozen(plan.contract.chordChanges) && Object.isFrozen(plan.contract.chordChanges.pickupBars));
   assert.ok(Object.isFrozen(plan.contract.compAvoidBeats) && Object.isFrozen(plan.contract.bassRegisterMidi));
   assert.ok(plan.bars.every(bar => Object.isFrozen(bar.kickGrid)));
-  for (const row of [plan.kit.stepHits, plan.kit.evenStepHits, plan.kit.fillHits, plan.kit.sectionFillHits]) {
+  for (const row of [plan.kit.stepHits, plan.kit.evenStepHits]) {
     assert.ok(Object.isFrozen(row) && row.every(Object.isFrozen));
   }
   assert.deepEqual(createArrangementPlan(config).slots[4].harmony.intervals, initial);
@@ -93,20 +115,19 @@ test('seed 1742 keeps the secondary dominant audible on beat three, including lo
     const answer = s.notes.filter(n => n.chordId === split[1].id);
     const guide = answer.filter(n => n.gridTick === tick(102));
     assert.equal(tick(guide[0].startBeat) - tick(102), 13);
+    // These clipped answers cannot state both alterations through their remaining steps.
+    assert.deepEqual(guide.map(n => n.midi), [59, 63, 65, 70]);
     if (cfg.afePattern === 1004) {
-      assert.deepEqual(guide.map(n => n.midi), [59, 65]);
       assert.ok(guide.every(n => tick(n.durationBeats) >= 240));
       assert.deepEqual(s.compPatterns, ['AFE-00E']);
       assert.equal(s.chords.find(ch => ch.bar === 27)!.timing!.gridStart, 103.5);
       assert.ok(!s.notes.some(n => n.gridTick === tick(103.75)));
     } else if (cfg.afePattern === 1001) {
-      assert.deepEqual(guide.map(n => n.midi), [59, 65]);
       assert.ok(guide.every(n => tick(n.durationBeats) >= 240));
       assert.deepEqual(answer.slice(-3).map(n => n.gridTick), [103.25, 103.5, 103.75].map(tick));
       assert.equal(s.chords.find(ch => ch.bar === 27)!.timing!.gridStart, 104);
     } else {
       // Auto answer PT-00C articulates beat 3 (>=160 ticks) then restates on 3& + 4e/4&/4a turnaround.
-      assert.deepEqual(guide.map(n => n.midi), [59, 63, 65, 70]);
       assert.ok(guide.every(n => tick(n.durationBeats) >= 160));
       assert.deepEqual(answer.filter(n => n.gridTick === tick(102.5)).map(n => n.midi), [59, 65]);
       assert.deepEqual([...new Set(answer.slice(-4).map(n => n.gridTick))], [103.25, 103.5, 103.75].map(tick));

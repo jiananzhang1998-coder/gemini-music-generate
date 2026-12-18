@@ -14,6 +14,27 @@ import { resolveSeedToConfig } from './seedFunnel';
 
 const tick = (beat: number) => Math.round(beat * MIDI_PPQN);
 
+test('SMF initializes each sounding drum key once and sends no per-key CCs for a muted kit', () => {
+  for (const seed of [15, 51, 16, 2, 5]) for (const drumsEnabled of [true, false]) {
+    const song = generateProgression({ ...resolveSeedToConfig(seed), drumsEnabled });
+    const messages = midiTracks(exportProgressionToMidiBytes(song, 1)).at(-1)!.messages;
+    const keys = new Set(messages.filter(m => m.status === 0x99).map(m => m.key));
+    assert.equal(keys.size > 0, drumsEnabled);
+    const cc = messages.filter(m => m.status === 0xb9 && [99, 98, 6].includes(m.key));
+    assert.equal(cc.length, keys.size * 12);
+    for (let i = 0; i < cc.length; i += 12) {
+      const key = cc[i + 1].value!;
+      assert.ok(keys.delete(key));
+      for (const [j, msb] of [0x18, 0x1a, 0x1c, 0x1d].entries()) {
+        const [a, b, c] = cc.slice(i + 3*j, i + 3*j + 3);
+        assert.deepEqual([a.tick, a.key, a.value, b.tick, b.key, b.value, c.tick, c.key],
+          [0, 99, msb, 0, 98, key, 0, 6]);
+      }
+    }
+    assert.equal(keys.size, 0);
+  }
+});
+
 test('performed gates keep the six-tick release or a full 5 ms at faster tempos', () => {
   const pair = (delta: number) => [0, delta].map((on, i) => ({
     startBeat: on / MIDI_PPQN, durationBeats: 1, velocity: 80 + i,
@@ -61,7 +82,19 @@ test('fast SMF playback gives both the stroke and the release one transport step
 });
 
 test('the Web repeat and an explicitly looping SMF release each returning key for 5 ms', () => {
-  for (const config of [resolveSeedToConfig(5), { ...resolveSeedToConfig(30), songAssembly: 'single' as const }]) {
+  // Both 42 and 57 return at tick zero in the first song. Keys 54 and 64
+  // have no immediate retrigger and must retain the full written ending.
+  for (const { config, tail, repeated } of [
+    {
+      config: { ...resolveSeedToConfig(22), afePattern: 1013 },
+      tail: [[76800, 0x82, 42], [76800, 0x82, 54], [76800, 0x82, 57], [76800, 0x82, 64]],
+      repeated: [[76797, 0x82, 42], [76797, 0x82, 57], [76800, 0x82, 54], [76800, 0x82, 64]],
+    },
+    {
+      config: { ...resolveSeedToConfig(30), songAssembly: 'single' as const },
+      tail: [[15360, 0x89, 36]], repeated: [[15356, 0x89, 36]],
+    },
+  ]) {
     const song = generateProgression(config);
     // Recreate the sustained last kick of an older saved #30, even if the
     // current fill gives that stroke its own release before the loop.
@@ -86,9 +119,29 @@ test('the Web repeat and an explicitly looping SMF release each returning key fo
     }
     // Neither the one-shot SMF nor the original performed notes are clipped.
     assert.deepEqual(exportProgressionToMidiBytes(song, 0, { loop: false }), once);
-    assert.ok(midiTracks(once)[0].messages.some(e => e.status >> 4 === 8 && e.tick === tick(song.totalBeats)));
+    const finalReleases = (messages: readonly { status: number; key: number; tick: number }[]) => messages
+      .filter(e => e.status >> 4 === 8 && e.tick >= repeated[0][0])
+      .map(e => [e.tick, e.status, e.key]);
+    assert.equal(tail[0][0], tick(song.totalBeats));
+    for (const [off, status, key] of repeated) {
+      if (off === tick(song.totalBeats)) continue;
+      assert.equal(first.get((status & 15) * 128 + key), 0);
+    }
+    assert.deepEqual(finalReleases(midiTracks(once)[0].messages), tail);
+    assert.deepEqual(finalReleases(repeat.messages), repeated);
     assert.notDeepEqual(midiTracks(once)[0].messages, repeat.messages);
   }
+});
+
+test('a solo texture with a written rest at the end needs no loop clipping', () => {
+  const song = generateProgression({ ...resolveSeedToConfig(5), afePattern: 1081 });
+  assert.deepEqual(song.chords.at(-1)?.afePatterns, ['PT-08B']);
+  const [once] = midiTracks(exportProgressionToMidiBytes(song));
+  const [repeat] = midiTracks(exportProgressionToMidiBytes(song, 0, { loop: true }));
+  assert.equal(tick(song.totalBeats), 92160);
+  assert.deepEqual(once.messages.filter(e => e.status === 0x82).at(-1),
+    { tick: 91888, status: 0x82, key: 64, value: 0 });
+  assert.deepEqual(repeat.messages, once.messages);
 });
 
 test('repeat guards use the physical MIDI key and the actual CC64 release', () => {

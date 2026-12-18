@@ -27,6 +27,7 @@ export function createCompPhraser(chords: ChordEvent[], config: GeneratorConfig,
       memory[index+1] = tick(n.startBeat + n.durationBeats);
       memory[index+2] = n.midi;
       memory[index+3] = n.velocity;
+      memory[index+4] = n.compFlags ?? 0;
     },
     edit(i, off, velocity) {
       const n = keys[i];
@@ -62,7 +63,7 @@ export function createCompPhraser(chords: ChordEvent[], config: GeneratorConfig,
     // before 4&. The written release and grace flags still take precedence.
     const gateAvoid = phraseFill ? (avoid & ~(1 << 12)) | (1 << 14) : avoid;
     const next = chords[i+1], end = tick(next?.timing?.gridStart ?? writtenEnd);
-    const start = tick(ch.timing?.gridStart ?? ch.beatStart);
+    const start = tick(ch.timing?.compGridStart ?? ch.beatStart);
     const arrival = next && byChord.get(next.id);
     let targets = 0;
     const delay = arrival?.length ? tick(arrival[0].startBeat) - end : Infinity;

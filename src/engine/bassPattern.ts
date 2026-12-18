@@ -1,4 +1,4 @@
-import { getGrooveDrumKit, maskToStepBeats, regularKickGrid } from './corpus100';
+import { getGrooveDrumKit, GROOVE_MODE_META, maskToStepBeats, regularKickGrid } from './corpus100';
 import type { DrumKitVariantIndex, GrooveModeId } from './types';
 
 export type BassDegree =
@@ -22,13 +22,11 @@ export interface BassStroke {
   chance: number;
 }
 
-export type BassFillId =
-  | 'pop_5_6_1'
-  | 'soul_5_b7_1'
-  | 'blues_3_5_1'
-  | 'octave_drop'
-  | 'double_chrom'
-  | 'jazz_enclosure';
+export const BASS_FILL_ORDER = [
+  'pop_5_6_1', 'soul_5_b7_1', 'blues_3_5_1', 'octave_drop',
+  'double_chrom', 'jazz_enclosure', 'ballad_late_pickup', 'cinematic_pedal_climb',
+] as const;
+export type BassFillId = typeof BASS_FILL_ORDER[number];
 
 export interface BassPatternMeta {
   readonly index: number;
@@ -119,22 +117,13 @@ export const GROOVE_BASS_FILLS: Readonly<Record<GrooveModeId, readonly BassFillI
   rnb: ['soul_5_b7_1', 'blues_3_5_1', 'octave_drop', 'double_chrom'],
   rnb_halftime: ['soul_5_b7_1', 'octave_drop'],
   pop: ['pop_5_6_1', 'octave_drop', 'soul_5_b7_1'],
-  pop_16th_ballad: ['pop_5_6_1', 'octave_drop', 'blues_3_5_1'],
+  pop_16th_ballad: ['pop_5_6_1', 'octave_drop', 'blues_3_5_1', 'ballad_late_pickup'],
   pianosong: ['pop_5_6_1'],
-  pianosong_cinematic: ['pop_5_6_1', 'octave_drop'],
+  pianosong_cinematic: ['pop_5_6_1', 'octave_drop', 'cinematic_pedal_climb'],
 };
 
-export const BASS_FILL_ORDER: readonly BassFillId[] = [
-  'pop_5_6_1',
-  'soul_5_b7_1',
-  'blues_3_5_1',
-  'octave_drop',
-  'double_chrom',
-  'jazz_enclosure',
-];
-
-/** Beat-offset recipes for the 6 turnaround Bass Fills (final stroke is always approach/chromatic). */
-export function bassFillStrokes(fill: BassFillId, jazzQuarter = false): readonly BassStroke[] {
+/** The final stroke always approaches the next written bass. */
+function fillRecipe(fill: BassFillId, fourFeel: boolean): readonly BassStroke[] {
   switch (fill) {
     case 'pop_5_6_1':
       return [
@@ -161,9 +150,10 @@ export function bassFillStrokes(fill: BassFillId, jazzQuarter = false): readonly
         { beat: 3.5, degree: 'approach', gate: 0.44, accent: -4, chance: 1 },
       ];
     case 'double_chrom':
-      return jazzQuarter
+      return fourFeel
         ? [
-            { beat: 2.0, degree: 'fifth', gate: 0.9, accent: -2, chance: 1 },
+            // Turn on 3& and land on beat 4, leaving the drummer's 4& alone.
+            { beat: 2.5, degree: 'fifth', gate: 0.28, accent: -5, chance: 1 },
             { beat: 3.0, degree: 'chromatic', gate: 0.9, accent: -2, chance: 1 },
           ]
         : [
@@ -172,9 +162,53 @@ export function bassFillStrokes(fill: BassFillId, jazzQuarter = false): readonly
           ];
     case 'jazz_enclosure':
       return [
-        { beat: 2.0, degree: 'fifth', gate: 0.9, accent: -2, chance: 1 },
-        { beat: 3.0, degree: 'chromatic', gate: 0.9, accent: -2, chance: 1 },
+        { beat: 3.0, degree: 'fifth', gate: 0.44, accent: -1, chance: 1 },
+        { beat: 3.5, degree: 'chromatic', gate: 0.28, accent: -4, chance: 1 },
       ];
+    case 'ballad_late_pickup':
+      return [
+        { beat: 3.0, degree: 'fifth', gate: 0.44, accent: -3, chance: 1 },
+        { beat: 3.5, degree: 'approach', gate: 0.40, accent: -6, chance: 1 },
+      ];
+    case 'cinematic_pedal_climb':
+      return [
+        { beat: 2.0, degree: 'fifth', gate: 1.32, accent: -2, chance: 1 },
+        { beat: 3.5, degree: 'approach', gate: 0.42, accent: -5, chance: 1 },
+      ];
+  }
+}
+
+const FILL_ROWS = Object.fromEntries(BASS_FILL_ORDER.map(id => [id, [false, true].map(fourFeel => {
+  const strokes = fillRecipe(id, fourFeel);
+  let mask = 0;
+  for (const stroke of strokes) {
+    const step = stroke.beat * 4;
+    if (!Number.isInteger(step) || step < 0 || step >= 16 || (1 << step) <= mask || stroke.chance !== 1)
+      throw new Error('Invalid bass fill grid: ' + id);
+    mask |= 1 << step;
+  }
+  return { strokes, mask };
+})])) as Record<BassFillId, { strokes: readonly BassStroke[]; mask: number }[]>;
+
+export function bassFillStrokes(fill: BassFillId, fourFeel = false) {
+  return FILL_ROWS[fill][+fourFeel].strokes;
+}
+export function bassFillStepMask(fill: BassFillId, fourFeel = false) {
+  return FILL_ROWS[fill][+fourFeel].mask;
+}
+
+/** Turnaround admission uses the uncut groove. A fill replaces only its tail
+ * and must own every follow pulse in that tail. No extra RNG draws. */
+export function selectBassFill(groove: GrooveModeId, seed: number, bar: number,
+  grid: { solo: number; pulse: number }, restMask = 0): BassFillId | undefined {
+  const pool = GROOVE_BASS_FILLS[groove];
+  const first = (Math.floor(bar / 4) + ((seed ^ 0x42415353) >>> 8)) % pool.length;
+  const pulse = GROOVE_MODE_META[groove].contract.bassFeel === 'kick_lock' ? grid.pulse : 0;
+  for (let k = 0; k < pool.length; k++) {
+    const id = pool[(first + k) % pool.length];
+    const mask = bassFillStepMask(id, groove === 'jazz');
+    const tail = -(mask & -mask);
+    if (!(mask & (grid.solo | restMask)) && !(pulse & tail & ~mask)) return id;
   }
 }
 

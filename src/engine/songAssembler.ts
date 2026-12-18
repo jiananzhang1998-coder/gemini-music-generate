@@ -2,7 +2,7 @@ import { isMinorTemplate } from './songForms';
 import { templateCadenceEnd, templateHasRole, templateHasStyle } from './templateTags';
 import {
   arrangeParts, BODY_SOURCE_BARS, bodySectionLabel, FORM_IDS, INTRO_IDS, INTRO_WEIGHTS, OUTRO_IDS, OUTRO_WEIGHTS,
-  roleSectionLength, sectionBars, SONG_FORM_SKELETONS, SPLIT_DROP_PERCENT, STYLE_FORM_OPTIONS, STYLES,
+  roleSectionLength, sectionBars, SONG_FORM_SKELETONS, STYLE_FORM_OPTIONS, STYLES,
 } from './sectionArrangement';
 import type { GeneratorConfig, GrooveStyleBankId, ResolvedSongFormId, SongFormArchitecture, SongPalette, SongSection, SongSectionSlotRef, TemplateId, TemplatePartRole } from './types';
 export { SONG_FORM_SKELETONS };
@@ -77,15 +77,26 @@ function pickScoredCandidate(
   return pool[0];
 }
 
-function fallbackProfile(id: TemplateId): TemplateArrangementProfile {
-  return {
-    startRoot: 0,
-    endRoot: templateCadenceEnd(id) === 'CLOSED' ? 0 : 7,
-    rootFingerprint: 0,
-    axisTierCode: 0,
-    cadenceClosed: templateCadenceEnd(id) === 'CLOSED',
-    bars: 8,
-  };
+function profile(id: TemplateId) {
+  if (!arrangementProfileProvider) throw new Error('Missing template arrangement profiles');
+  return arrangementProfileProvider(id);
+}
+
+function compatible(a: TemplateId, b: TemplateId) {
+  return a !== b && rootOverlapCount(profile(a).rootFingerprint, profile(b).rootFingerprint) < 3;
+}
+
+// This tier depends only on the form and source pools. Resolve it before
+// exposing A to seed search, the inspector or the weighted draw.
+function automaticHeads(form: ResolvedSongFormId, sources: TemplateId[], poolB: TemplateId[]) {
+  if (!poolB.length) return sources;
+  const viable = sources.filter(a => poolB.some(b => compatible(a, b)));
+  if (!viable.length) return sources;
+  // A blues chorus always begins on I/i. Tonic heads remain eligible.
+  if (form === 'jazz_blues') return viable;
+  const contrasting = viable.filter(a =>
+    poolB.some(b => compatible(a, b) && profile(a).startRoot !== profile(b).startRoot));
+  return contrasting.length ? contrasting : viable;
 }
 
 /**
@@ -99,30 +110,16 @@ export function selectSongTemplatesABC(
   style: GrooveStyleBankId,
   isMinor: boolean,
   form: ResolvedSongFormId,
-  poolA: readonly TemplateId[],
-  poolB: readonly TemplateId[],
-  poolC: readonly TemplateId[],
+  pools: RolePools,
   rng: () => number,
   overrides: Pick<GeneratorConfig, 'templateA' | 'templateB' | 'templateC'> = {}
 ): { templateA: TemplateId; templateB: TemplateId; templateC: TemplateId } {
-  const getP = (id: TemplateId) =>
-    arrangementProfileProvider ? arrangementProfileProvider(id) : fallbackProfile(id);
-
-  // The same first-four-bars test applies on both sides of the pair. A narrow
-  // B pool can leave a locally attractive A with no contrasting continuation.
-  // In jazz_blues, B is always the 12-bar blues starting on I/i, so keep I/i heads eligible.
-  const compatible = (a: TemplateId, b: TemplateId) => a !== b &&
-    rootOverlapCount(getP(a).rootFingerprint, getP(b).rootFingerprint) < 3;
-  const viableA = poolA.filter(a => poolB.some(b => compatible(a, b)));
-  const contrastingA = form === 'jazz_blues'
-    ? []
-    : viableA.filter(a => poolB.some(b => compatible(a, b) && getP(a).startRoot !== getP(b).startRoot));
-  const heads = contrastingA.length ? contrastingA : viableA.length ? viableA : poolA;
+  const { A: heads, B: poolB, C: poolC, manualA } = pools;
 
   // 1. Select A (Verse / Head / Main Groove — Clean Tonic Anchor)
   const rollA = rng();
   const scoresA = heads.map((id) => {
-    const p = getP(id);
+    const p = profile(id);
     let sc = 50;
     if (p.axisTierCode === 0) sc += 16;
     else if (p.axisTierCode === 1) sc += style === 'jazz' ? 16 : 10;
@@ -134,7 +131,7 @@ export function selectSongTemplatesABC(
     return sc;
   });
   const autoA = pickScoredCandidate(heads, scoresA, rollA, 28);
-  const profAutoA = getP(autoA);
+  const profAutoA = profile(autoA);
 
   // 2. Select B conditioned on autoA (Chorus / Peak — Contrasting Gravity & Zero Lookalike)
   let autoB = autoA;
@@ -144,7 +141,7 @@ export function selectSongTemplatesABC(
     const distinct = candB.filter(id => compatible(autoA, id));
     const effB = distinct.length ? distinct : candB.length ? candB : poolB;
     const scoresB = effB.map((id) => {
-      const p = getP(id);
+      const p = profile(id);
       let sc = 50;
       if (profAutoA.startRoot === 0) {
         if (p.startRoot === 5) sc += 16;
@@ -166,7 +163,7 @@ export function selectSongTemplatesABC(
     });
     autoB = pickScoredCandidate(effB, scoresB, rollB, 28);
   }
-  const profAutoB = getP(autoB);
+  const profAutoB = profile(autoB);
 
   // 3. Select C conditioned on autoA & autoB (Bridge / Drop — Away From Tonic + Open Suspension + domain borrowing)
   const rollC = rng();
@@ -174,7 +171,7 @@ export function selectSongTemplatesABC(
   const effC = candC.length > 0 ? candC : poolC.filter((id) => id !== autoA);
   const finalPoolC = effC.length > 0 ? effC : poolC;
   const scoresC = finalPoolC.map((id) => {
-    const p = getP(id);
+    const p = profile(id);
     let sc = 50;
     if (p.startRoot !== 0) sc += 22;
     if (p.startRoot !== profAutoB.startRoot) sc += 14;
@@ -194,7 +191,7 @@ export function selectSongTemplatesABC(
   const autoC = pickScoredCandidate(finalPoolC, scoresC, rollC, 28);
 
   const templateA =
-    overrides.templateA && overrides.templateA !== 'auto' && poolA.includes(overrides.templateA)
+    overrides.templateA && overrides.templateA !== 'auto' && manualA.includes(overrides.templateA)
       ? overrides.templateA
       : autoA;
   const templateB =
@@ -258,29 +255,29 @@ export function getRoleHarmonyPool(
   getBars: (id: TemplateId) => number,
   form?: ResolvedSongFormId
 ): TemplateId[] {
-  const forms = form ? [resolveSongFormForStyle(style, form)] : STYLE_FORM_OPTIONS[style].map(x => x.id);
-  const lengths = new Set<number>();
-  for (const id of forms) {
-    const bars = roleSectionLength(id, role);
-    if (bars) for (const source of BODY_SOURCE_BARS[bars]) lengths.add(source);
-  }
-  return templateOrder.filter(
-    id =>
-      lengths.has(getBars(id)) &&
-      templateHasStyle(id, style) &&
-      isMinorTemplate(id) === isMinor &&
-      templateHasRole(id, role)
-  );
+  const pool = (id: ResolvedSongFormId) => rolePoolsFor(style, isMinor, templateOrder, getBars, id)[role];
+  if (form) return pool(resolveSongFormForStyle(style, form));
+  const union = new Set(STYLE_FORM_OPTIONS[style].flatMap(({ id }) => pool(id)));
+  return templateOrder.filter(id => union.has(id));
 }
 type PaletteOptions = Pick<GeneratorConfig,
   'introMode' | 'outroMode' | 'dynamicArc' | 'templateA' | 'templateB' | 'templateC'> &
   Partial<Pick<GeneratorConfig, 'textureComplexity' | 'groove' | 'bassMode'>>;
-export type RolePools = Record<TemplatePartRole, TemplateId[]>;
+// Explicit requests may use any source that fits the slot. They do not
+// participate in the automatic A/B contrast ranking or change the RNG cursor.
+export type RolePools = Record<TemplatePartRole, TemplateId[]> & { manualA: TemplateId[] };
 
 export function rolePoolsFor(style: GrooveStyleBankId, isMinor: boolean,
   templateOrder: readonly TemplateId[], getBars: (id: TemplateId) => number, form: ResolvedSongFormId): RolePools {
-  const pool = (role: TemplatePartRole) => getRoleHarmonyPool(style, isMinor, role, templateOrder, getBars, form);
-  return { A: pool('A'), B: pool('B'), C: pool('C') };
+  const sources = templateOrder.filter(id => templateHasStyle(id, style) && isMinorTemplate(id) === isMinor);
+  const pool = (role: TemplatePartRole) => {
+    const bars = roleSectionLength(form, role);
+    if (!bars) return [];
+    const lengths: readonly number[] = BODY_SOURCE_BARS[bars];
+    return sources.filter(id => lengths.includes(getBars(id)) && templateHasRole(id, role));
+  };
+  const manualA = pool('A'), B = pool('B');
+  return { A: automaticHeads(form, manualA, B), B, C: pool('C'), manualA };
 }
 
 // Seed inspection and arrangement must consume identical draws, including the
@@ -291,7 +288,7 @@ export function drawSongPalette(style: GrooveStyleBankId, isMinor: boolean, seed
     throw new Error(`Missing ${style}/${isMinor} A/B/C progression pool`);
   }
   const rng = arrangementRng(seed ^ 0x41424350);
-  const templates = selectSongTemplatesABC(style, isMinor, form, pools.A, pools.B, pools.C, rng, config);
+  const templates = selectSongTemplatesABC(style, isMinor, form, pools, rng, config);
   const styleIndex = STYLES.indexOf(style);
   const autoIntro = INTRO_IDS[weightedIndex(INTRO_WEIGHTS[styleIndex], rng())];
   const autoOutro = OUTRO_IDS[weightedIndex(OUTRO_WEIGHTS[styleIndex], rng())];
@@ -337,12 +334,12 @@ export function buildSongPalette(style: GrooveStyleBankId, isMinor: boolean, see
         rows.length, finalBody, config.textureComplexity === 'simple', directive, config.bassMode ?? 'auto', songBar + b),
     }));
     songBar += rows.length;
-    return { cycleIndex, slotRef, template, profile, label, directives, bars: directives.length, energy: directives[0].energy, seam: 'none' };
+    return { cycleIndex, slotRef, template, profile, label, sectionMood: rows[0].mood, directives, bars: directives.length, energy: directives[0].energy, seam: 'none' };
   });
   for (const [i, sec] of sections.entries()) {
     const next = sections[i + 1];
     if (!next) continue;
-    const bandEnters = next.directives[0].drum !== 'tacet';
+    const bandEnters = next.sectionMood !== 'intimate';
     const sameThemeContinuation =
       sec.slotRef === next.slotRef && sec.profile === 'A1' && next.profile === 'A2';
     const rising =
@@ -351,14 +348,6 @@ export function buildSongPalette(style: GrooveStyleBankId, isMinor: boolean, see
       !sameThemeContinuation &&
       (sec.slotRef === 'intro' || next.energy >= sec.energy + 0.08);
     sec.seam = rising && !['in_dom_hold', 'in_last_4', 'in_vamp_pedal'].includes(sec.profile) ? 'buildup' : 'gentle';
-    // Decide the conditional cue here, without requiring L2 to split the bar.
-    const end = sec.directives.at(-1)!;
-    if (sec.seam === 'buildup' && SPLIT_DROP_PERCENT[style] &&
-        end.drum !== 'tacet' && end.drum !== 'fill_in') {
-      const seam = arrangementRng(seed ^ Math.imul(i+1, 0x9e3779b9) ^ 0x5345414d);
-      seam();
-      if (seam() < SPLIT_DROP_PERCENT[style] / 100) end.dropOnSplit = true;
-    }
     if (rising) next.directives[0].entry = true;
   }
   for (const section of sections) {

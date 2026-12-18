@@ -341,11 +341,13 @@ export const ChordTimeline: React.FC<ChordTimelineProps> = ({
                       </div>
                     </div>
 
-                    {chord.timing && chord.timing.gridStart !== chord.timing.scoreStart && (
+                    {chord.timing && chord.timing.compGridStart !== chord.timing.scoreStart && (
                       <div className="mt-1 text-[11px] text-[#92400E]">
                         {formatGridPosition(chord.timing.gridStart)} 换
-                        {chordsWithBass.has(chord.id) &&
-                          (chord.timing.bassGridStart > chord.timing.gridStart ? ' · 贝斯下拍进' : ' · 贝斯同进')}
+                        {chord.timing.compGridStart > chord.timing.gridStart
+                          ? ` · 钢琴 ${formatGridPosition(chord.timing.compGridStart)} 进`
+                          : chordsWithBass.has(chord.id) &&
+                            (chord.timing.bassGridStart > chord.timing.gridStart ? ' · 贝斯下拍进' : ' · 贝斯同进')}
                       </div>
                     )}
 

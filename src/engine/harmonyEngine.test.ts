@@ -1,12 +1,13 @@
 import { afeAbsoluteChordScale, afeRotateMask12, afeScaleMaskByName } from './kb/afeKb';
 import { BorrowScope } from './types';
 import { midiTracks } from '../../tests/readMidi';
+import { assertBassRegister } from '../../tests/assertBassRegister';
 import { buildHarmonyLabProgression, HARMONY_LAB_EXAMPLES, HARMONY_LAB_TECHNIQUES } from './harmonyLabCatalog';
 import { FORM_IDS, INTRO_IDS, OUTRO_IDS, STYLES } from './sectionArrangement';
 import { H44_IDS, H44_GROOVE, h44Score, isH44Template } from './h44Catalog';
 import { arrangementChecksum } from './arrangementChecksum';
 import { generateDrumScore } from './corpus100';
-import { DRUM_GM_NOTE, MIDI_PPQN } from './midiNotes';
+import { COMP_GRACE, DRUM_GM_NOTE, MIDI_PPQN } from './midiNotes';
 import { bassApproachAvoidMask, generateBassTrack, resolveSafeBassApproach } from './bassPadEngine';
 import { articulateComp } from './compContinuity';
 import { afePatterns } from './afeComp';
@@ -100,7 +101,7 @@ function makeConfig(overrides: Partial<GeneratorConfig> = {}): GeneratorConfig {
 
 function midiMessages(bytes: Uint8Array) { return midiTracks(bytes).flatMap(t => t.messages); }
 
-test('each of the 93 C17 Comp scores is reachable from normal arranger options', () => {
+test('each of the 102 C17 Comp scores is reachable from normal arranger options', () => {
   const used = new Set<string>();
   for (const groove of GROOVE_MODES) {
     for (const { id, code } of afePatterns(groove)) {
@@ -114,7 +115,7 @@ test('each of the 93 C17 Comp scores is reachable from normal arranger options',
       }
     }
   }
-  assert.equal(used.size, 93);
+  assert.equal(used.size, 102);
   assert.equal([...used].filter(c => c.startsWith('AFE-')).length, 15);
 });
 
@@ -251,9 +252,9 @@ test('C17 exposes distinct playable patterns across all ten grooves', () => {
     }
     assert.equal(fingerprints.size, 3, `${g} three regular C17 patterns must produce distinct fingerprints`);
   }
-  const adopted = ['LF-03','JZ-03','RB-01','RB-02','PP-01','PP-02','PS-01','PS-02'];
+  const adopted = ['LF-03','LF-04','LF-05','LF-06','LF-07','JZ-03','RB-01','RB-02','PP-01','PP-02','PP-03','PS-01','PS-02','PS-03','PS-04','PS-05','PS-06'];
   const catalog = GROOVE_MODES.flatMap(groove => afePatterns(groove).map(p => ({ ...p, groove })));
-  assert.equal(catalog.length, 53);
+  assert.equal(catalog.length, 62);
   for (const code of adopted) {
     const hits = catalog.filter(p => p.code === code);
     assert.equal(hits.length, 1, code);
@@ -500,7 +501,10 @@ test('the harmony clock gives each groove a repeatable piano entrance and bass r
     ['pop', 1, 4, 4], ['pop', 2, 7.5, 8], ['pianosong', 1, 4, 4],
   ];
   for (const [groove, index, boundary, bassBeat] of cases) {
-    const config = makeConfig({ template: 'canon', groove, seed: 202604, rhythmicDisplacement: true });
+    const config = makeConfig({
+      template: 'canon', groove, seed: 202604, rhythmicDisplacement: true,
+      ...(groove === 'boombap' ? { afePattern: 1003 } : {}),
+    });
     const p = generateProgression(config);
     const chord = p.chords[index];
     assert.equal(chord.timing?.scoreStart, index * 4);
@@ -556,10 +560,11 @@ test('half-bar changes follow the swung upbeat and every texture releases at its
           template: 'rhythm_changes_a', seed: 202604, rhythmicDisplacement: true, secondaryDominantProb: 0.3,
           modalInterchangeProb: 0.3, groove, auditionTexture,
         }));
-        const delayed = halfBar.chords.find(c => c.timing!.gridStart > c.timing!.scoreStart);
+        const delayed = halfBar.chords.find(c => c.timing!.compGridStart > c.timing!.scoreStart);
         assert.ok(delayed);
-        assert.equal(delayed.timing!.gridStart % 4, 2.5);
-        const expected = groove === 'jazz' ? 2 + 2 / 3 : 2.5;
+        assert.equal(delayed.timing!.compGridStart % 4, 2.5);
+        const expected = groove === 'jazz' ? 2 : 2.5;
+        assert.equal(delayed.timing!.bassGridStart % 4, expected);
         assert.ok(Math.abs(delayed.beatStart % 4 - expected) < 0.001);
       }
       for (const [i, chord] of p.chords.entries()) {
@@ -674,7 +679,16 @@ test('band comp, walking bass and pickups retain their written gestures on the h
       } else if (type === 0x80) assert.ok(active.delete(key));
     }
     assert.equal(active.size, 0);
-    assert.ok(p.notes.every(n => n.hand !== 'LH' || n.midi >= 48));
+    // The right hand has a register floor. The left hand yields to the
+    // actual bass line, including notes entering later in the same slot.
+    for (const n of p.notes.filter(n => n.hand === 'LH')) {
+      const bass = p.bassNotes.filter(b => b.chordId === n.chordId);
+      const chord = p.chords.find(c => c.id === n.chordId)!;
+      assert.ok(bass.length > 0);
+      assert.ok(n.midi >= Math.max(41, ...bass.map(b => b.midi + 5)) && n.midi <= 60, groove);
+      assert.notEqual(n.midi % 12, chord.bassPc);
+      assert.ok(bass.every(b => ![13, 25].includes(n.midi - b.midi)));
+    }
     if (groove === 'boombap' || groove === 'rnb') {
       assert.deepEqual(messages.filter(m => m.status === 0xb2 && m.key === 64).map(m => m.value), [24]);
       const early = p.chords.filter(ch => ch.timing && ch.beatStart < ch.timing.scoreStart);
@@ -1208,7 +1222,7 @@ test('5-Gate Corpus Admission, 4-Zone Clean Zone micro-terrain, and 3-Tier Strat
 
     tierCounts[getTemplatePurityTier(id)]++;
   }
-  assert.deepEqual(tierCounts, { pure_clean: 47, semi_clean: 29, rich_colored: 29 });
+  assert.deepEqual(tierCounts, { pure_clean: 48, semi_clean: 29, rich_colored: 28 });
 
   // Gate 3: 4-Zone Clean Zone micro-terrain assertions on signature progressions.
   const czCanon = analyzeTemplateCleanZones('canon');
@@ -1499,7 +1513,7 @@ test('performed bass, finger connections and pedal releases respect all 12 trans
         bassMode:'on', rhythmicDisplacement:true, harmonyLayer:'borrowed_connector', harmonyL2Mask:7});
       const song = generateProgression(cfg);
       if (groove.startsWith('rnb') || groove.startsWith('pop')) {
-        assert.ok(song.bassNotes.every(n => n.midi >= 33 && n.midi <= 47));
+        assertBassRegister(song);
       }
       if (groove === 'rnb_halftime') {
         assert.equal(song.bassProgram,35);
@@ -1635,7 +1649,7 @@ test('ballad/pianosong avoid full-beat chromatic bass clashes, rnb_halftime stri
   assert.ok(smoothPassCount >= 5, `expected >= 5 passing phrases on smooth Pop palette (seed 42), got ${smoothPassCount}`);
 
   const balladSong = generateProgression(makeConfig({
-    groove: 'pop_16th_ballad', songAssembly: 'auto', keyRootPc: 0, seed: 40,
+    groove: 'pop_16th_ballad', songAssembly: 'auto', keyRootPc: 0, seed: 2,
     bassMode: 'off', rhythmicDisplacement: true, harmonyLayer: 'borrowed_connector', harmonyL2Mask: 7,
   }));
   let preservedFoundationCount = 0;
@@ -1863,36 +1877,82 @@ test('performed COMP retains guide tones through pickups, weak hits, split bars 
   }
 });
 
-test('harmony & bass-vs-comp audit invariants hold across all 5 styles and AFE arpeggio patterns', () => {
+test('performed Comp keeps the written fingers, moving lines and bass ownership on a four-beat Fmaj9', () => {
+  // Measured on the performed notes, grouped by the unwarped strike. A roll
+  // counts as one grip. Leading grace notes are separate from the grip.
+  const fixtures: [GrooveModeId, number, number[], number[]?][] = [
+    ['boombap', 1001, [3,3,2], [41,48,60]],
+    ['boombap', 1005, [1,1,1,1,1]],
+    ['lofi_halftime', 1011, [1,1,1,1,1]],
+    ['lofi_halftime', 1012, [3,3], [41,48,57]],
+    ['rnb', 1041, [1,1,1,3,1,1]],
+    ['rnb_halftime', 1051, [3,1,1,1,1]],
+    ['rnb_halftime', 1052, [2,2,2,2]],
+    ['pop', 1061, [3,2,2,2], [41,48,53,55,57]],
+    ['pop_16th_ballad', 1071, [1,1,1], [41,48,57]],
+    ['pop_16th_ballad', 1074, [1,1,1,1,1,1]],
+    ['pianosong', 1081, [2,1], [41,48,55,48]],
+    ['pianosong', 1082, [1,1,1,1], [41,48,57,48]],
+    ['pianosong', 1085, [3,1,1,1,1,1,1]],
+    ['pianosong_cinematic', 1091, [1,1,1,1,1,1,1,1,1,1]],
+    ['pianosong_cinematic', 1092, [3,3], [41,48,60,48]],
+  ];
+  for (const [groove, afePattern, widths, soloWave] of fixtures) {
+    for (const bassMode of ['on','off'] as const) {
+      const label = `${groove}/${afePattern} Bass ${bassMode}`;
+      const song = generateProgression(makeConfig({ groove, afePattern, bassMode, drumFillEnabled: false }));
+      const chord = song.chords[0];
+      assert.equal(chord.symbol, 'Fmaj9');
+      assert.equal(chord.durationBeats, 4);
+      const bass = song.bassNotes.filter(n => n.chordId === chord.id);
+      assert.equal(!!bass.length, bassMode === 'on', label);
+      const attacks = new Map<number, number[]>(), left: number[] = [];
+      for (const n of song.notes.filter(n => n.chordId === chord.id)) {
+        assert.ok(n.midi <= 72 && n.durationBeats > 0, label);
+        if ((n.compFlags ?? 0) & COMP_GRACE || n.articulation === 'passing') continue;
+        if (n.hand === 'LH') { left.push(n.midi); continue; }
+        const group = attacks.get(n.gridTick!) ?? [];
+        group.push(n.midi);
+        attacks.set(n.gridTick!, group);
+      }
+      const right = [...attacks.values()];
+      assert.deepEqual(right.map(g => g.length), widths, label);
+      for (let i = 1; i < right.length; ++i) {
+        if (right[i].length === 1 && right[i-1].length === 1)
+          assert.notEqual(right[i][0], right[i-1][0], label);
+      }
+      if (afePattern === 1091) assert.deepEqual(right.flat(), [55,64,69,55,64,69,55,64,69,64]);
+      if (afePattern === 1052) assert.deepEqual(right.slice(-3), [[64,69],[55,64],[64,69]]);
+      if (bassMode === 'off') {
+        assert.deepEqual(left, soloWave ?? [36 + chord.bassPc], label);
+      } else if (soloWave) {
+        assert.ok(new Set(left).size >= 2 && left.every((m, i) => m !== left[i-1]), label);
+        assert.ok(left.every(m => m >= Math.max(...bass.map(n => n.midi)) + 5 && m % 12 !== chord.bassPc), label);
+      } else assert.deepEqual(left, [], label);
+    }
+  }
+});
+
+test('a returning LH avoids the previous RH release after performed timing moves the onset', () => {
+  for (const [seed, bar] of [[1017,4], [1099,2], [286,46]]) {
+    const song = generateProgression({ ...resolveSeedToConfig(seed), afePattern: 1083 });
+    const ch = song.chords.find(c => c.bar === bar)!;
+    const notes = song.notes.filter(n => n.chordId === ch.id);
+    const left = notes.filter(n => n.hand === 'LH');
+    assert.ok(new Set(left.map(n => n.midi)).size >= 2);
+    const right = notes.filter(n => n.hand === 'RH');
+    assert.ok(right.length > 0);
+    for (const a of left) for (const b of right) {
+      if (a.startBeat + a.durationBeats <= b.startBeat || b.startBeat + b.durationBeats <= a.startBeat) continue;
+      assert.ok(![0,1,13,25].includes(Math.abs(a.midi - b.midi)), `seed ${seed} bar ${bar}: ${a.midi}/${b.midi}`);
+    }
+  }
+});
+
+test('harmony and bass-vs-comp audit invariants hold across all five styles', () => {
   const normPc = (n: number) => ((n % 12) + 12) % 12;
 
-  // 1. All 7 formerly single-pitch AFE arpeggio/waterfall patterns must voice >= 3 distinct chord PCs.
-  const arpCases: Array<{ groove: GrooveModeId; pattern: number; label: string }> = [
-    { groove: 'lofi_halftime', pattern: 1011, label: 'PT-01B' },
-    { groove: 'rnb', pattern: 1041, label: 'PT-04B' },
-    { groove: 'rnb_halftime', pattern: 1051, label: 'PT-05B' },
-    { groove: 'pop_16th_ballad', pattern: 1071, label: 'PT-07B' },
-    { groove: 'pianosong', pattern: 1082, label: 'PT-08C' },
-    { groove: 'pianosong_cinematic', pattern: 1091, label: 'PT-09B' },
-    { groove: 'pianosong_cinematic', pattern: 1092, label: 'PT-09C' },
-  ];
-  for (const tc of arpCases) {
-    const song = generateProgression(makeConfig({
-      template: '4536251',
-      groove: tc.groove,
-      afePattern: tc.pattern,
-      bassMode: 'on',
-      keyRootPc: 0,
-      seed: 42,
-    }));
-    const bar1Chord = song.chords[0];
-    const bar1Pcs = new Set(
-      song.notes.filter(n => n.chordId === bar1Chord.id && n.articulation !== 'passing').map(n => normPc(n.midi))
-    );
-    assert.ok(bar1Pcs.size >= 3, `${tc.label} collapsed to ${bar1Pcs.size} PCs on ${bar1Chord.symbol}`);
-  }
-
-  // 2. Regression check on previously orphaned secondary-dominant seam seeds (#112259, #502152, #153739, #169675)
+  // 1. Regression check on previously orphaned secondary-dominant seam seeds (#112259, #502152, #153739, #169675)
   for (const seed of [112259, 502152, 153739, 169675]) {
     const song = generateProgression(resolveSeedToConfig(seed));
     for (let i = 0; i < song.chords.length - 1; i++) {
@@ -1906,7 +1966,7 @@ test('harmony & bass-vs-comp audit invariants hold across all 5 styles and AFE a
     }
   }
 
-  // 3. Broad 50-song Seed-Funnel audit (10 canonical seeds per style x 5 styles)
+  // 2. Broad 50-song Seed-Funnel audit (10 canonical seeds per style x 5 styles)
   const styles = ['boombap', 'jazz', 'rnb', 'pop', 'pianosong'] as const;
   for (let sIdx = 0; sIdx < styles.length; sIdx++) {
     const style = styles[sIdx];
@@ -1917,7 +1977,7 @@ test('harmony & bass-vs-comp audit invariants hold across all 5 styles and AFE a
       const song = generateProgression(resolveSeedToConfig(seed));
 
       for (const ch of song.chords) {
-        // 3a. Authored explicit chordScaleIntervals must contain every declared chord tone
+        // 2a. Authored explicit chordScaleIntervals must contain every declared chord tone
         if (ch.chordScaleIntervals) {
           for (const iv of ch.intervals) {
             assert.ok(
@@ -1935,30 +1995,30 @@ test('harmony & bass-vs-comp audit invariants hold across all 5 styles and AFE a
           ch.intervals.some(iv => iv % 12 === 10) &&
           ch.intervals.some(iv => iv % 12 === 1);
 
-        // 3b. First bass stroke of chord must anchor on written bassPc
+        // 2b. First bass stroke of chord must anchor on written bassPc
         if (cBass.length > 0) {
           assert.equal(normPc(cBass[0].midi), ch.bassPc, `#${seed} bar${ch.bar} ${ch.symbol} wrong bass entry`);
         }
 
-        // 3c. Non-hold-continuation chords must not be silent in AFE COMP
+        // 2c. Non-hold-continuation chords must not be silent in AFE COMP
         if (isDropRest(ch)) {
           assert.equal(cBass.length + cComp.length, 0);
         } else if (ch.directive?.hold !== 2) {
           assert.ok(cComp.length > 0, `#${seed} bar${ch.bar} ${ch.symbol} silent in AFE COMP`);
         }
 
-        // 3d. Solo piano slash chords must voice their written slash bass as the lowest COMP note
+        // 2d. Solo piano slash chords must voice their written slash bass as the lowest COMP note
         if (cBass.length === 0 && ch.bassPc !== ch.rootPc && cNonPass.length > 0) {
           const lowest = Math.min(...cNonPass.map(n => n.midi));
           assert.equal(normPc(lowest), ch.bassPc, `#${seed} bar${ch.bar} ${ch.symbol} solo slash bass missing`);
         }
 
-        // 3e. AFE COMP written non-passing notes (including crushed graces) must stay on chord tones
+        // 2e. AFE COMP written non-passing notes (including crushed graces) must stay on chord tones
         for (const n of cNonPass) {
           assert.ok((chordPcMask & (1 << normPc(n.midi))) !== 0, `#${seed} bar${ch.bar} ${ch.symbol} out-of-chord ${n.midi}`);
         }
 
-        // 3f. AFE COMP internal b9 & low m2/M2 hygiene
+        // 2f. AFE COMP internal b9 & low m2/M2 hygiene
         for (let a = 0; a < cNonPass.length; a++) {
           for (let b = a + 1; b < cNonPass.length; b++) {
             const na = cNonPass[a], nb = cNonPass[b];
@@ -1973,7 +2033,7 @@ test('harmony & bass-vs-comp audit invariants hold across all 5 styles and AFE a
           }
         }
 
-        // 3g. Bass vs COMP register clearance & b9 hygiene
+        // 2g. Bass vs COMP register clearance & b9 hygiene
         for (const b of cBass) {
           for (const n of cComp) {
             const ov = Math.min(b.startBeat + b.durationBeats, n.startBeat + n.durationBeats) -
@@ -2553,7 +2613,7 @@ test('V2.3 3-axis harmony architecture: 75-template tiers, unified Modal Interch
   // 1. Exact 105-template 3-axis classification
   const tierCounts = { diatonic: 0, tonicize_only: 0, parallel_borrow: 0 };
   for (const id of TEMPLATE_ORDER) tierCounts[classifyTemplateHarmonyTier(id)]++;
-  assert.deepEqual(tierCounts, { diatonic: 46, tonicize_only: 20, parallel_borrow: 39 });
+  assert.deepEqual(tierCounts, { diatonic: 47, tonicize_only: 20, parallel_borrow: 38 });
   for (const id of ['rnb_8_just_two_of_us', 'jazz_8_minor_line_cliche', 'jazz_min_251_8'] as const)
     assert.equal(classifyTemplateHarmonyTier(id), 'tonicize_only', id);
   assert.equal(classifyTemplateHarmonyTier('pop_jpop_canon_251_bar_replace_8'), 'tonicize_only');
@@ -2577,14 +2637,17 @@ test('V2.3 3-axis harmony architecture: 75-template tiers, unified Modal Interch
     'canon', '4536251', '1645', 'pop_min_aeolian_8', 'acg_suspended_arrival_8',
     'pop_8_vi_6415', 'pop_8_anthem_4156', 'pop_8_diatonic_bridge', 'pop_8_minor_andalusian',
     'rnb_8_neosoul_diatonic', 'rnb_8_minor_slowjam', 'jazz_8_fly_me_circle',
-    'piano_8_ascending_bass', 'piano_8_minor_line_bass', 'lofi_8_plagal_float', 'lofi_minor_aeolian_ebb_8',
+    'piano_8_ascending_bass', 'piano_8_minor_line_bass', 'piano_8_minor_chromatic_sigh', 'lofi_8_plagal_float', 'lofi_minor_aeolian_ebb_8',
   ] as const) {
     assert.equal(classifyTemplateHarmonyTier(id), 'diatonic', `${id} must be diatonic`);
   }
   // Verify exact linear slash-bass lines on our PianoSong & minor chromatic signature templates
   assert.deepEqual(buildBaseBlueprints('piano_8_ascending_bass', 0).map(b => b.relBass), [0, 2, 4, 5, 7, 9, 2, 7]);
   assert.deepEqual(buildBaseBlueprints('piano_8_minor_line_bass', 0).map(b => b.relBass), [0, 10, 8, 7, 5, 3, 2, 7]);
-  assert.deepEqual(buildBaseBlueprints('piano_8_minor_chromatic_sigh', 7).map(b => b.relBass), [0, 11, 10, 9, 8, 8, 7, 7]);
+  assert.deepEqual(buildBaseBlueprints('piano_8_minor_chromatic_sigh', 7).map(b => b.relBass), [0, 8, 3, 10, 5, 8, 7, 7]);
+  assert.deepEqual(buildBaseBlueprints('piano_8_minor_chromatic_sigh', 7).map(b => b.qualityId), [
+    'm9', 'maj9', 'add9', 'add9', 'm9', 'maj7_sh11', 'm9', 'dom7sus4',
+  ]);
   assert.deepEqual(buildBaseBlueprints('pop_8_minor_hotel_descent', 11).map(b => b.relBass), [0, 11, 10, 9, 8, 7, 5, 7]);
   assert.deepEqual(buildBaseBlueprints('jazz_8_minor_valentine_cliche', 0).map(b => b.relBass), [0, 0, 0, 0, 8, 5, 2, 7]);
   assert.deepEqual(buildBaseBlueprints('jazz_8_minor_iv_line_cliche', 7).map(b => b.relBass), [5, 4, 3, 2, 7, 0, 8, 7]);

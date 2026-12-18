@@ -15,11 +15,11 @@ export function* writeArrangementBlocks(plan: Plan, blockBars: BlockBars = 4) {
   const { config, songPalette, authoredForm, totalBeats: currentBeat } = plan;
   const activeGroove = config.groove, activeDrumVariant = config.drumKitVariant ?? 0;
   const assembledSong = !!songPalette, drumsEnabled = config.drumsEnabled !== false;
-  const displaced = config.rhythmicDisplacement || plan.originalH44;
-  const chords: ChordEvent[] = plan.slots.map(({ harmony, timing }, i) => ({
+  // A non-displaced slot still owns a written clock and a Bass entry window.
+  const chords = plan.slots.map(({ harmony, timing }, i): ChordEvent & { timing: typeof timing } => ({
     ...harmony, intervals: [...harmony.intervals], beatStart: timing.gridStart,
     durationBeats: (plan.slots[i+1]?.timing.gridStart ?? currentBeat) - timing.gridStart,
-    timing: displaced ? timing : undefined, lhNotes: [], rhNotes: [],
+    timing, lhNotes: [], rhNotes: [],
   }));
   const barEnergies = plan.bars.map(b => b.energy);
   const fillBars = plan.bars.filter(b => b.fill).map(b => b.bar);

@@ -41,6 +41,15 @@ def attach_reports(src, dst, versions):
     for key in ('workbench_bridge_sha256', 'host_c17_sha256', 'seedVersion'):
         if versions[key] != identity[key]:
             raise SystemExit(f'Stale bridge evidence: {key}')
+    if identity.get('isolated_import'):
+        # Preserve the precise test environment, including dirty-tree digests
+        # and the importer's pinned and trial hashes, alongside the Git IDs.
+        versions['isolated_import'] = True
+        for key in ('trial_import_sha256', 'trial_importer_sha256'):
+            if not re.fullmatch('[0-9a-f]{64}', identity[key]):
+                raise SystemExit(f'Invalid isolated import digest: {key}')
+            versions[key] = identity[key]
+        shutil.copyfile(src / 'versions.json', dst / 'isolated-import.json')
     probe = json.loads((src / 'h44.json').read_text())
     if not probe['wrongTargetRejected'] or probe['checks'] < 25:
         raise SystemExit('H44 probe failed')
@@ -91,9 +100,24 @@ def preflight(tmp, bundle, reports, extended):
     run('wasm.txt', sys.executable, 'scripts/build-comp-wasm.py', '--check')
     run('replay.json', 'bun', 'scripts/verify-afe-handoff.ts', '--out', bundle / 'reference')
     replay = json.loads((checks / 'replay.json').read_text())
+    fixtures = Path('tests/fixtures/afe-seed-v2-comp-v3.json')
+    previous = Path('tests/fixtures/afe-seed-v2-performance-v1.json')
+    comp_v2 = Path('tests/fixtures/afe-seed-v2-comp-v2.json')
+    original = Path('tests/fixtures/afe-seed-v2.json')
+    if not (replay['seedVersion'] == 2 and replay['fixtureVersion'] == 'comp-v3'
+            and replay['candidate'] is False
+            and replay['widths'] == [2, 4] and replay['matched'] == 111
+            and replay['fixturesSha256'] == sha(wb / fixtures) == sha(ROOT / fixtures)
+            and replay['previousFixturesSha256'] == sha(wb / previous) == sha(ROOT / previous)
+            and replay['compV2FixturesSha256'] == sha(wb / comp_v2) == sha(ROOT / comp_v2)
+            and replay['sourceFixturesSha256'] == sha(wb / original) == sha(ROOT / original)):
+        raise SystemExit('Handoff references differ from the checked SEED v2 / Comp v2 / performance / Comp v3 fixtures')
     versions = dict(workbench_bridge_sha256=fingerprint, host_c17_sha256=replay['headerSha256'],
                     source_zip_sha256=sha(source / 'auraflow_project_src.zip'),
-                    fixtures_sha256=sha(wb / 'tests/fixtures/afe-seed-v2.json'),
+                    fixtureVersion=replay['fixtureVersion'], fixtures_sha256=replay['fixturesSha256'],
+                    previous_fixtures_sha256=replay['previousFixturesSha256'],
+                    comp_v2_fixtures_sha256=replay['compV2FixturesSha256'],
+                    source_fixtures_sha256=replay['sourceFixturesSha256'],
                     seedVersion=replay['seedVersion'], crossRepoReports=bool(reports),
                     bun=subprocess.check_output(['bun', '--version'], text=True).strip(),
                     emcc=subprocess.check_output(['emcc', '--version'], text=True).splitlines()[0])
@@ -102,7 +126,8 @@ def preflight(tmp, bundle, reports, extended):
     if extended:
         run('instruments.txt', 'bun', 'test', '--timeout', '120000', 'tests/drumTimbreParity.test.ts',
             'src/engine/instrumentWhitelist.test.ts', combine=True)
-        for name, flags in [('default', []), ('pad-on', ['--pad-on']), ('fills-off', ['--fills-off'])]:
+        for name, flags in [('default', []), ('pad-on', ['--pad-on']), ('fills-off', ['--fills-off']),
+                            ('drums-off', ['--drums-off'])]:
             run(name + '.txt', 'bun', 'scripts/verify-engine-audit.ts', '156', *flags)
         run('matrix.txt', 'bun', 'scripts/audit-native-stream.ts', '156', '--matrix')
     if bridge_id(ROOT) != fingerprint:

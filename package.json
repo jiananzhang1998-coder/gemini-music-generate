@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0 --bypass-lock",
-    "build": "node scripts/verify-tonal-tags.mjs && vite build",
+    "build": "node scripts/verify-tonal-tags.mjs && python3 scripts/package-source.py && vite build",
     "preflight": "python3 scripts/prepare-afe-handoff.py",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",

@@ -51,7 +51,7 @@ test('both jazz grooves play a whole 12-bar blues chorus as three phrases in one
     assert.deepEqual(body.map(s => [s.label, s.bars]), [['A1',8],['B1',12],['C',8],['A2',8]]);
     const b = body[1];
     assert.equal(b.template, expected);
-    assert.deepEqual(b.directives.flatMap((d, i) => d.fill ? [i + 1] : []), [4,8,12]);
+    assert.ok(b.directives.every(d => !('fill' in d)));
     const plan = song.sectionPlan!;
     const { firstBar, lastBar } = plan.sections[b.cycleIndex];
     const phrases = plan.phrases.filter(p => p.sectionIndex === b.cycleIndex);
@@ -111,9 +111,12 @@ test('buildups land on the following section, while drum masks and manual locks 
     for (const [i, sec] of sections.entries()) {
       for (const request of sec.directives) {
         const d = song.arrangementPlan!.bars[bar-1];
-        if (d.drum === 'drum_drop') assert.equal(request.dropOnSplit, true);
-        else assert.equal(d.drum, request.drum);
-        assert.ok(Object.isFrozen(request) && !request.bridgeBar && request.drum !== 'drum_drop');
+        if (d.drum === 'drum_drop') {
+          assert.equal(sec.seam, 'buildup');
+          const slots = song.arrangementPlan!.slots.filter(s => s.harmony.bar === bar);
+          assert.deepEqual(slots.map(s => [s.timing.scoreDuration, s.attackOnce]), [[2,false],[2,true]]);
+        } else assert.equal(d.drum, request.drum);
+        assert.ok(Object.isFrozen(request) && !('bridgeBar' in request) && request.drum !== 'drum_drop');
         modes.add(d.drum);
         const hits = song.drums.filter(hit => hit.bar === bar);
         if (d.drum === 'tacet') assert.equal(hits.length, 0);
@@ -150,7 +153,7 @@ test('buildups land on the following section, while drum masks and manual locks 
   assert.equal(modes.size, 6);
 });
 
-test('all 20 AFE kits honor late fill-in entry or solo piano negative space, and keep resting when fills are off', () => {
+test('all 20 AFE kits play only the assigned pickup and rest when fills are off', () => {
   for (const groove of ['boombap', 'lofi_halftime', 'jazz', 'jazz_bossa', 'rnb', 'rnb_halftime', 'pop',
     'pop_16th_ballad', 'pianosong', 'pianosong_cinematic'] as const) for (const drumKitVariant of [0, 1] as const) {
       for (const drumFillEnabled of [true, false]) {
@@ -159,12 +162,18 @@ test('all 20 AFE kits honor late fill-in entry or solo piano negative space, and
           ...config, groove, drumKitVariant, drumFillEnabled,
           introMode: 'half_strip', dynamicArc: 'dramatic',
         });
-        // Band styles enter from silence on intro bar 4; Piano Song reserves fill_in bar 12 for solo piano negative space.
+        // Band pickups lock the kick to beat four. A cinematic climb ends before the piano's beat four.
         const entryBar = isPiano ? 12 : 4;
         const pickup = song.drums.filter(h => h.bar === entryBar);
-        assert.equal(pickup.length > 0, !isPiano && drumFillEnabled, `${groove} v${drumKitVariant} fill=${drumFillEnabled}`);
+        assert.ok(song.drums.every(h => h.bar >= entryBar));
         assert.ok(pickup.every(h => h.isFill && h.startBeat >= (entryBar - 1) * 4 + 2));
-        assert.ok(song.drums.every(h => h.bar >= (isPiano ? 13 : entryBar)));
+        if (!drumFillEnabled || groove === 'pianosong') assert.deepEqual(pickup, []);
+        else if (isPiano) {
+          assert.deepEqual(pickup.map(h => h.piece), ['tom_low', 'tom_low']);
+          assert.ok(pickup.every(h => h.startBeat + h.durationBeats <= entryBar * 4 - 1));
+        } else {
+          assert.equal(pickup.filter(h => h.piece === 'kick' && h.beatInBar === 3).length, 1);
+        }
       }
     }
 });
@@ -177,7 +186,7 @@ test('all 5 styles enforce distinct authentic section-arrangement scripts and cu
     INTRO_IDS.forEach((id, i) => {
       if (INTRO_WEIGHTS[si][i] > 0) assert.ok(STYLE_INTRO_POOLS[style].includes(id), `${style} intro ${id}`);
     });
-    OUTRO_IDS.slice(0, 6).forEach((id, i) => {
+    OUTRO_IDS.forEach((id, i) => {
       if (OUTRO_WEIGHTS[si][i] > 0) assert.ok(STYLE_OUTRO_POOLS[style].includes(id), `${style} outro ${id}`);
     });
     assert.ok(STYLE_FORM_OPTIONS[style].length >= 2);

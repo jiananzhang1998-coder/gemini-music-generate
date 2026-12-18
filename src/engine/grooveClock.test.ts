@@ -117,7 +117,7 @@ test('drum score respects planned simple fills and tacet bars', () => {
 });
 
 test('V2 swings ordinary responses once and retains native triplet subdivisions', () => {
-  const lofi = generateDrumScore(createArrangementPlan(resolveSeedToConfig(403)));
+  const lofi = generateDrumScore(createArrangementPlan(resolveSeedToConfig(603)));
   const response = lofi.hits.find(h => h.bar === 28 && h.isFill && h.piece === 'snare')!;
   assert.equal(response.straightBeatInBar, 2.5);
   assert.ok(!response.unwarpedBeatInBar);

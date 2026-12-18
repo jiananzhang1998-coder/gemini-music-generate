@@ -38,6 +38,9 @@ export interface DomainShiftInput {
   bridgeBar5: BorrowChordSummary | null;
   bridgeTail: BorrowChordSummary;
   nextHead: BorrowChordSummary;
+  /** A written V at a tritone from the arrival is only valid as a two-beat
+   * approach to a verified new dominant. M3 supplies that actual exit. */
+  pivot?: { shift: number; root: number; bass: number; intervals: readonly number[] };
 }
 
 export interface DomainShiftDecision {
@@ -53,7 +56,6 @@ export const BORROW_KIND = {
   SINGLE_II_HDIM: 3,
   MIXOLYDIAN_BVII: 4,
   CLEAN_BVI: 5,
-  SHORT_LOOP_IV: 6,
   MINOR_II_V_2BAR: 7,
   EPIC_2BAR: 8,
   CHROMATIC_BIII: 9,
@@ -170,7 +172,7 @@ const useAltVariant = (h: number): boolean => ((h >>> 24) & 1) === 1;
 // An IV already occupies the preceding slot. The replacement for V may itself
 // contain both backdoor chords, without consuming the preceding slot.
 function afterIV(style: number, seed: number, idx: number): BorrowSpan {
-  if (style === 1 || style === 2) return borrowPair(BORROW_KIND.BACKDOOR_2BAR, style);
+  if (style === 2) return borrowPair(BORROW_KIND.BACKDOOR_2BAR, style);
   const use69 = style === 4 || (style === 0 && useAltVariant(localDraw(seed, idx, BORROW_KIND.IV_TO_IV_FULL, style, false)));
   return singleChord(5, use69 ? 'm6_9' : 'm9');
 }
@@ -264,10 +266,12 @@ function scoreDomainShifts(
       else if (entryCommon === 0 && entryGap > 2) continue;
     }
 
-    // Exit boundary: shifted bridgeTail -> home nextHead
-    const exitRoot = pc12(bridgeTail.relRoot + s);
-    const exitBass = pc12(bridgeTail.relBass + s);
-    const exitMask = rotMask12(tailMask, s);
+    // Score the chord that leads into the home section. A reserved V/X has
+    // already passed the two-leg voice-leading check, and is in home coordinates.
+    const pivot = input.pivot?.shift === s ? input.pivot : undefined;
+    const exitRoot = pivot?.root ?? pc12(bridgeTail.relRoot + s);
+    const exitBass = pivot?.bass ?? pc12(bridgeTail.relBass + s);
+    const exitMask = pivot ? chordPcMask(exitRoot, pivot.intervals) : rotMask12(tailMask, s);
     const exitCommon = Math.min(4, popcount12(exitMask & nextMask));
     const exitGap = pcDist(exitBass, nextHead.relBass);
     const exitChange = pc12(nextHead.relRoot - exitRoot);
@@ -303,7 +307,7 @@ function scoreDomainShifts(
       exitDomBonus +
       jitter;
 
-    if (score > bestScore) {
+    if (score > bestScore || (score === bestScore && input.pivot?.shift === bestShift && !pivot)) {
       bestScore = score;
       bestShift = s;
     }
@@ -317,6 +321,33 @@ interface LocalCand {
   kind: number;
   score: number;
   useAlt: boolean;
+}
+
+// First choose where to write. At that window, let equivalent gestures
+// compete without disturbing its length, source mode or protected neighbour.
+// One shared entry tone is worth 3 points. Four such steps span a tier.
+export const BORROW_WEIGHT_BY_GAP = [16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4] as const;
+
+function drawLocalGesture(cands: LocalCand[], first: number, modes: readonly number[], seed: number) {
+  const best = cands[first];
+  const pair = best.kind in BORROW_PAIRS;
+  // The low nibble breaks ties between locations, never between idioms.
+  const high = best.score >>> 4;
+  let winner = best;
+  let total: number = BORROW_WEIGHT_BY_GAP[0];
+  // Weighted reservoir sampling, independent of the ranking and voicing draw.
+  for (let i = first + 1; i < cands.length; i++) {
+    const c = cands[i];
+    const gap = high - (c.score >>> 4);
+    if (gap >= BORROW_WEIGHT_BY_GAP.length) break;
+    if (c.idx !== best.idx || modes[c.kind] !== modes[best.kind] ||
+        (c.kind in BORROW_PAIRS) !== pair ||
+        (c.kind === BORROW_KIND.IV_TO_IV_FULL) !== (best.kind === BORROW_KIND.IV_TO_IV_FULL)) continue;
+    const weight = BORROW_WEIGHT_BY_GAP[gap];
+    total += weight;
+    if (mixHash32(seed, c.kind, 0x4d324452) % total < weight) winner = c;
+  }
+  return winner;
 }
 
 function sortLocalCandsDesc(cands: LocalCand[]): void {
@@ -367,7 +398,7 @@ export function planLocalBorrows(input: LocalBorrowInput): LocalBorrowPick[] {
     if (kind in BORROW_PAIRS) score += 2;
 
     const h = localDraw(seed, idx, kind, style, isMinor);
-    const jitter = h >>> 28; // 0..15 deterministic spread so styles cycle authentically
+    const jitter = h >>> 28; // rank equal-scoring windows deterministically
     const useAlt = useAltVariant(h);
     cands.push({ idx, kind, score: score * 16 + jitter, useAlt });
   };
@@ -438,9 +469,9 @@ export function planLocalBorrows(input: LocalBorrowInput): LocalBorrowPick[] {
         pushPair(i, BORROW_KIND.EPIC_2BAR, merit, nextSlot);
       }
 
-      // 4. Paired full-bar IV | iv -> I (or IV | iv9-bVII13 in R&B/Jazz)
+      // 4. Jazz keeps the written V. Only R&B can put both backdoor chords in its place.
       if (
-        !keepDownbeat &&
+        style !== 1 && !keepDownbeat &&
         prevSlot !== null &&
         prevSlot.relRoot === 5 &&
         cur.relRoot === 7 &&
@@ -500,23 +531,18 @@ export function planLocalBorrows(input: LocalBorrowInput): LocalBorrowPick[] {
         pushCand(i, BORROW_KIND.CLEAN_BVI, merit, singleChord(8, 'maj9'), prevSlot, nextSlot);
       }
 
-      // 9. Chromatic mediant iii -> bIIImaj9 before IV (I/vi -> bIII -> IV)
+      // 9. I → bIIImaj9 → IV. The written tonic substitute can be iii or vi.
       if (
         !keepDownbeat &&
         i > 0 &&
-        cur.relRoot === 4 &&
+        (cur.relRoot === 4 || cur.relRoot === 9) &&
         nextRelRoot === 5 &&
-        (prevSlot!.relRoot === 0 || prevSlot!.relRoot === 9) &&
+        prevSlot!.relRoot === 0 &&
         durH >= 8 &&
         style !== 1
       ) {
         const merit = style === 4 ? 27 : style === 3 || style === 2 ? 25 : 22;
         pushCand(i, BORROW_KIND.CHROMATIC_BIII, merit, singleChord(3, 'maj9'), prevSlot, nextSlot);
-      }
-
-      // 10. Short 2/3-bar loop fallback
-      if (!keepDownbeat && n <= 3 && cur.relRoot === 5 && nextRelRoot !== 7 && durH >= 6) {
-        pushCand(i, BORROW_KIND.SHORT_LOOP_IV, 20, singleChord(5, 'm9'), prevSlot, nextSlot);
       }
     } else {
       // Minor Key Idioms (zero fake diatonic bVImaj9#11!)
@@ -579,7 +605,8 @@ export function planLocalBorrows(input: LocalBorrowInput): LocalBorrowPick[] {
 
   for (let k = 0; k < cands.length && picks.length < borrowBudget; k++) {
     const c = cands[k];
-    const mode = LOCAL_BORROW_MODE[isMinor ? 1 : 0][c.kind];
+    const modes = LOCAL_BORROW_MODE[isMinor ? 1 : 0];
+    const mode = modes[c.kind];
     if (!mode || (sourceMode && sourceMode !== mode)) continue;
     const isPair = c.kind in BORROW_PAIRS;
     if (usedSlot[c.idx] || slots[c.idx].protectedTarget) continue;
@@ -608,7 +635,8 @@ export function planLocalBorrows(input: LocalBorrowInput): LocalBorrowPick[] {
       chosen.push(c.idx - 1);
     }
     chosen.push(c.idx);
-    picks.push({ idx: c.idx, kind: c.kind, useAltVariant: c.useAlt });
+    const pick = drawLocalGesture(cands, k, modes, localDraw(seed, c.idx, BORROW_KIND.NONE, style, isMinor));
+    picks.push({ idx: pick.idx, kind: pick.kind, useAltVariant: pick.useAlt });
   }
 
   return picks;

@@ -19,7 +19,7 @@ import {
   type TonicizeSlotInfo,
 } from './tonicizePlanner';
 import { buildSectionPlan, playedSectionPlan } from './sectionPlan';
-import { chooseSeam, type SeamNote } from './seamPlanner';
+import { chooseSeam, type SeamDecision, type SeamNote } from './seamPlanner';
 import { BRIDGE_LABELS, sectionBars, sectionTexture, type Bridge, type LocalChord } from './sectionArrangement';
 import { planArrangement } from './arrangementPlan';
 import { resolveL1Band, snapshotInstrumentWhitelist } from './instrumentWhitelist';
@@ -38,7 +38,7 @@ export {
   type ResolvedDrumInstrument,
   type ResolvedPadInstrument,
 } from './instrumentWhitelist';
-import { H44_IDS, h44Score, h44Meta, h44Quality, h44Bass, h44FixedBassPc, h44Category, h44ScaleIntervals, isH44Template, type H44TemplateId } from './h44Catalog';
+import { H44_IDS, h44Score, h44Meta, h44Quality, h44Bass, h44FixedBassPc, h44Harmony, isH44Template, type H44TemplateId } from './h44Catalog';
 import {
   activeTonicization,
   buildScoreTonalContexts,
@@ -92,7 +92,7 @@ import {
   SONG_FORM_SKELETONS,
   type TemplateArrangementProfile,
 } from './songAssembler';
-import { closeNoteGates, MIDI_PPQN } from './midiNotes';
+import { closeNoteGates, COMP_RH_POCKET_MS, MIDI_PPQN } from './midiNotes';
 import {
   BassFeelMode,
   BpmAlignedPocketMetrics,
@@ -672,6 +672,7 @@ function preferFlatsForKey(keyRootPc: number): boolean {
 }
 
 interface ChordBlueprint {
+  bassPivot?: true;
   // This is the score's own borrowing, independent of any enclosing domain shift.
   writtenBorrowedFrom?: string;
   // A written obligation belongs to this transition. Replacement chords start without it.
@@ -805,29 +806,18 @@ const SCALE_MIXOLYDIAN_B6 = afeScaleMaskByName('Mixolydian b6');
 const SCALE_LYDIAN_DOM    = afeScaleMaskByName('Lydian Dominant');
 const SCALE_ALTERED       = afeScaleMaskByName('Altered');
 const SCALE_WH_DIM        = afeScaleMaskByName('Whole-Half Diminished');
-const SCALE_HW_DIM        = afeScaleMaskByName('Half-Whole Diminished');
 const SCALE_MELODIC_MIN   = afeScaleMaskByName('Melodic Minor');
 
 function writtenBlueprints(template: TemplateId, keyRootPc = 0): ChordBlueprint[] {
   if (isH44Template(template)) {
-    const slots = h44Score(template).slots;
+    const { slots, mode } = h44Score(template);
     return slots.map((slot, i) => {
       const quality = h44Quality(slot);
       const bass = h44Bass(slot, CHORD_QUALITY_REGISTRY[quality].intervals, keyRootPc, template);
       const label = [slot.borrowedFrom, slot.forcedScale, slot.appliedTarget && '→ ' + slot.appliedTarget.roman]
         .filter(Boolean).join(' · ') || slot.roman;
       const next = slots[(i + 1) % slots.length];
-      let category = h44Category(slot);
-      let chordScaleIntervals = h44ScaleIntervals(slot);
-      // H44 KB snapshot fixes (never hand-edit src/engine/kb/afe_source/progressions.json):
-      // - rnb_backdoor_8 #3 (A7#9) has P5+#9 -> requires Half-Whole Diminished (avoids 5-note fallback)
-      // - jazz_min_251_8 #7 (Ab7alt) lacks borrowedSource in upstream JSON -> passing_chromatic dominant
-      if (template === 'rnb_backdoor_8' && i === 3 && !chordScaleIntervals) {
-        chordScaleIntervals = SCALE_HW_DIM;
-      } else if (template === 'jazz_min_251_8' && i === 7 && category === 'diatonic') {
-        category = 'passing_chromatic';
-        if (!chordScaleIntervals) chordScaleIntervals = SCALE_ALTERED;
-      }
+      const { category, chordScaleIntervals } = h44Harmony(slot, mode);
       return {
         ...createChordBlueprint(0, template, slot.beats ?? 4, slot.rootOffset, bass, quality, slot.roman, label, category),
         fixedBassPc: h44FixedBassPc(slot, template), chordScaleIntervals,
@@ -850,7 +840,6 @@ function writtenBlueprints(template: TemplateId, keyRootPc = 0): ChordBlueprint[
       else if (template === 'pop_8_creep_sigh' && i === 1) chordScaleIntervals = SCALE_MIXOLYDIAN_B6;
       else if (template === 'lofi_4_dilla_slide' && i === 1) chordScaleIntervals = SCALE_DORIAN;
       else if (template === 'piano_8_ghibli_lydian' && i === 5) chordScaleIntervals = SCALE_WH_DIM;
-      else if (template === 'piano_8_minor_chromatic_sigh' && i === 5) chordScaleIntervals = SCALE_DORIAN;
       else if (template === 'jazz_8_minor_iv_line_cliche' && i === 1) chordScaleIntervals = SCALE_MELODIC_MIN;
       else if ((quality as ChordQualityId) === 'dom9_sh11' || (quality as ChordQualityId) === 'dom13_sh11') chordScaleIntervals = SCALE_LYDIAN_DOM;
       return {
@@ -1793,11 +1782,10 @@ function applyUnifiedLayer2Harmony(
         };
         plans[ci].pairTail = true;
       } else if (kind === BORROW_KIND.IV_TO_IV_FULL) {
-        if (style === 2 || style === 1) {
-          const isJazz = style === 1;
+        if (style === 2) {
           plans[ci] = {
             c0: { dur: dur - 2, relRoot: 5, relBass: 5, qualityId: 'm9', roman: 'iv9', fnLabel: '后门小四级延续', category: 'modal_interchange', scaleMask: SCALE_DORIAN, energyLift: 0.02, reason: '借调：承接大四级转小四级 iv9 进入后门进行', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'backdoor_cadence', source: 'M2_borrow' } },
-            c1: { dur: 2, relRoot: 10, relBass: 10, qualityId: backdoorDominant(style), roman: isJazz ? 'bVII9#11' : 'bVII13', fnLabel: '后门降七回主', category: 'modal_interchange', scaleMask: SCALE_LYDIAN_DOM, energyLift: 0.04, reason: '借调：后门降七属和弦柔和回主', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'backdoor_cadence', source: 'M2_borrow' } },
+            c1: { dur: 2, relRoot: 10, relBass: 10, qualityId: backdoorDominant(style), roman: 'bVII13', fnLabel: '后门降七回主', category: 'modal_interchange', scaleMask: SCALE_LYDIAN_DOM, energyLift: 0.04, reason: '借调：后门降七属和弦柔和回主', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'backdoor_cadence', source: 'M2_borrow' } },
             resolveTarget: 0,
           };
         } else {
@@ -1833,11 +1821,6 @@ function applyUnifiedLayer2Harmony(
         plans[ci] = {
           c0: { dur, relRoot: 3, relBass: 3, qualityId: 'maj9', roman: 'bIIImaj9', fnLabel: '降三级半音三度借用', category: 'modal_interchange', scaleMask: SCALE_LYDIAN, energyLift: 0.03, reason: '借调（半音三度）：以明亮的 bIIImaj9 衔接下属四级', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
           resolveTarget: 5,
-        };
-      } else if (kind === BORROW_KIND.SHORT_LOOP_IV) {
-        plans[ci] = {
-          c0: { dur, relRoot: 5, relBass: 5, qualityId: 'm9', roman: 'iv9', fnLabel: '小四级借用', category: 'modal_interchange', scaleMask: SCALE_DORIAN, energyLift: 0.02, reason: '借调：以同主小调 iv9 替代大四级', harmonyStep: 2, step2Module: 'M2_borrow', tonalOp: { kind: 'local_color', color: 'borrowed_chord', source: 'M2_borrow' } },
-          resolveTarget: -1,
         };
       } else if (kind === BORROW_KIND.DORIAN_IV || kind === BORROW_KIND.PARALLEL_IV_MAJ) {
         if (kind === BORROW_KIND.PARALLEL_IV_MAJ) {
@@ -2144,11 +2127,8 @@ function applyUnifiedLayer2Harmony(
         const cur = slots[i].chord;
         const curMinor = isMinorQualityIntervals(cur.intervals);
         const hasThird = hasIntervalMod12(cur.intervals, 3) || hasIntervalMod12(cur.intervals, 4);
-        const canUpgradeSus =
-          !hasThird &&
-          !curMinor &&
-          cur.qualityId === 'sus2' &&
-          !hasDominant7Intervals(cur.intervals);
+        const canUpgradeSus = !hasThird && hasIntervalMod12(cur.intervals, 2) &&
+          hasIntervalMod12(cur.intervals, 7) && !hasIntervalMod12(cur.intervals, 5);
         if (!hasThird && !canUpgradeSus) continue;
         const invBass = (cur.relRoot + (curMinor ? 3 : 4)) % 12;
         const prevB = relativeBass(slots[i - 1].chord, config.keyRootPc);
@@ -2216,10 +2196,15 @@ function seamDominant(style: number, minor: boolean, prev: ChordBlueprint, tail:
   return {root, bass: inverted ? (root + 4) % 12 : root, quality: dom.qualityId, scale: dom.scaleMask};
 }
 
+interface BridgePlan {
+  keepBar1Flags: boolean[];
+  pivot?: { section: number; decision: SeamDecision };
+}
+
 // Step 3 runs once on the completed bodies. Only a changed ending can add a
 // slot. The cursor always skips the insertion and the following entrance.
 function connectPhrases(score: ChordBlueprint[], config: GeneratorConfig, mask: number,
-  style: number, minor: boolean, palette?: SongPalette) {
+  style: number, minor: boolean, palette?: SongPalette, pivot?: BridgePlan['pivot']) {
   let lastChorus: Bridge | undefined;
   const sections = palette?.sections;
   let end = 0;
@@ -2245,7 +2230,9 @@ function connectPhrases(score: ChordBlueprint[], config: GeneratorConfig, mask: 
     const head = score[next];
     const ahead = (n: number) => !section || score[next + n]?.cycleIndex === index + 1 ? score[next + n] : undefined;
     const buildup = section?.seam === 'buildup';
-    const decision = chooseSeam({
+    // A pivot is part of the selected shift. A repeated chorus may decline
+    // an optional variation, but cannot discard the way back to the home key.
+    const decision = pivot?.section === index ? pivot.decision : chooseSeam({
       prev, tail, head, second: ahead(1), third: ahead(2), style, minor, mask, buildup, nextRole,
       hasBackdoor, hasAeolian, tailColor: tailTag?.kind === 'local_color' ? tailTag.color : 'none',
       loop: !section, seed: (config.seed ^ Math.imul(index + 1, 0x9e3779b9)) >>> 0,
@@ -2314,6 +2301,7 @@ function connectPhrases(score: ChordBlueprint[], config: GeneratorConfig, mask: 
     if (whole) score[end - 1] = finish;
     else {
       const downbeat = first ? make(first, true) : {...tail, durationBeats: 2, sectionEnergy: energy(buildup ? 0.08 : 0)};
+      if (pivot?.section === index) downbeat.bassPivot = true;
       score.splice(end - 1, 1, downbeat, finish);
       ++end;
     }
@@ -2381,10 +2369,10 @@ function planSongModalInterchange(
   seed: number,
   mask: number,
   keyRootPc: number
-): boolean[] {
+): BridgePlan {
   const keepBar1Flags = new Array<boolean>(sections.length).fill(false);
   const styleIdx = STYLE_TO_INDEX[style];
-  if ((mask & HARMONY_L2_BORROW) === 0 || styleIdx === 0) return keepBar1Flags;
+  if ((mask & HARMONY_L2_BORROW) === 0 || styleIdx === 0) return {keepBar1Flags};
 
   let cIdx = -1;
   for (let i = 1; i < sections.length - 1; i++) {
@@ -2396,7 +2384,7 @@ function planSongModalInterchange(
       }
     }
   }
-  if (cIdx < 0) return keepBar1Flags;
+  if (cIdx < 0) return {keepBar1Flags};
 
   const toSummary = (ch: ChordBlueprint): BorrowChordSummary => {
     const effBass =
@@ -2417,7 +2405,7 @@ function planSongModalInterchange(
   const prevSecBars = raw[cIdx - 1];
   const bridgeBars = raw[cIdx];
   const nextSecBars = raw[cIdx + 1];
-  if (!prevSecBars?.length || !bridgeBars?.length || !nextSecBars?.length) return keepBar1Flags;
+  if (!prevSecBars?.length || !bridgeBars?.length || !nextSecBars?.length) return {keepBar1Flags};
 
   const prevTailCh = prevSecBars[prevSecBars.length - 1].at(-1)!;
   const bridgeHeadCh = bridgeBars[0][0];
@@ -2443,6 +2431,30 @@ function planSongModalInterchange(
   const tier = classifyTemplateHarmonyTier(bridge.template);
   const axisTierCode: 0 | 1 | 2 = tier === 'diatonic' ? 0 : tier === 'tonicize_only' ? 1 : 2;
 
+  // There is exactly one transposition whose direct bass exit spans a
+  // tritone. Ask M3 to plan both legs before allowing M2 to score that shift.
+  const tail = toSummary(bridgeTailCh), head = toSummary(nextHeadCh);
+  const shift = (head.relBass - tail.relBass + 6 + 12) % 12;
+  const previous = bridgeBars.at(-2)?.at(-1);
+  let pivot: SeamDecision | undefined;
+  if (shift && previous && bridge.seam !== 'none' && (mask & HARMONY_L2_CONNECTOR) &&
+      tail.durationHalfBeats === 8 && (hasDominant7Intervals(tail.intervals) || hasDom7SusIntervals(tail.intervals))) {
+    const shifted = (ch: ChordBlueprint): ChordBlueprint => ({
+      ...ch, relRoot: (ch.relRoot + shift) % 12, relBass: (toSummary(ch).relBass + shift) % 12,
+      modalShiftSemitones: shift, step2Module: 'M2_borrow',
+    });
+    const prev = shifted(previous), last = shifted(bridgeTailCh);
+    const arrival = { ...nextHeadCh, relBass: head.relBass };
+    const [,second,third] = nextSecBars.slice(0, 3).flat();
+    pivot = chooseSeam({
+      prev, tail: last, head: arrival, second, third, style: styleIdx, minor: isMinor, mask,
+      buildup: bridge.seam === 'buildup', nextRole: sections[cIdx + 1].slotRef, loop: false,
+      hasBackdoor: false, hasAeolian: false, tailColor: 'none', seed, key: keyRootPc,
+      register: GROOVE_MODE_META[style].contract.bassRegisterMidi,
+      targetDominant: repeated => seamDominant(styleIdx, isMinor, prev, last, arrival, repeated),
+      backdoor: backdoorDominant(styleIdx), intervals: id => CHORD_QUALITY_REGISTRY[id].intervals,
+    });
+  }
   const decision = chooseDomainShift({
     style: styleIdx,
     isMinor,
@@ -2455,11 +2467,12 @@ function planSongModalInterchange(
     bridgeSecond: secSum,
     bridgeBar4: bridgeBar4Ch ? toSummary(bridgeBar4Ch) : null,
     bridgeBar5: bridgeBar5Ch ? toSummary(bridgeBar5Ch) : null,
-    bridgeTail: toSummary(bridgeTailCh),
-    nextHead: toSummary(nextHeadCh),
+    bridgeTail: tail, nextHead: head,
+    pivot: pivot && { shift, root: pivot.last.root, bass: pivot.last.bass,
+      intervals: CHORD_QUALITY_REGISTRY[pivot.last.quality].intervals },
   });
 
-  if (decision.shift === 0) return keepBar1Flags;
+  if (decision.shift === 0) return {keepBar1Flags};
 
   const domainLabel = formatModalDomainLabel(keyRootPc, decision.shift, isMinor);
   bridge.borrowScope = decision.phraseCut ? BorrowScope.Phrase : BorrowScope.Section;
@@ -2468,7 +2481,7 @@ function planSongModalInterchange(
   bridge.modalSustainFromPrev = false;
   bridge.modalDomainLabel = domainLabel;
   keepBar1Flags[cIdx] = decision.keepBar1;
-  return keepBar1Flags;
+  return { keepBar1Flags, pivot: pivot && decision.shift === shift ? { section: cIdx, decision: pivot } : undefined };
 }
 
 function assembleSongProgressionBlueprints(config: GeneratorConfig, mask: number, minor: boolean) {
@@ -2532,7 +2545,7 @@ function assembleSongProgressionBlueprints(config: GeneratorConfig, mask: number
   });
 
   // Plan M2.2/M2.3 borrowing (Bridge-only, boundary-scored with stepwise-bass keepBar1 guard) BEFORE Step 3 targets are resolved
-  const secKeepBar1 = planSongModalInterchange(sections, raw, style, minor, config.seed, mask, config.keyRootPc);
+  const { keepBar1Flags: secKeepBar1, pivot } = planSongModalInterchange(sections, raw, style, minor, config.seed, mask, config.keyRootPc);
   const secShifts = sections.map(sec => sec.modalShiftSemitones ?? 0);
   const secEntryShifts = sections.map((_, idx) => (secKeepBar1[idx] || sections[idx].borrowScope === BorrowScope.Phrase ? 0 : secShifts[idx]));
 
@@ -2726,7 +2739,7 @@ function assembleSongProgressionBlueprints(config: GeneratorConfig, mask: number
     blueprints.push(...secChords);
   }
   if (mask & HARMONY_L2_CONNECTOR) {
-    connectPhrases(blueprints, config, mask, STYLE_TO_INDEX[style], minor, palette);
+    connectPhrases(blueprints, config, mask, STYLE_TO_INDEX[style], minor, palette, pivot);
   }
   return { blueprints, palette };
 }
@@ -2781,7 +2794,7 @@ export function resolveBpmAlignedPocketOffsets(
 
   const rawSnare = contract.snareBackbeatLaybackBeats ?? 0;
   const rawHat = contract.hatOffsetBeats ?? 0;
-  const rhLaybackMs = clampSignedMs(contract.rhLaybackBeats, 28);
+  const rhLaybackMs = clampSignedMs(contract.rhLaybackBeats, COMP_RH_POCKET_MS);
   const snareLaybackMs = clampSignedMs(rawSnare, 18);
   const hatOffsetMs = clampSignedMs(rawHat, 22);
   const bassPocketMs = clampSignedMs(contract.bassPocketOffsetBeats, 12);
@@ -3152,7 +3165,6 @@ export function createArrangementPlan(config: GeneratorConfig) {
 
     const chord: ChordEvent = {
       id: `ch-${idx}`,
-      directive: directives?.[Math.floor(currentBeat / 4)],
       compTexture: songPalette && directives && config.autoSectionArrangement !== false
         ? sectionTexture(songPalette.style, config.groove, directives[Math.floor(currentBeat/4)].tier) : undefined,
       sectionEnergy: bp.sectionEnergy,
@@ -3178,6 +3190,7 @@ export function createArrangementPlan(config: GeneratorConfig) {
       mutationReason: bp.mutationReason,
       modalShiftSemitones: bp.modalShiftSemitones,
       modalDomainLabel: bp.modalDomainLabel,
+      ...(bp.bassPivot && { bassPivot: bp.bassPivot }),
     };
 
     score.push(chord);
@@ -3220,11 +3233,8 @@ export function createArrangementPlan(config: GeneratorConfig) {
 export function performArrangement(score: ReturnType<typeof generateArrangementScore>): ProgressionResult {
   const { plan, drumScore, bassScore, comp, phrased, fillBars, padScore } = score;
   const { config, contract, instruments, songPalette, totalBars, totalBeats: currentBeat } = plan;
-  const activeGroove = config.groove;
-  const fillBarsSet = new Set(fillBars);
   const project = (grid: number) => warpBeatByGrooveContract(grid, 'HARMONY', contract, false, config.tempoBpm);
   const chords = score.chords.map((ch, i) => {
-    if (!ch.timing) return { ...ch };
     const beatStart = project(ch.timing.gridStart);
     const end = i+1 < plan.slots.length ? project(plan.slots[i+1].timing.gridStart) : currentBeat;
     return { ...ch, beatStart, durationBeats: end - beatStart };
@@ -3237,11 +3247,7 @@ export function performArrangement(score: ReturnType<typeof generateArrangementS
   const cleanBassNotes = closeNoteGates(bassNotes, () => 0, currentBeat, 1, config.tempoBpm);
   const pianoClock = (grid: number, piano: number) =>
     warpBeatByGrooveContract(grid, piano ? 'RH' : 'HARMONY', contract, !!piano, config.tempoBpm);
-  let phrasedNotes = performComp(phrased.notes, pianoClock, config.tempoBpm);
-  const passingStarts = new Map<string, number>();
-  for (const n of phrasedNotes) {
-    if (n.articulation === 'passing' && !passingStarts.has(n.chordId)) passingStarts.set(n.chordId, n.startBeat);
-  }
+  let phrasedNotes = performComp(phrased.notes, pianoClock, config.tempoBpm, contract.humanizeMaxBeats);
   const stops = new Map<string, { cut: number; end: number }>();
   for (const { harmony, release } of plan.slots) {
     if (!release.stopBar) continue;
@@ -3260,8 +3266,7 @@ export function performArrangement(score: ReturnType<typeof generateArrangementS
     });
   }
   const cleanNotes = closeNoteGates(phrasedNotes, n => n.midi, currentBeat, 1, config.tempoBpm);
-  const pedals = generatePedalsForTexture(chords, activeGroove, contract,
-    fillBarsSet, { notes: cleanNotes, passingStarts, slots: plan.slots, project });
+  const pedals = generatePedalsForTexture(chords, config.groove, { notes: cleanNotes, slots: plan.slots, project });
 
   const padRes = performPadScore(padScore, project, cleanBassNotes, cleanNotes, config.tempoBpm);
   const { padNotes, padCcEvents, padModeLabel, activePadEnabled } = padRes;

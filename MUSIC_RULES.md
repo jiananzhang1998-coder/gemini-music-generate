@@ -4,6 +4,7 @@
 >
 > **音色白名单和副歌起伏找 L1b，和声找 L2，乐手和织体找 L3，演奏听感找 L4。**
 > 先用同一种子找到最早出现偏差的那一层。每条音乐规则只让一处做决定，后续各层读取它的结果。
+> **禁止补丁叠补丁与规则嵌套**：发现缺陷先理顺该层数据结构与主流程、清理被取代的旧分支，再补行为级测试验真实演奏形态（不得只靠静态表或弱指标放行）。
 
 > 🔴 **移植前必查**　[预检、样本与交接包](docs/AFE_PREFLIGHT.md) · [两道接线契约](docs/AURAFLOW_MIGRATION_BOUNDARY.md) · 本地运行 `npm run preflight`。
 
@@ -19,7 +20,7 @@
 | 改某个 Groove 可用的乐器，替换默认电钢、Bass、鼓组或 PAD 音色 | [四轨音色白名单](src/engine/instrumentWhitelist.ts) 和架构图 L1b 的候选与下发结果 | **L1b** 维护候选与能力，L3 按已选乐器写谱，L4 执行 MIDI |
 | B2 没推起来，A2 没收回来，前奏太满，结尾谁留下 | 原始段落、每小节四轨指令、过门和收尾意图 | **L1b** [songAssembler.ts](src/engine/songAssembler.ts) 确定结构和连接，[sectionArrangement.ts](src/engine/sectionArrangement.ts) 的 `bodyBarDirector`、`arrangeParts`、`resolveSectionPadPlan` 决定层次 |
 | 和弦选择、转位低音、离调目标、借用、段尾解决不对 | 最终和声槽的根音、低音、音程、局部调域与解决义务 | **L2** [harmonyEngine.ts](src/engine/harmonyEngine.ts)、[和声规则](docs/HARMONY_V3_OVERLAY.md)、[seamPlanner.ts](src/engine/seamPlanner.ts) |
-| 指令写了，乐手没收到，或各轨在过门处互相撞 | 同一小节的执行计划、和声槽、进入与收音窗口 | **L3 入口** [arrangementPlan.ts](src/engine/arrangementPlan.ts) |
+| 指令写了，乐手没收到，或各轨在过门处互相撞 | 同一小节的执行计划、和声槽、进入与收音窗口 | **L3a** [合奏选择](src/engine/bandDirector.ts) 与 **L3b** [执行计划](src/engine/arrangementPlan.ts) |
 | 想新增钢琴切分、分解或滚奏，某个和弦弹漏了音 | 先对照织体的击点和手势，再查手型和声部连接 | **L3 Comp** [选谱](afe_comp/comp_plan.h)、[织体与配音](afe_comp/gemini_comp.c)、[衔接](src/engine/compContinuity.ts) |
 | 鼓的律动松散，低音抢拍或漏跟 | 对照鼓行、底鼓网格、独踩、避让和低音入点 | **L3 Drum / Bass** [drumPerformer.ts](src/engine/drumPerformer.ts)、[bassPattern.ts](src/engine/bassPattern.ts)、[bassPadEngine.ts](src/engine/bassPadEngine.ts) |
 | PAD 挡住钢琴，低音区浑浊 | 查已写的 Comp、Bass 和 PAD 的实际重叠 | **L3 PAD** [padEngine.ts](src/engine/padEngine.ts)。若要改变哪一段加入，回 L1b |
@@ -50,7 +51,9 @@ L1b  四轨白名单与音色、曲式、段落复现、每小节的乐队层次
  ↓
 L2   最终和声时间轴、指定低音、调域、解决与避音
  ↓
-L3   ArrangementPlan 把指令落实到同一个直拍网格
+L3a  按 Groove、段落衔接和真实和声决定乐句合奏方式
+ ↓
+L3b  ArrangementPlan 冻结网格、执行谱、进出与收音窗口
      Drum 依据鼓谱和共享网格写击点
      Bass 依据同一底鼓网格、低音与进入窗口写音符
      Comp 依据钢琴织体、最终和声与已写 Bass 配音
@@ -59,13 +62,13 @@ L3   ArrangementPlan 把指令落实到同一个直拍网格
 L4   投影一次摇摆、力度、门控、踏板及控制器 → MIDI / Web
 ```
 
-乐手共享时间、和弦和让位规则。需要实际音高时，后写的轨读取先写的轨。鼓和 Bass 共读直拍底鼓网格，无需反推已加摇摆的鼓击。PAD 关闭或无安全音位时，鼓、Bass、Comp 和钢琴踏板都应保持原样。分块执行见 [arrangementBlocks.ts](src/engine/arrangementBlocks.ts)。
+乐手共享时间、和弦和让位规则。需要实际音高时，后写的轨读取先写的轨。鼓和 Bass 共读直拍底鼓网格，无需反推已加摇摆的鼓击。PAD 关闭或无安全音位时，鼓、Bass、Comp 和钢琴踏板都应保持原样。若选中渐强但此时 PAD 关闭或段落禁止铺底，执行谱记为自然延续，保留鼓的留白，不重抽过门。分块执行见 [arrangementBlocks.ts](src/engine/arrangementBlocks.ts)。
 
 | 检查位置 | 能回答的问题 |
 |---|---|
 | `plan.instruments` | 每轨候选、最终音色和乐器能力。先查这里，再对照 SMF Program Change |
 | `plan.songPalette.sections[].directives[]` | L1b 原来要求什么。整曲指令只读，`parts` 记录轻鼓、Bass 档、钢琴独奏和轻量手型、连接许可、PAD 层次 |
-| `plan.bars[bar - 1]` | 实际执行什么。看 `drum / drumSparse / fill / kickGrid / bassRestMask / comp / pad`。原始过门请求可能因关鼓或关过门而不执行 |
+| `plan.bars[bar - 1]` | 实际执行什么。看 `cue / bassFill / drum / drumSparse / fill / kickGrid / bassRestMask / comp / pad`。原始过门请求可能因关鼓或关过门而不执行 |
 | `plan.slots[i]` | 对应哪个和弦。看 `harmony / avoidMask / timing / bass / bassSparse / attackOnce / release / padCutTick`。小节可能有多个槽，提前入音仍归目标槽 |
 | `score` | 检查直拍的 `drumScore.hits`、`bassScore.bassNotes`、`phrased.notes`、`padScore.notes` |
 | `song` | 对照实奏与导出。预定出声看 `plan.structure`，实际出声看 `song.sectionPlan`。二者允许因避让不同 |
@@ -86,6 +89,7 @@ const sections = plan.songPalette.sections
 const requests = sections.flatMap(s => s.directives)
 console.table(plan.bars.map(b => ({
   bar: b.bar, section: sections[b.section].profile,
+  cue: b.cue, bassFill: b.bassFill,
   requested: requests[b.bar - 1].drum, drum: b.drum, light: b.drumSparse,
   bass: requests[b.bar - 1].parts.bass, role: b.comp.role,
   pattern: b.comp.pattern, solo: b.comp.use === 2,
@@ -96,12 +100,26 @@ console.table(plan.bars.map(b => ({
 
 `requested` 是原始鼓模式，`drum` 是执行计划中的鼓模式。Bass 列显示编配档位，具体某槽能否进入还要看 `slot.bass`。L1b 的 `directive.energy` 是编曲起伏，L2 的 `harmony.sectionEnergy` 可含连接和弦的局部增量。只想改配器时不要用局部增量重新决定全段进退。
 
-## v1 的音乐选择
+### 调整钢琴织体时先看哪一处
+
+**[L3 织体与双手分工](afe_comp/AURAFLOW_COMP_INTEGRATION_SPEC.md#l3-织体与双手分工)** 说明每个字段及其行为测试。查问题时先对照同一小节的 `bar.comp.pattern`、`use` 和 `resolvedPattern`，分别代表基础谱、用途和执行谱。
+
+| 要调整的听感 | 修改位置 | 回放时检查 |
+|---|---|---|
+| 何时让钢琴独奏 | L1b 的 `parts.compSolo` 和 L3a 的 `soloComp` | 普通静鼓、独奏桥段和过门是否各自遵守指令 |
+| 独奏时保留哪份谱 | L3 目录中的 `solo_policy` 与 `drums_off_id` | 自洽谱逐击保留，稀疏谱切到已登记的伴随谱 |
+| 钟摆、分解、双音、左手拱形 | L3 的 `GA_EV`、`lh_mode` 与双手步位实现 | 比较有无 Bass 的首低音、组内声数、相邻音高和换和弦短窗 |
+| 同一份谱在演奏时发干、重叠 | L4 的门控、踏板与微时间 | 同时核对直拍、实际 Note On/Off 和 CC64 |
+
+修改后运行 `python3 scripts/check-comp-portability.py` 及下方门禁。先听 #5 第 13 小节的左手、#828 的无鼓前奏、#977 第 9–11 小节的钟摆和 #16 第 5–7 小节的电钢答句。
+
+## 合奏与乐句选择
 
 - **主题复现**。同一角色复用基础谱。先从配器、手型厚度和已有过门做变化。需要新节奏时先增加明确的织体词汇，再由 L1b 指定何时使用。
+- **乐句**。按段内位置数四小节，十二小节蓝调在第 4、8 小节接句，第 12 小节收段。看 `cue` 区分自然延续、鼓与低音对话、钢琴独奏和其他动作。先核实真实音符，再看过门编号。独踩与跟鼓掩码在选择贝斯句型前生效。
 - **简洁档**。L1b 按小节分配层次。B2、A3、紧凑曲式的 B，以及 A2、B1、十二小节 B 的后段允许展开。保留鼓的基本细分和织体击点。Jazz 在 A1 后允许完整低音。改简洁程度只改分配策略，乐手不再各自按全局开关减一次。
 - **钢琴**。织体决定何时弹、怎么弹。和弦决定可以用哪些音，配音器在音域和 Bass 约束下选择具体琴键。保留谱内手势与换和弦续接。额外的短连接仅限获准的常规 Pop 和 Ballad 基础谱，范围见 `COMP_CONNECT_PATTERNS`。手动指定谱、窄音域、独奏和过门不加这类连接。持续时间长本身不构成补音许可。
-- **静鼓与尾奏**。`tacet` 仅描述鼓。段落指令另行决定 Bass 退出和钢琴独奏。普通乐队前尾奏静鼓时保留原角色，C 段和 PianoSong 静鼓可用独奏谱。保留 `button` 两小节一次落键及延留。段尾有 `dropOnSplit` 意图且 L2 确实写成两拍加两拍时，执行副本才落实抽鼓。
+- **静鼓与尾奏**。`tacet` 仅描述鼓。段落指令另行决定 Bass 退出和钢琴独奏。普通乐队前尾奏静鼓时保留原角色，C 段和 PianoSong 静鼓可用独奏谱。保留 `button` 两小节一次落键及延留。手动关鼓时正文和单模板启用独奏策略，前尾奏和手动锁谱保留原有分工。推进段尾经 L2 确认两拍加两拍后，L3a 才能安排第三拍齐停。
 - **PAD**。音色获配、段落允许、实际能安全发声是三个条件。简洁档在原计划允许的 C、B2、A3 或紧凑 B 中最多单声部铺底。优先错开、提前收音或休止。保留已有单声部在相邻目标音之间的级进衔接。不得倒逼钢琴删音，也不自动写独立副旋律。
 
 ## 三个常见改法
@@ -120,10 +138,11 @@ console.table(plan.bars.map(b => ({
 4. 在仓库根目录运行以下检查。156 表示连续种子 1–156，覆盖原审计种子。它与 100 首听感复核分开统计。
 
 ```sh
-bun test src/engine/ensembleContract.test.ts src/engine/sectionArrangement.test.ts
+bun test src/engine/bandDirector.test.ts src/engine/ensembleContract.test.ts src/engine/sectionArrangement.test.ts
 bun scripts/verify-engine-audit.ts 156
 bun scripts/verify-engine-audit.ts 156 --pad-on
 bun scripts/verify-engine-audit.ts 156 --fills-off
+bun scripts/verify-engine-audit.ts 156 --drums-off
 bun scripts/audit-native-stream.ts 156 --matrix
 bun test --max-concurrency 1
 npm run lint

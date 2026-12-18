@@ -390,7 +390,7 @@ test('PAD pedal shifts anchor to authored Layer-1 modal domain 5th on So What ba
     fillKinds: [],
     sections: [{
       cycleIndex: 0, slotRef: 'C', label: 'C', profile: 'C',
-      bars: 8, energy: 0.8, template: 'jazz_8_modal_so_what', directives: [], seam: 'none',
+      bars: 8, energy: 0.8, template: 'jazz_8_modal_so_what', sectionMood: 'groove', directives: [], seam: 'none',
     }],
   });
   // Bars 1-4 (Home C Aeolian): G4 (67) -> Bars 5-6 (authored C# Dorian): Ab4 (68) -> Bars 7-8 (Home): G4 (67)
@@ -422,7 +422,7 @@ test('PAD highlights borrowed color tones on +0 localBorrow and keeps bloom fait
     fillKinds: [],
     sections: [{
       cycleIndex: 0, slotRef: 'C', label: 'C', profile: 'C',
-      bars: 8, energy: 0.8, template: 'rnb_backdoor_8', directives: [], seam: 'none',
+      bars: 8, energy: 0.8, template: 'rnb_backdoor_8', sectionMood: 'groove', directives: [], seam: 'none',
     }],
   });
   // Fm9 (ch-4) picks borrowed Eb4 (63), Bb13 (ch-5) picks borrowed Ab4 (68), Cmaj9 (ch-6) resolves semitone down to G4 (67)
@@ -446,7 +446,7 @@ test('PAD highlights borrowed color tones on +0 localBorrow and keeps bloom fait
     fillKinds: [],
     sections: [{
       cycleIndex: 0, slotRef: 'B', label: 'B1', profile: 'B1',
-      bars: 8, energy: 0.8, template: 'rnb_backdoor_8', directives: [], seam: 'none',
+      bars: 8, energy: 0.8, template: 'rnb_backdoor_8', sectionMood: 'groove', directives: [], seam: 'none',
     }],
   });
   for (const idx of [4, 5]) {

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { H44_IDS, h44Score } from '../src/engine/h44Catalog';
+import { H44_IDS, h44Score, h44ScaleIntervals } from '../src/engine/h44Catalog';
 import {
   AFE_CHTY_COUNT,
   AFE_H44_PROTOTYPES,
@@ -33,6 +33,9 @@ if (upstreamCore) {
 
 let total = 0;
 let resolutions = 0, targets = 0;
+// Keep the two existing workbench interpretations auditable. The raw slot
+// comparison below must still detect any edit to the copied forced scale.
+const interpreted: string[] = [];
 const config = resolveSeedToConfig(1);
 for (const id of H44_IDS) {
   const original = afeH44PrototypeById(id);
@@ -50,7 +53,17 @@ for (const id of H44_IDS) {
   for (let j = 0; j < blueprints.length; j++) {
     const c = blueprints[j];
     const origSlot: AfeH44ProgressionSlot = original.slots[j];
-    const expectedMask = origSlot.forcedScale ? afeScaleMaskByName(origSlot.forcedScale) : 0;
+    const writtenMask = origSlot.forcedScale ? afeScaleMaskByName(origSlot.forcedScale) : 0;
+    assert.equal(h44ScaleIntervals(h44Score(id).slots[j]), writtenMask, id + ' written scale');
+    const expectedMask: number = writtenMask || (origSlot.borrowedSource === 'chromatic_color' && origSlot.type === '7#9'
+      ? afeScaleMaskByName('Half-Whole Diminished')
+      : original.mode === 'Minor' && origSlot.scaleDegree === 6 && origSlot.type === '7alt' && !origSlot.borrowedSource
+        ? afeScaleMaskByName('Altered') : 0);
+    if (expectedMask !== writtenMask) {
+      interpreted.push(id + '/' + (j+1));
+      assert.equal(c.category, 'passing_chromatic');
+      assert.equal(slots[j].harmony.chordScaleIntervals, expectedMask);
+    }
     assert.deepEqual(
       [c.roman, c.relRoot, c.intervals, c.durationBeats, c.chordScaleIntervals],
       [origSlot.roman, origSlot.rootOffset, afeChordTypeIntervals(origSlot.type), origSlot.beats ?? 4, expectedMask],
@@ -69,6 +82,7 @@ for (const id of H44_IDS) {
   }
 }
 
+assert.deepEqual(interpreted.sort(), ['jazz_min_251_8/8', 'rnb_backdoor_8/4']);
 console.log(
   `Verified ${H44_IDS.length} active H44 templates (${total} slots, ${resolutions} resolution flags, ${targets} applied targets) against copied AFE KB (${AFE_H44_PROTOTYPES.length} total prototypes, CHTY ${AFE_CHTY_COUNT}).`
 );

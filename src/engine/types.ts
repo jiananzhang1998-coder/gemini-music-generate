@@ -141,8 +141,8 @@ export interface GrooveContract {
     pickupBars: readonly number[];
     pickupBeats: number;
     bassEntry: 'with_piano' | 'written_beat';
-    /** Move an eligible mid-bar change from beat 3 to 3&. */
-    delayHalfBar: boolean;
+    /** On an eligible 3&, the band can move together or Comp can answer the bass. */
+    halfBarDelay: 'none' | 'band' | 'after_bass';
   };
   grid: GrooveGridMode;
   swingRatio: number;     // 0.50 = straight, 0.54..0.6667 = AFE 2.0 8th/16th swing
@@ -160,7 +160,7 @@ export interface GrooveContract {
   drum_only_kick_mask: number;    // Canonical 16-step bitmask for drummer-only kick hits (Bass MUST NOT double)
   drum_only_kick_mask_a: number;  // Odd-bar 16-step bitmask for drummer-only kick hits
   drum_only_kick_mask_b: number;  // Even-bar 16-step bitmask for drummer-only kick hits
-  bassRegisterMidi: [number, number]; // Bass anchors and non-Walking lines 33..47. Jazz 4-Feel can walk up to 55.
+  bassRegisterMidi: [number, number]; // Anchors and ordinary answers 33..47. Short octave accents reach 52, Jazz 4-Feel walks to 55.
   compAvoidBeats: number[]; // Backbeat/breath zones where COMP RH leaves space
   fillArchetype: FillArchetypeId; // Bar-4 -> Bar-5 drum fill archetype
   fillStartBeat: number; // Beat in Bar 4 where turnaround seam begins (3.0)
@@ -331,7 +331,8 @@ export interface ChordEvent {
   timing?: {
     scoreStart: number;
     scoreDuration: number;
-    gridStart: number; // straight grid before swing and instrument pocket
+    gridStart: number; // harmonic boundary, before swing and instrument pocket
+    compGridStart: number; // first permitted Comp attack, never extends the previous harmony
     bassGridStart: number;
   };
   symbol: string; // e.g. "Fmaj7", "E7/Ab", "Fm6"
@@ -347,6 +348,7 @@ export interface ChordEvent {
   step2Module?: HarmonyStep2Module; // 最后改写该槽的模块
   borrowScope?: BorrowScope; // M1/M3 叠加后仍保留 M2.2 或 M2.3 的调域
   compGuide?: number; // low nibble = desired interval, bit 4 = approach from one semitone above
+  bassPivot?: true; // Hold this root on the groove pulses, then step to the new dominant.
   bassDirection?: -1 | 1; // M3 middle slot. Jointly voice the three bass roots in range.
   mutationReason?: string; // explanation of why this chord was inserted/mutated
   // AFE Contract 1 downstream stickers (供 H44 assemble / Direct 主旋律 / 15 键接管 / audit 识别局部调与功能)
@@ -386,6 +388,7 @@ export interface TrackInstrumentWhitelist {
 export type BassNoteRole =
   | 'root'
   | 'fifth'
+  | 'octave'
   | 'walking_step'
   | 'pickup_4a'
   | 'pedal';
@@ -524,15 +527,20 @@ export interface BarParts {
   readonly allowPassing: boolean;
   readonly pad: Readonly<{ tier: 0 | 1 | 2 | 3; swell: 0 | 1 | 2 | 3; cutBeforeFill: boolean }>;
 }
-export interface BarDirective {
-  parts?: BarParts; // Present on assembled songs. Standalone scores have no director.
-  dropOnSplit?: boolean; // Conditional end-of-section cue, resolved against the final L2 slots.
+export type SectionMood = 'intro' | 'intimate' | 'sparse' | 'groove' | 'lift' | 'climax' | 'taper';
+// Host-only Comp execution mode. The two-bar hold bypasses the GA_* pattern API.
+export const COMP_BUTTON = 3;
+
+export interface SectionBarIntent {
+  parts?: BarParts;
   drum: DrumMode;
   tier: CompTier;
   energy: number;
-  fill: 0 | 1 | 2;
   entry: boolean;
   hold?: 0 | 1 | 2; // Button attack, then its second bar of ringing keys.
+}
+export interface BarDirective extends SectionBarIntent {
+  fill: 0 | 1 | 2;
   approach?: boolean;
   bridgeBar?: boolean;
 }
@@ -544,7 +552,8 @@ export interface SongSection {
   bars: number;
   energy: number;
   profile: string;
-  directives: BarDirective[];
+  sectionMood: SectionMood; // Opening of this section, independent of performance switches.
+  directives: SectionBarIntent[];
   seam: 'none' | 'gentle' | 'buildup';
   bridge?: string;
   borrowScope?: BorrowScope; // 最终段内采用的借用范围

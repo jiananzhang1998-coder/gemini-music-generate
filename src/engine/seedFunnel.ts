@@ -16,8 +16,9 @@ import {
   TEMPLATE_META,
   TEMPLATE_ORDER,
 } from './harmonyEngine';
-import { STYLE_FORM_OPTIONS, STYLES } from './sectionArrangement';
+import { INTRO_IDS, INTRO_WEIGHTS, OUTRO_IDS, OUTRO_WEIGHTS, STYLE_FORM_OPTIONS, STYLES } from './sectionArrangement';
 import { drawSongPalette, rolePoolsFor, type RolePools } from './songAssembler';
+import { isMinorTemplate } from './songForms';
 import type {
   DrumKitVariantIndex,
   DynamicArc,
@@ -278,6 +279,29 @@ export function nextFunnelSeedStart(currentSeed: number): number {
   return next === (currentSeed >>> 0) ? (next % 999999) + 1 : next;
 }
 
+// Rule out impossible source/edge locks once, before visiting any seeds.
+// B and C still depend on the actual preceding draws inside each palette.
+function hasCandidatePalette(inv: SeedInvariants): boolean {
+  const locked = inv.templateA ?? inv.templateB ?? inv.templateC;
+  if (!locked && !inv.introMode && !inv.outroMode) return true;
+  const minor = locked !== undefined && isMinorTemplate(locked);
+  if (locked && inv.songMinor !== undefined && inv.songMinor !== minor) return false;
+  return STYLES.some((style, i) => {
+    if (inv.style && inv.style !== style) return false;
+    if (inv.groove && (GROOVE_MODES.indexOf(inv.groove) >> 1) !== i) return false;
+    if (inv.introMode && !INTRO_WEIGHTS[i][INTRO_IDS.indexOf(inv.introMode)]) return false;
+    if (inv.outroMode && !OUTRO_WEIGHTS[i][OUTRO_IDS.indexOf(inv.outroMode)]) return false;
+    return STYLE_FORM_OPTIONS[style].some(({ id }) => {
+      if (inv.songForm && inv.songForm !== id) return false;
+      if (!locked) return true;
+      const pools = getCachedRolePools(style, minor, id);
+      return (!inv.templateA || pools.A.includes(inv.templateA)) &&
+        (!inv.templateB || pools.B.includes(inv.templateB)) &&
+        (!inv.templateC || pools.C.includes(inv.templateC));
+    });
+  });
+}
+
 /**
  * Constrained Seed Search (1:1 identical with C17 `find_seed_matching`):
  * - Phase 1 scans readable 6-digit seeds in `[1 .. 999,999]` (up to 65,536 steps, stride 7919, gcd=1)
@@ -288,8 +312,7 @@ export function findSeedMatching(
   startSeed: number,
   maxAttempts = 400_000
 ): number | null {
-  if (invariants.outroMode === 'none' ||
-      (invariants.songForm === 'cycle_arc' && invariants.templateB !== undefined)) return null;
+  if (!hasCandidatePalette(invariants)) return null;
   const base = startSeed >>> 0;
   const phase1 = Math.min(maxAttempts, 65_536);
   for (let k = 0; k < phase1; k++) {
@@ -315,6 +338,7 @@ const RELAX_ORDER: ReadonlyArray<keyof SeedInvariants> = [
   'popBKitProgram',
   'drumKitVariant',
   'songForm',
+  'textureComplexity',
   'keyRootPc',
   'groove',
   'songMinor',

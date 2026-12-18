@@ -5,10 +5,12 @@ import { afeScaleMaskByName } from './kb/afeKb';
 import { chooseSeam } from './seamPlanner';
 import { buildHarmonyLabProgression, HARMONY_LAB_EXAMPLES } from './harmonyLabCatalog';
 import { resolveSeedToConfig } from './seedFunnel';
+import { exportProgressionToMidiBytes } from './midiExport';
+import { midiTracks } from '../../tests/readMidi';
 import type { ChordEvent, ChordQualityId } from './types';
 
-const score = (seed: number, harmonyL2Mask = 7) =>
-  createArrangementPlan({ ...resolveSeedToConfig(seed), harmonyL2Mask }).slots.map(s => s.harmony);
+const score = (seed: number, harmonyL2Mask = 7, ov: Record<string, unknown> = {}) =>
+  createArrangementPlan({ ...resolveSeedToConfig(seed), ...ov, harmonyL2Mask }).slots.map(s => s.harmony);
 const shape = (c: ChordEvent) => [c.rootPc, c.bassPc, c.qualityId, c.timing?.scoreDuration ?? c.durationBeats];
 
 test('M3 keeps written ii–V pairs, deceptive cadences, parallel roots and the next phrase’s ii–V–I', () => {
@@ -22,13 +24,13 @@ test('M3 keeps written ii–V pairs, deceptive cadences, parallel roots and the 
 
 test('two new slots lead home in the same domain and use a minor preparation for minor pedal bass', () => {
   const cases = [
-    [9, 4, 'dom9sus4', 'dom7', 7, 7],
-    [223, 4, 'm7', 'dom7b9', 5, 7],
-    [2749, 20, 'm9', 'full_dom13', 5, 10],
-    [71, 4, 'maj9', 'add9', 8, 10],
+    [9, 4, 'dom9sus4', 'dom7', 7, 7, {}],
+    [223, 4, 'm7', 'dom7b9', 5, 7, { templateA: 'pop_8_minor_andalusian', templateB: 'acg_piano_minor_harmonic_cadence_4', templateC: 'pop_min_dorian_lift_8' }],
+    [2749, 20, 'm9', 'full_dom13', 5, 10, {}],
+    [71, 4, 'maj9', 'add9', 8, 10, {}],
   ] as const;
-  for (const [seed, bar, opening, last, firstDegree, lastDegree] of cases) {
-    const [a, b, head] = score(seed).filter(c => c.bar >= bar);
+  for (const [seed, bar, opening, last, firstDegree, lastDegree, ov] of cases) {
+    const [a, b, head] = score(seed, 7, ov).filter(c => c.bar >= bar);
     assert.deepEqual([a.qualityId, b.qualityId], [opening, last]);
     assert.equal(head.rootPc, head.tonalDomainPc);
     for (const [c, degree] of [[a, firstDegree], [b, lastDegree]] as const) {
@@ -190,4 +192,72 @@ test('M3 lab excerpts reproduce the two live scores with M1 and M2 held constant
       assert.ok(lab.notes.length && lab.bassNotes.length);
     }
   }
+});
+
+test('a bridge and its two-beat dominant are chosen together, including a repeated chorus', () => {
+  for (const [seed, bar, names, bass] of [
+    [6795, 28, ['Db9sus4', 'D7', 'Gm9'], [37, 38, 43]],
+    [8084, 36, ['Eb9sus4', 'E7', 'Am9'], [39, 40, 45]],
+    [1823, 36, ['Ab9sus4', 'A7', 'Dm9'], [44, 45, 38]],
+  ] as const) {
+    const song = generateProgression(resolveSeedToConfig(seed));
+    const [tail, link, head] = song.chords.filter(c => c.bar >= bar);
+    assert.deepEqual([tail.symbol, link.symbol, head.symbol], [...names]);
+    assert.deepEqual([tail.timing!.scoreDuration, link.timing!.scoreDuration], [2, 2]);
+    assert.deepEqual([tail.modalShiftSemitones, link.harmonyStep, link.tonalDomainPc], [8, 3, head.tonalDomainPc]);
+    assert.deepEqual([link.tsdFunction, link.mustResolve, link.appliedLength, link.localTonalCenterPc,
+      link.appliedTargetMinor, link.chordScaleIntervals], ['D', true, 2, head.rootPc, true, afeScaleMaskByName('Mixolydian b6')]);
+    const [smf] = midiTracks(exportProgressionToMidiBytes(song));
+    const tick = (bar - 1) * 1920;
+    const notes = smf.messages.filter(m => m.value && m.tick >= tick - 12 && m.tick < tick + 1932);
+    const keys = notes.filter(m => m.status === 0x93);
+    assert.deepEqual([0,960,1920].map(t => keys.find(m => Math.abs(m.tick - tick - t) < 12)!.key), [...bass]);
+    const comp = notes.filter(m => m.status === 0x92 && m.tick >= tick + 940 && m.tick < tick + 1910);
+    for (const iv of [4, 10]) assert.ok(comp.some(m => (m.key - link.rootPc) % 12 === iv));
+    for (const mask of [2, 3, 6]) {
+      const [before, after] = score(seed, mask).filter(c => c.bar >= bar);
+      assert.equal(before.durationBeats, 4);
+      assert.equal(after.bar, bar + 1);
+      assert.notEqual(Math.abs(before.bassPc - after.bassPc), 6);
+      assert.equal(after.symbol, head.symbol);
+    }
+  }
+});
+
+test('the two roots of a reserved pivot form a real semitone across all transpositions', () => {
+  // #485 has a kick on beat 2&, #9803 can approach B from the upper octave.
+  for (const seed of [485, 9803]) for (let keyRootPc = 0; keyRootPc < 12; keyRootPc++) {
+    for (const drumsEnabled of [false, true]) {
+      const song = generateProgression({ ...resolveSeedToConfig(seed), keyRootPc, drumsEnabled });
+      const i = song.chords.findIndex(c => c.bassPivot);
+      assert.ok(i > 0);
+      const [a, b] = song.chords.slice(i, i + 2);
+      const bass = (id: string) => song.bassNotes.filter(n => n.chordId === id);
+      const roots = bass(a.id), landing = bass(b.id)[0];
+      assert.ok(roots.length && landing);
+      assert.ok(roots.every(n => n.midi >= 33 && n.midi % 12 === a.bassPc && n.midi + 1 === landing.midi));
+      assert.ok(landing.midi <= 47 && landing.midi % 12 === b.bassPc);
+      if (seed === 485 && drumsEnabled) assert.deepEqual(roots.map(n => n.startBeat % 4), [0, 1.5]);
+    }
+  }
+  const solo = generateProgression(resolveSeedToConfig(518));
+  assert.equal(solo.bassNotes.length, 0);
+  assert.ok(solo.chords.some(c => c.bassPivot));
+  assert.ok(solo.notes.some(n => n.hand === 'LH' && n.startBeat >= 110 && n.startBeat < 112));
+});
+
+test('Jazz keeps the V at a IV–V–I seam even without a written seventh', () => {
+  const intervals = (id: ChordQualityId) => CHORD_QUALITY_REGISTRY[id].intervals;
+  const chord = (root: number, qualityId: ChordQualityId) => ({
+    relRoot: root, relBass: root, qualityId, intervals: intervals(qualityId), durationBeats: 4,
+  });
+  const w: Parameters<typeof chooseSeam>[0] = {
+    prev: chord(5, 'maj9'), tail: chord(7, 'maj'), head: chord(0, 'dom6_9'),
+    style: 1, minor: false, mask: 7, buildup: true, nextRole: 'B', loop: false,
+    hasBackdoor: false, hasAeolian: false, tailColor: 'none', seed: 7, key: 7,
+    register: [33,47], intervals, backdoor: 'dom9_sh11',
+    targetDominant: () => ({ root: 7, bass: 7, quality: 'full_dom13', scale: afeScaleMaskByName('Mixolydian') }),
+  };
+  assert.equal(chooseSeam(w)?.last.root, 7);
+  assert.equal(chooseSeam({...w, style: 2, backdoor: 'full_dom13'})?.kind, 'backdoor');
 });

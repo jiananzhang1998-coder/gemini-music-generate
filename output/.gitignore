@@ -2,6 +2,9 @@
 /afe-handoff-20261217/
 /afe-handoff-20261217.zip
 /afe-ready-20261217/
+/afe-ready-comp-v2-20261218/
+/afe-ready-comp-v2-20261218.zip
+/afe-ready-comp-v3-20261218/
 
 # Local listening sessions and intermediate comparisons.
 /audit100/README.md
@@ -10,6 +13,14 @@
 /audit100/review_clips.py
 /bass-l3/
 /bass-v2-audit/
+/comp-pool-audit/
+/comp-texture-v2/
+/decision-examples/
+/ensemble-v2/
+/execution-audit/
+/execution-audit.zip
+/performance-audit/
+/performance-audit.zip
 /ensemble-upgrade-midi.zip
 /harmony-v4-audit-20261217/*
 !/harmony-v4-audit-20261217/draws/

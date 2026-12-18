@@ -7,6 +7,7 @@ import { DRUM_GM_NOTE, MIDI_PPQN } from './midiNotes';
 import { resolveSeedToConfig } from './seedFunnel';
 import { SECTION_VOICES } from './sectionPlan';
 import { bassLandings } from '../../scripts/bass-landing';
+import { assertBassRegister } from '../../tests/assertBassRegister';
 
 function bassOptions(plan: ReturnType<typeof createArrangementPlan>) {
   const { config } = plan;
@@ -73,14 +74,14 @@ test('a rhythm iterator writes only the requested phrase and leaves the next one
 });
 
 test('open-hat choke, M3 bass line and velocity RNG survive a phrase boundary', () => {
-  const pop = createArrangementPlan(resolveSeedToConfig(82));
+  const pop = createArrangementPlan(resolveSeedToConfig(17));
   const piano = bassOptions(createArrangementPlan({ ...resolveSeedToConfig(140), textureComplexity: 'complex', bassMode: 'on' }));
   for (const width of [2, 4] as const) {
     const drums = [...drumScoreBlocks(pop, width)];
-    const first = drums.findIndex(block => block.firstBar === 12);
-    assert.ok(drums[first-1].hits.some(h => h.bar === 12 && h.piece === 'open_hat' && h.straightBeatInBar === 3.5));
-    const chokes = drums[first].hits.filter(h => h.id === 'dr-b12-oh-choke');
-    assert.deepEqual(chokes.map(h => [h.straightBeatInBar, h.piece, h.velocity]), [[0, 'pedal_hat', 36]]);
+    const first = drums.findIndex(block => block.firstBar === 40);
+    assert.ok(drums[first-1].hits.some(h => h.bar === 40 && h.piece === 'open_hat' && h.straightBeatInBar === 3.5));
+    const chokes = drums[first].hits.filter(h => h.id === 'dr-b40-oh-choke');
+    assert.deepEqual(chokes.map(h => [h.straightBeatInBar, h.piece, h.velocity]), [[0, 'pedal_hat', 39]]);
     const bass = [...bassScoreBlocks(piano, width)];
     const next = bass.findIndex(block => block.firstBar === 32);
     assert.equal(piano.chords[bass[next].firstSlot].bassDirection, -1);
@@ -289,7 +290,7 @@ test('Pop fill leaves beat four free after a mid-bar change', () => {
   assert.ok(!bass.some(n => n.startBeat === bar.bar * 4 - 1));
 });
 
-test('sparse drive keeps sixteenths and a full bar can add percussion in the same take', () => {
+test('sparse and full climaxes share the eighth-note ride pulse, with percussion trading hands only in full bars', () => {
   const plan = createArrangementPlan({ ...resolveSeedToConfig(9), songAssembly: 'single',
     groove: 'pop_16th_ballad', drumKitVariant: 0, textureComplexity: 'simple' });
   const bars = plan.bars.map((bar, b) => ({
@@ -298,10 +299,13 @@ test('sparse drive keeps sixteenths and a full bar can add percussion in the sam
   }));
   const { hits } = generateDrumScore({ ...plan, bars });
   assert.deepEqual(generateDrumScore({ ...plan, bars, config: { ...plan.config, textureComplexity: 'complex' } }).hits, hits);
-  const first = hits.filter(h => h.bar === 1);
-  assert.equal(first.filter(h => h.piece === 'ride' || h.piece === 'open_hat').length, 16);
-  assert.ok(!first.some(h => h.piece === 'tambourine'));
-  assert.ok(hits.some(h => h.bar === 2 && h.piece === 'tambourine'));
+  for (const bar of [1, 2]) {
+    const tops = hits.filter(h => h.bar === bar && ['ride', 'open_hat', 'tambourine', 'closed_hat'].includes(h.piece))
+      .sort((a, b) => a.straightBeatInBar - b.straightBeatInBar);
+    assert.deepEqual(tops.map(h => h.straightBeatInBar), [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]);
+    const backbeat = bar === 1 ? 'ride' : 'tambourine';
+    assert.deepEqual(tops.map(h => h.piece), ['ride', 'ride', backbeat, 'ride', 'ride', 'ride', backbeat, 'open_hat']);
+  }
 });
 
 test('the bar decides whether an R&B ghost sounds without removing the backbeat', () => {
@@ -339,11 +343,7 @@ test('bass neighbors stay in 33..47 outside four-feel walking', () => {
     const { plan, song } = rhythmTake(seed);
     assert.notEqual(plan.config.groove, 'jazz');
     assert.ok(song.bassNotes.length);
-    for (const n of song.bassNotes) {
-      const hi = 47;
-      assert.ok(n.midi >= 33 && n.midi <= hi,
-        `#${seed} ${n.role}/${n.intent} MIDI ${n.midi} at ${n.startBeat} (> ${hi})`);
-    }
+    assertBassRegister(song);
   }
 });
 
@@ -415,7 +415,7 @@ test('V2 writes idiomatic, playable fills within the takeover window on both row
 });
 
 test('V2 compares consecutive fill rhythms after selecting kit voices, independent of dynamics', () => {
-  for (const [seed, first, next] of [[119, 24, 28], [492, 8, 12]] as const) {
+  for (const [seed, first, next] of [[350, 24, 28], [492, 8, 12]] as const) {
     const { hits } = generateDrumScore(createArrangementPlan(resolveSeedToConfig(seed)));
     const strokes = (bar: number) => hits.filter(h => h.bar === bar && h.isFill)
       .map(h => [h.straightBeatInBar, h.piece]);
@@ -423,8 +423,8 @@ test('V2 compares consecutive fill rhythms after selecting kit voices, independe
     assert.notDeepEqual(strokes(first), strokes(next));
   }
   // Cinematic has a single two-note lift. Keep it rather than inventing a hit in the piano solo.
-  const { hits } = generateDrumScore(createArrangementPlan(resolveSeedToConfig(69)));
-  for (const bar of [12, 20]) {
+  const { hits } = generateDrumScore(createArrangementPlan(resolveSeedToConfig(4)));
+  for (const bar of [12, 36]) {
     assert.deepEqual(hits.filter(h => h.bar === bar && h.isFill).map(h => [h.straightBeatInBar, h.piece]),
       [[2, 'tom_low'], [2.5, 'tom_low']]);
   }

@@ -115,7 +115,7 @@ test('the full-song deck has only five constraint groups and reports actual sile
     assert.ok(readout);
     assert.doesNotMatch(readout, /<(?:select|input|button|textarea)\b/);
     if (seed === 6) assert.doesNotMatch(readout, /B 和声/);
-    if (seed === 217698) assert.match(readout, /已抽中[\s\S]*13 音 · PC 42[\s\S]*单声部衔接/);
+    if (seed === 217698) assert.match(readout, /已抽中[\s\S]*12 音 · PC 42[\s\S]*单声部衔接/);
     if (seed === 345571) assert.ok(readout.includes(song.padNotes.length + ' 音 · PC 42'));
   }
 });

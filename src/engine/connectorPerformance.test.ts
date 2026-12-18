@@ -65,7 +65,7 @@ test('WASM advances one seam grip while keeping the snare, original release and 
 });
 
 test('an intact ii–V receives the same fill response at a gentle seam with M3 off and on', () => {
-  for (const [seed, bar, beat] of [[12, 20, 2.5], [31, 16, 2]]) {
+  for (const [seed, bar, beat] of [[99, 16, 2.5], [31, 16, 2]]) {
     for (const harmonyL2Mask of [3, 7]) {
       const plan = createArrangementPlan({ ...resolveSeedToConfig(seed), harmonyL2Mask });
       const slots = plan.slots.filter(s => s.harmony.bar === bar);

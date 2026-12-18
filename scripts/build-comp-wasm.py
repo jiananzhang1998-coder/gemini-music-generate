@@ -23,7 +23,7 @@ with TemporaryDirectory() as tmp:
     imports = Path(tmp) / 'imports.txt'
     imports.write_text('web_note\nweb_phrase_read\nweb_phrase_edit\nweb_phrase_note\n')
     run([linker, '--no-entry', '--strip-all', '--export=play_window', '--export=play_button', '--export=set_chord',
-         '--export=plan_role', '--export=plan_pattern', '--export=plan_pickup',
+         '--export=plan_role', '--export=plan_pattern', '--export=plan_bar', '--export=plan_pickup',
          '--export=play_phrase', '--export=voice_pitch', '--export=regular_pattern', '--export=pattern_code',
          '--allow-undefined-file=' + str(imports), *objects, libc, '-o', wasm], check=True)
     target = root / 'src/engine/afeComp.wasm.b64'

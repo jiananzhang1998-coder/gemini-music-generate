@@ -37,7 +37,6 @@ const STEPWISE_BASS_TEMPLATES = new Set<TemplateId>([
   'piano_8_minor_line_bass',
   'pop_8_minor_velvet_verse',
   'rnb_8_minor_velvet_bridge',
-  'piano_8_minor_chromatic_sigh',
   'pop_8_minor_hotel_descent',
   'jazz_8_minor_iv_line_cliche',
   'rnb_8_minor_lament_walk',
@@ -335,4 +334,51 @@ test('V4 5-style showcase on 4536251 produces 5 distinct, textbook-idiomatic har
   assert.deepEqual(seqs.get('rnb'), ['Fmaj9', 'G(add9)/F', 'Em7', 'Am9', 'F#9(#11)', 'Fm9', 'Bb13', 'Cmaj9', 'Cmaj9/E', 'C13']);
   assert.deepEqual(seqs.get('pop'), ['Fmaj9', 'G(add9)/F', 'E7', 'Am9', 'Abmaj9', 'Bbadd9', 'Cmaj9', 'Cmaj9/E', 'C7/E']);
   assert.deepEqual(seqs.get('pianosong'), ['Fmaj9', 'G(add9)/F', 'E7', 'Am9', 'Dm7(b5)', 'G7(b9)', 'Cmaj9', 'Cmaj9/E', 'C7/E']);
+});
+
+test('romantic minor Plan 2 (piano_8_minor_chromatic_sigh) renders lush diatonic voicings in solo and cinematic piano', () => {
+  const baseCfg = resolveSeedToConfig(4);
+  const key = 7; // G minor
+  const aeolianMask = afeScaleMaskByName('Aeolian');
+  for (const groove of ['pianosong', 'pianosong_cinematic'] as const) {
+    const song = generateProgression({
+      ...baseCfg,
+      songAssembly: 'single',
+      template: 'piano_8_minor_chromatic_sigh',
+      keyRootPc: key,
+      groove,
+      harmonyL2Mask: 0,
+    });
+    assert.equal(song.chords.length, 8);
+    assert.deepEqual(
+      song.chords.map(c => c.roman),
+      ['im9', 'bVImaj9', 'bIIIadd9', 'bVIIadd9', 'ivm9', 'bVImaj7#11', 'im9/5', 'V7sus4']
+    );
+    for (const ch of song.chords) {
+      const barNotes = song.notes.filter(
+        n => n.startBeat >= ch.beatStart - 0.01 && n.startBeat < ch.beatStart + ch.durationBeats - 0.01
+      );
+      assert.ok(barNotes.length > 0, `${groove} bar ${ch.bar} must render Comp notes`);
+      // Every played Comp pitch must stay inside the home Aeolian diatonic palette (no spooky raised-7th/bvi clashes)
+      for (const n of barNotes) {
+        const rel = (n.midi - key + 120) % 12;
+        assert.ok((aeolianMask & (1 << rel)) !== 0, `${groove} bar ${ch.bar} note ${n.midi} left diatonic Aeolian`);
+      }
+      // Bar 6 (bVImaj7#11) must sound the dreamy #11 (scale degree 2 = A in G minor)
+      if (ch.bar === 6) {
+        assert.ok(
+          barNotes.some(n => (n.midi - key + 120) % 12 === 2),
+          `${groove} bar 6 bVImaj7#11 must voice its #11 color tone`
+        );
+      }
+      // Bars 7-8 (im9/5 -> V7sus4) must ground the 5th pedal in the lowest voice (LH or Bass)
+      if (ch.bar === 7 || ch.bar === 8) {
+        const bassBar = song.bassNotes.filter(
+          n => n.startBeat >= ch.beatStart - 0.01 && n.startBeat < ch.beatStart + ch.durationBeats - 0.01
+        );
+        const lowest = [...barNotes, ...bassBar].sort((a, b) => a.midi - b.midi)[0];
+        assert.equal((lowest.midi - key + 120) % 12, 7, `${groove} bar ${ch.bar} must anchor 5th pedal`);
+      }
+    }
+  }
 });

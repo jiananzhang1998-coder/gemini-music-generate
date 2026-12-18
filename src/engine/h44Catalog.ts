@@ -118,6 +118,19 @@ export function h44ScaleIntervals(slot: H44Slot): number {
   return slot.forcedScale ? afeScaleMaskByName(slot.forcedScale) : 0;
 }
 
+// Preserve the authored mask separately from local chord-scale interpretation.
+// A chromatic 7#9 with a natural fifth fits H–W diminished. A non-applied
+// altered dominant on bVI in minor is chromatic even without a source tag.
+export function h44Harmony(slot: H44Slot, mode: H44Score['mode']) {
+  const minorFlatSix = mode === 'Minor' && slot.rootOffset === 8 && slot.type === '7alt' &&
+    !slot.borrowedSource && !slot.appliedTarget && !slot.mustResolve;
+  const category = minorFlatSix ? 'passing_chromatic' : h44Category(slot);
+  const written = h44ScaleIntervals(slot);
+  if (written || category !== 'passing_chromatic') return { category, chordScaleIntervals: written };
+  const scale = slot.type === '7#9' ? 'Half-Whole Diminished' : slot.type === '7alt' ? 'Altered' : undefined;
+  return { category, chordScaleIntervals: scale ? afeScaleMaskByName(scale) : 0 };
+}
+
 export function h44FixedBassPc(slot: H44Slot, template?: H44TemplateId) {
   if (slot.bassRole !== 'pedal' || template === 'acg_suspended_arrival_8') return undefined;
   return slot.bassPedalPc;

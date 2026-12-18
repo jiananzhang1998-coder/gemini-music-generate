@@ -1,6 +1,6 @@
 // Shared score instructions. The C17 exporter encodes these same rows in flash.
 import type {
-  BarDirective, BarParts, BassTrackMode, ChordQualityId, CompTier, DrumMode, DynamicArc, GrooveModeId,
+  SectionBarIntent, SectionMood, BarParts, BassTrackMode, ChordQualityId, CompTier, DrumMode, DynamicArc, GrooveModeId,
   GrooveStyleBankId, IntroMode, OutroMode, ResolvedSongFormId, TemplatePartRole
 } from './types';
 
@@ -110,18 +110,14 @@ export const INTRO_WEIGHTS = [
   [30, 35, 0, 0, 35, 0],   // pop: none / vamp_2x / half_strip
   [20, 0, 45, 0, 35, 0],   // pianosong: none / vamp_pedal / half_strip
 ];
+// OUTRO_IDS order. The final 'none' option is reserved for explicit requests.
 export const OUTRO_WEIGHTS = [
-  [15, 55, 0, 0, 0, 30],   // boombap: button / vamp_fade / half_strip
-  [30, 0, 0, 50, 0, 20],   // jazz: button / tag_3x / half_strip
-  [20, 50, 0, 0, 30, 0],   // rnb: button / vamp_fade / plagal_cadence
-  [35, 0, 0, 0, 35, 30],   // pop: button / plagal_cadence / half_strip
-  [20, 0, 45, 0, 35, 0],   // pianosong: button / vamp_pedal_fade / plagal_cadence
+  [15, 55, 0, 0, 0, 30, 0],   // boombap: button / vamp_fade / half_strip
+  [30, 0, 0, 50, 0, 20, 0],   // jazz: button / tag_3x / half_strip
+  [20, 50, 0, 0, 30, 0, 0],   // rnb: button / vamp_fade / plagal_cadence
+  [35, 0, 0, 0, 35, 30, 0],   // pop: button / plagal_cadence / half_strip
+  [20, 0, 45, 0, 35, 0, 0],   // pianosong: button / vamp_pedal_fade / plagal_cadence
 ];
-
-// Probability of a band stop if L2 actually supplies a two-slot buildup.
-export const SPLIT_DROP_PERCENT: Readonly<Record<GrooveStyleBankId, number>> = {
-  boombap: 35, jazz: 0, rnb: 35, pop: 35, pianosong: 0,
-};
 
 export const DRUM_LABELS: Record<DrumMode, string> = { tacet: '留白', fill_in: '鼓花先进', stripped: '轻律动', groove: '完整律动', drive: '高潮全鼓', drum_drop: '后两拍刹停' };
 export const DRUM_IDS = Object.keys(DRUM_LABELS) as DrumMode[];
@@ -157,15 +153,21 @@ export interface SectionBar {
   source: number;
   pedal?: boolean;
   chords?: LocalChord[];
-  directive: BarDirective;
+  mood: SectionMood;
+  directive: SectionBarIntent;
 }
+
+type BodyMood = Exclude<SectionMood, 'intro' | 'taper'> | 'pickup';
+const BODY_DRUM: Record<BodyMood, DrumMode> = {
+  intimate: 'tacet', sparse: 'stripped', groove: 'groove', lift: 'drive', climax: 'drive', pickup: 'fill_in',
+};
 
 function bodyBarDirector(
   style: GrooveStyleBankId,
   profile: string,
   arc: DynamicArc,
   b: number
-): { drum: DrumMode; tier: CompTier; energy: number; entry?: boolean } {
+): { mood: BodyMood; tier: CompTier; energy: number; entry?: boolean } {
   const dramatic = arc === 'dramatic';
   const secondHalf = b >= 4;
 
@@ -174,127 +176,127 @@ function bodyBarDirector(
       if (profile === 'A1') {
         // Lo-Fi drops straight into the core boom-bap groove instead of waiting 8 bars.
         return dramatic
-          ? { drum: 'groove', tier: 1, energy: 0.76, entry: b === 0 }
-          : { drum: 'groove', tier: secondHalf ? 1 : 0, energy: 0.70 };
+          ? { mood: 'groove', tier: 1, energy: 0.76, entry: b === 0 }
+          : { mood: 'groove', tier: secondHalf ? 1 : 0, energy: 0.70 };
       }
       if (profile === 'A2') {
         return dramatic
-          ? { drum: secondHalf ? 'drive' : 'groove', tier: secondHalf ? 2 : 1, energy: secondHalf ? 0.84 : 0.78 }
-          : { drum: 'groove', tier: secondHalf ? 2 : 1, energy: 0.78 };
+          ? { mood: secondHalf ? 'lift' : 'groove', tier: secondHalf ? 2 : 1, energy: secondHalf ? 0.84 : 0.78 }
+          : { mood: 'groove', tier: secondHalf ? 2 : 1, energy: 0.78 };
       }
       if (profile === 'C') {
         // Authentic Beat Drop / switch breathing before returning hard into A3/B.
-        // Keep steady stripped pulse through bar 8 (fill = 2 takes over cleanly, never 3-beat dropout!).
+        // Keep the stripped pulse through bar eight. L3a chooses the cadence.
         return dramatic
-          ? { drum: b < 4 ? 'tacet' : 'stripped', tier: secondHalf ? 1 : 0, energy: 0.44 + b * 0.04 }
-          : { drum: 'stripped', tier: 0, energy: 0.54 + (b === 7 ? 0.04 : 0) };
+          ? { mood: b < 4 ? 'intimate' : 'sparse', tier: secondHalf ? 1 : 0, energy: 0.44 + b * 0.04 }
+          : { mood: 'sparse', tier: 0, energy: 0.54 + (b === 7 ? 0.04 : 0) };
       }
       // A3 / B / B1 / B2: warm, full Lo-Fi headroom (capped <= 0.90)
-      return { drum: 'drive', tier: 2, energy: 0.86, entry: b === 0 };
+      return { mood: 'climax', tier: 2, energy: 0.86, entry: b === 0 };
 
     case 'jazz':
       if (profile === 'A1') {
         // Jazz Head enters with full combo swing (or 4-bar 2-feel brush suspense in dramatic).
         return dramatic
-          ? { drum: secondHalf ? 'groove' : 'stripped', tier: secondHalf ? 1 : 0, energy: secondHalf ? 0.74 : 0.60 }
-          : { drum: 'groove', tier: secondHalf ? 1 : 0, energy: 0.68 };
+          ? { mood: secondHalf ? 'groove' : 'sparse', tier: secondHalf ? 1 : 0, energy: secondHalf ? 0.74 : 0.60 }
+          : { mood: 'groove', tier: secondHalf ? 1 : 0, energy: 0.68 };
       }
       if (profile === 'A2') {
         // Head repeat (AABA) or confident Head Out (ABCA): never collapses to stripped.
         return dramatic
-          ? { drum: 'drive', tier: 2, energy: 0.84, entry: b === 0 }
-          : { drum: 'groove', tier: 1, energy: 0.78 };
+          ? { mood: 'lift', tier: 2, energy: 0.84, entry: b === 0 }
+          : { mood: 'groove', tier: 1, energy: 0.78 };
       }
       if (profile === 'C') {
         // Jazz bridge / trading: keeps pulse alive (never dead tacet).
         return dramatic
-          ? { drum: secondHalf ? 'groove' : 'stripped', tier: secondHalf ? 1 : 0, energy: secondHalf ? 0.76 : 0.62 }
-          : { drum: 'groove', tier: 2, energy: 0.82 };
+          ? { mood: secondHalf ? 'groove' : 'sparse', tier: secondHalf ? 1 : 0, energy: secondHalf ? 0.76 : 0.62 }
+          : { mood: 'groove', tier: 2, energy: 0.82 };
       }
       if (profile === 'B1') {
         return dramatic
-          ? { drum: 'drive', tier: 2, energy: 0.84, entry: b === 0 }
-          : { drum: 'groove', tier: secondHalf ? 2 : 1, energy: 0.78 };
+          ? { mood: 'lift', tier: 2, energy: 0.84, entry: b === 0 }
+          : { mood: 'groove', tier: secondHalf ? 2 : 1, energy: 0.78 };
       }
       // B / B2 / A3: confident swinging peak / final Head return
-      return { drum: 'drive', tier: 2, energy: 0.90, entry: b === 0 };
+      return { mood: 'climax', tier: 2, energy: 0.90, entry: b === 0 };
 
     case 'rnb':
       if (profile === 'A1') {
         // Slow-burn pocket glide-in on progressive; intimate stripped verse on dramatic.
         return dramatic
-          ? { drum: 'stripped', tier: 0, energy: 0.58 }
-          : { drum: secondHalf ? 'groove' : 'stripped', tier: secondHalf ? 1 : 0, energy: secondHalf ? 0.68 : 0.58 };
+          ? { mood: 'sparse', tier: 0, energy: 0.58 }
+          : { mood: secondHalf ? 'groove' : 'sparse', tier: secondHalf ? 1 : 0, energy: secondHalf ? 0.68 : 0.58 };
       }
       if (profile === 'A2') {
         return dramatic
-          ? { drum: secondHalf ? 'groove' : 'stripped', tier: secondHalf ? 1 : 0, energy: secondHalf ? 0.74 : 0.64 }
-          : { drum: 'groove', tier: 1, energy: 0.72 };
+          ? { mood: secondHalf ? 'groove' : 'sparse', tier: secondHalf ? 1 : 0, energy: secondHalf ? 0.74 : 0.64 }
+          : { mood: 'groove', tier: 1, energy: 0.72 };
       }
       if (profile === 'C') {
         // Neo-Soul breakdown & glide back (keep steady stripped pulse into bar-8 turnaround)
         return dramatic
-          ? { drum: b < 4 ? 'tacet' : 'stripped', tier: secondHalf ? 1 : 0, energy: 0.45 + b * 0.04 }
-          : { drum: 'stripped', tier: secondHalf ? 1 : 0, energy: 0.60 };
+          ? { mood: b < 4 ? 'intimate' : 'sparse', tier: secondHalf ? 1 : 0, energy: 0.45 + b * 0.04 }
+          : { mood: 'sparse', tier: secondHalf ? 1 : 0, energy: 0.60 };
       }
       if (profile === 'B1') {
         return dramatic
-          ? { drum: 'drive', tier: 2, energy: 0.83, entry: b === 0 }
-          : { drum: 'groove', tier: 1, energy: 0.77 };
+          ? { mood: 'lift', tier: 2, energy: 0.83, entry: b === 0 }
+          : { mood: 'groove', tier: 1, energy: 0.77 };
       }
       // B / B2 / A3: lush, controlled R&B climax (clearly above B1)
-      return { drum: 'drive', tier: 2, energy: 0.91, entry: b === 0 };
+      return { mood: 'climax', tier: 2, energy: 0.91, entry: b === 0 };
 
     case 'pianosong':
       if (profile === 'A1') {
         // Genuine solo piano opening! Progressive eases pulse in on bars 5-8; dramatic holds solo 7 bars then swells bar 8.
         return dramatic
-          ? { drum: b === 7 ? 'fill_in' : 'tacet', tier: secondHalf ? 1 : 0, energy: 0.48 + b * 0.02 }
-          : { drum: secondHalf ? 'stripped' : 'tacet', tier: 0, energy: secondHalf ? 0.60 : 0.50 };
+          ? { mood: b === 7 ? 'pickup' : 'intimate', tier: secondHalf ? 1 : 0, energy: 0.48 + b * 0.02 }
+          : { mood: secondHalf ? 'sparse' : 'intimate', tier: 0, energy: secondHalf ? 0.60 : 0.50 };
       }
       if (profile === 'A2') {
         // Lyrical verse 2 (standard) or intimate solo/stripped reprise (rondo).
         return dramatic
-          ? { drum: secondHalf ? 'stripped' : 'tacet', tier: 0, energy: secondHalf ? 0.64 : 0.54 }
-          : { drum: 'stripped', tier: secondHalf ? 1 : 0, energy: 0.62 };
+          ? { mood: secondHalf ? 'sparse' : 'intimate', tier: 0, energy: secondHalf ? 0.64 : 0.54 }
+          : { mood: 'sparse', tier: secondHalf ? 1 : 0, energy: 0.62 };
       }
       if (profile === 'C') {
         // Solo interlude -> cinematic crescendo into finale (keep stripped pulse on bar 8).
         return dramatic
-          ? { drum: b < 4 ? 'tacet' : 'stripped', tier: secondHalf ? 1 : 0, energy: 0.44 + b * 0.05 }
-          : { drum: secondHalf ? 'groove' : 'stripped', tier: 1, energy: secondHalf ? 0.76 : 0.66 };
+          ? { mood: b < 4 ? 'intimate' : 'sparse', tier: secondHalf ? 1 : 0, energy: 0.44 + b * 0.05 }
+          : { mood: secondHalf ? 'groove' : 'sparse', tier: 1, energy: secondHalf ? 0.76 : 0.66 };
       }
       if (profile === 'B1') {
         return dramatic
-          ? { drum: 'drive', tier: 2, energy: 0.85, entry: b === 0 }
-          : { drum: 'groove', tier: 1, energy: 0.76 };
+          ? { mood: 'lift', tier: 2, energy: 0.85, entry: b === 0 }
+          : { mood: 'groove', tier: 1, energy: 0.76 };
       }
       // B / B2 / A3: full cinematic climax (clearly above B1)
-      return { drum: 'drive', tier: 2, energy: 0.94, entry: b === 0 };
+      return { mood: 'climax', tier: 2, energy: 0.94, entry: b === 0 };
 
     case 'pop':
     default:
       if (profile === 'A1') {
         return !dramatic && secondHalf
-          ? { drum: 'groove', tier: 1, energy: 0.66 }
-          : { drum: 'stripped', tier: 0, energy: 0.58 };
+          ? { mood: 'groove', tier: 1, energy: 0.66 }
+          : { mood: 'sparse', tier: 0, energy: 0.58 };
       }
       if (profile === 'A2') {
         return dramatic
-          ? { drum: 'groove', tier: secondHalf ? 1 : 0, energy: secondHalf ? 0.74 : 0.66 }
-          : { drum: 'groove', tier: 1, energy: 0.72 };
+          ? { mood: 'groove', tier: secondHalf ? 1 : 0, energy: secondHalf ? 0.74 : 0.66 }
+          : { mood: 'groove', tier: 1, energy: 0.72 };
       }
       if (profile === 'C') {
         return dramatic
-          ? { drum: b < 4 ? 'tacet' : 'stripped', tier: secondHalf ? 1 : 0, energy: 0.44 + b * 0.04 }
-          : { drum: 'stripped', tier: 0, energy: 0.64 };
+          ? { mood: b < 4 ? 'intimate' : 'sparse', tier: secondHalf ? 1 : 0, energy: 0.44 + b * 0.04 }
+          : { mood: 'sparse', tier: 0, energy: 0.64 };
       }
       if (profile === 'B1') {
         return dramatic
-          ? { drum: 'drive', tier: 2, energy: 0.87, entry: b === 0 }
-          : { drum: 'groove', tier: 1, energy: 0.81 };
+          ? { mood: 'lift', tier: 2, energy: 0.87, entry: b === 0 }
+          : { mood: 'groove', tier: 1, energy: 0.81 };
       }
-      return { drum: 'drive', tier: 2, energy: 0.94, entry: b === 0 };
+      return { mood: 'climax', tier: 2, energy: 0.94, entry: b === 0 };
   }
 }
 
@@ -303,6 +305,7 @@ export function sectionBars(profile: string, arc: DynamicArc, minor: boolean, st
   const mode = profile.slice(intro ? 3 : 4);
   const count = intro || outro ? mode === 'none' ? 0 : ['button', 'dom_hold'].includes(mode) ? 2 : 4 : bodySectionLength(profile);
   return Array.from({ length: count }, (_, b) => {
+    let mood: SectionMood = intro ? 'intro' : 'taper';
     let source = b, pedal = false, chords: LocalChord[] | undefined;
     let drum: DrumMode = 'groove', tier: CompTier = 1, energy = 0.72, entry = false;
     if (intro) {
@@ -344,7 +347,8 @@ export function sectionBars(profile: string, arc: DynamicArc, minor: boolean, st
         : local(5, minor ? 'dom9' : 'm6_9', minor ? 0x6b5 : 0xaad, minor ? 'IV9' : 'iv6/9')];
     } else {
       const dir = bodyBarDirector(style, BODY_VARIANTS[profile]?.director ?? profile, arc, b);
-      drum = dir.drum;
+      mood = dir.mood === 'pickup' ? 'lift' : dir.mood;
+      drum = BODY_DRUM[dir.mood];
       tier = dir.tier;
       energy = dir.energy;
       entry = !!dir.entry;
@@ -357,16 +361,9 @@ export function sectionBars(profile: string, arc: DynamicArc, minor: boolean, st
       if (b >= 4 && !steppedHalf) energy = Math.min(0.98, energy + 0.035);
     }
     energy = Math.round(Math.min(0.98, energy) * 1000) / 1000;
-    const fill =
-      drum === 'fill_in' ||
-      ((drum === 'drive' || (drum === 'stripped' && (intro || profile === 'C'))) && b === count - 1)
-        ? 2
-        : (drum === 'drive' || drum === 'groove') && b % 4 === 3
-          ? 1
-          : 0;
     // A two-bar button keeps one attack and lets the instrument ring.
     const hold = outro && mode === 'button' ? (b ? 2 : 1) : 0;
-    return { source, pedal, chords, directive: { drum, tier, energy, fill, hold, entry } };
+    return { source, pedal, chords, mood, directive: { drum, tier, energy, hold, entry } };
   });
 }
 
@@ -402,14 +399,14 @@ export function autoBassStart(groove: GrooveModeId, energy: number) {
 // both complexity settings, both grooves and the final reprise at build time.
 export function arrangeParts(style: GrooveStyleBankId, groove: GrooveModeId, profile: string,
   arc: DynamicArc, barInSec: number, secBars: number, isFinalBodySection: boolean,
-  simple: boolean, dir: BarDirective, bassMode: BassTrackMode, songBar: number): BarParts {
+  simple: boolean, dir: SectionBarIntent, bassMode: BassTrackMode, songBar: number): BarParts {
   const intro = profile.startsWith('in_'), outro = profile.startsWith('out_');
   const peak = profile === 'B2' || profile === 'A3' || profile === 'B';
   const reprise = profile === 'A2' && barInSec >= 4;
   const expand = peak || reprise || ((profile === 'B1' || profile === 'B12') && barInSec >= 4);
   // Separate the three choices here. A silent drum part carries no implicit
   // instructions for either pitched player once this row has been published.
-  const solo = dir.drum === 'tacet' && (style === 'pianosong' || profile === 'C');
+  const solo = !dir.hold && dir.drum === 'tacet' && (style === 'pianosong' || profile === 'C');
   const bassStart = autoBassStart(groove, dir.energy);
   const restBass = solo || ((intro || outro) && dir.drum === 'tacet') || bassMode === 'off' ||
     (bassMode === 'auto' && (bassStart < 0 || songBar < bassStart));

@@ -89,17 +89,24 @@ test('CHTY quality lookup preserves parenthesized and slash spellings', () => {
 test('the host applies the AFE clock once to phrases and preserves stop time and dry gestures', () => {
   assert.equal(arrangementContract('jazz_bossa').swingRatio, 0.62);
   assert.equal(arrangementContract('jazz_bossa').grid, 'eighth');
-  let dry = 0, passing = 0, early = 0, pianoFills = 0;
+  let dry = 0, passing = 0, early = 0, pianoFills = 0, jz03Songs = 0;
   for (let seed = 1; seed <= 200; ++seed) {
     const p = song(seed), cfg = p.config;
     const clock = arrangementContract(cfg.groove, cfg.drumKitVariant);
-    if (cfg.groove === 'jazz_bossa') assert.ok(!p.compPatterns?.includes('JZ-03'));
-    const pedals = new Set(p.pedals.map(p => p.chordId));
+    if (cfg.groove === 'jazz_bossa' && p.compPatterns?.includes('JZ-03')) {
+      ++jz03Songs;
+      const jzChords = new Set(p.chords.filter(c => c.afePatterns?.includes('JZ-03')).map(c => c.id));
+      for (const n of p.notes) {
+        if (!jzChords.has(n.chordId) || n.articulation === 'passing' || n.gridTick === undefined) continue;
+        assert.equal(n.gridTick % 240, 0, `JZ-03 note at seed ${seed} tick ${n.gridTick} must sit on 8th swing grid`);
+      }
+    }
     const chords = new Map(p.chords.map(c => [c.id, c]));
     for (const n of p.notes) {
       if ((n.compFlags ?? 0) & (COMP_GRACE | COMP_RELEASE)) {
         ++dry;
-        assert.ok(!pedals.has(n.chordId));
+        assert.ok(p.pedals.every(e => e.endBeat <= n.startBeat ||
+          e.startBeat + 1e-7 >= n.startBeat + n.durationBeats), 'dry gesture under CC64 #' + seed);
       }
       if (n.articulation !== 'passing') continue;
       ++passing;
@@ -118,7 +125,7 @@ test('the host applies the AFE clock once to phrases and preserves stop time and
     assertAfeFillRoles(p);
     if (cfg.groove.startsWith('pianosong')) pianoFills += p.fillBars.length;
   }
-  assert.ok(dry && passing && early && pianoFills);
+  assert.ok(dry && passing && early && pianoFills && jz03Songs);
 });
 
 test('Piano Song reserves both AFE fill sizes for the keyboard', () => {
@@ -198,32 +205,45 @@ test('Web playback follows the SMF tempo map and restores open keys on seek', ()
   assert.ok(!t.seek(136).restore.some(d => d[0] === 0x92));
 });
 
+// In the solo opener the second 63 releases at tick 456. The 59 has been
+// played again at 483 and remains held until 690. Pedal lift is at 1654.
+const seekUnderPedal = () => performanceTimeline(song(5, {
+  afePattern: 1085,
+  templateA: 'jazz_8_minor_line_cliche', templateB: 'pop_8_minor_prechorus_bridge',
+  templateC: 'acg_piano_minor_harmonic_cadence_4',
+}));
+const seekBeat = 600 / MIDI_PPQN;
+
 test('seeking under CC64 distinguishes released fingers from held keys and honors the lift', () => {
-  const ov5 = { templateA: 'jazz_8_minor_line_cliche', templateB: 'pop_8_minor_prechorus_bridge', templateC: 'acg_piano_minor_harmonic_cadence_4' } as const;
-  const t = performanceTimeline(song(5, ov5));
-  const cursor = t.seek(3);
-  assert.deepEqual(cursor.restore.filter(d => d[0] === 0x92).map(d => d[1]), [37, 52, 59]);
-  assert.deepEqual(cursor.sustained, [[0x92, 63, 61]]);
-  assert.deepEqual(t.seek(1862 / MIDI_PPQN).sustained, []);
-  assert.deepEqual(t.seek(1863 / MIDI_PPQN).sustained, []);
+  const t = seekUnderPedal();
+  const cursor = t.seek(seekBeat);
+  assert.deepEqual(cursor.restore.filter(d => d[0] === 0x92),
+    [[0x92, 37, 56], [0x92, 52, 57], [0x92, 59, 57]]);
+  assert.deepEqual(cursor.sustained, [[0x92, 63, 53]]);
+  assert.deepEqual(t.seek(1653 / MIDI_PPQN).sustained,
+    [[0x92, 37, 56], [0x92, 52, 57], [0x92, 63, 53]]);
+  assert.deepEqual(t.seek(1654 / MIDI_PPQN).sustained, []);
+  assert.deepEqual(t.seek(1655 / MIDI_PPQN).sustained, []);
   assert.deepEqual(t.seek(0).sustained, []);
 });
 
 test('Web seek restores pedal and released notes in time order before held notes', () => {
-  const ov5 = { templateA: 'jazz_8_minor_line_cliche', templateB: 'pop_8_minor_prechorus_bridge', templateC: 'acg_piano_minor_harmonic_cadence_4' } as const;
   const sent: { data: number[]; time: number }[] = [];
   const engine = Object.assign(Object.create(Object.getPrototypeOf(pianoAudio)), {
-    timeline: performanceTimeline(song(5, ov5)), ctx: { currentTime: 2 }, synth: {},
+    timeline: seekUnderPedal(), ctx: { currentTime: 2 }, synth: {},
     dispatch(data: number[], time: number) { sent.push({ data, time }); },
   });
-  engine.beginAt(3);
+  engine.beginAt(seekBeat);
   assert.ok(sent.every((event, i) => !i || sent[i-1].time <= event.time));
-  const pedal = sent.findIndex(({ data: [s, cc, v] }) => s === 0xb2 && cc === 64 && v >= 64);
-  const attack = sent.findIndex(({ data: [s, key] }) => s === 0x92 && key === 63);
-  const release = sent.find(({ data: [s, key] }) => s === 0x82 && key === 63)!;
-  assert.ok(pedal >= 0 && pedal < attack);
-  assert.ok(release.time - sent[attack].time >= 0.005);
-  assert.ok(sent.find(({ data: [s, key] }) => s === 0x92 && key === 59)!.time - release.time >= 0.005);
+  const piano = sent.filter(({ data: [s, key, v] }) =>
+    (s === 0xb2 && key === 64 && v >= 64) || s === 0x92 || s === 0x82);
+  assert.deepEqual(piano.map(e => e.data), [
+    [0xb2, 64, 108], [0x92, 63, 53], [0x82, 63, 0],
+    [0x92, 37, 56], [0x92, 52, 57], [0x92, 59, 57],
+  ]);
+  const [, attack, release, ...held] = piano;
+  assert.ok(release.time - attack.time >= 0.005);
+  assert.ok(held.every(e => e.time - release.time >= 0.005));
 });
 
 test('live preview sends every message to the keyboard and leaves the playing Comp channel alone', () => {

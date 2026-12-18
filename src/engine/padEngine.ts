@@ -70,15 +70,16 @@ function bitHas(lo: number, hi: number, midi: number): boolean {
   return ((hi >>> (midi - 68)) & 1) !== 0;
 }
 
-// All playable PAD keys (G2..B4) fit in one mask. A sustained RH blocks its
-// semitone neighbours. Below C4 the LH also needs a whole tone of space.
+// All playable PAD keys (G2..B4) fit in one mask. Both hands block semitone
+// neighbours. A PAD below C4 also avoids whole tones against the left hand.
 function padKey(midi: number) {
   return midi >= 43 && midi <= 71 ? 1 << (midi - 43) : 0;
 }
 
 function compConflictKeys(midi: number, rh: boolean) {
   const adjacent = padKey(midi - 1) | padKey(midi + 1);
-  return rh ? adjacent : (adjacent | padKey(midi - 2) | padKey(midi + 2)) & (padKey(60) - 1);
+  const lowWholeTones = (padKey(midi - 2) | padKey(midi + 2)) & (padKey(60) - 1);
+  return rh ? adjacent : adjacent | lowWholeTones;
 }
 
 /** Deterministic Pad-safe harmonic avoid & altered-tension masks (12-bit absolute PC masks).
@@ -228,7 +229,8 @@ export function planPadBars(style: GrooveStyleBankId, groove: GrooveModeId, sect
     const plan = sec?.directives[barInSec]?.parts?.pad ?? resolveSectionPadPlan({ style, groove, profile, barInSec, secBars: sec?.bars ?? totalBars,
       isFinalBodySection: !!sec && index === lastBody, dramatic: arc === 'dramatic', barIdx, totalBars });
     const motion: PadMotion = spec.soloLine ? 'line' : resolvePadMotion(groove, profile);
-    return Object.freeze({ ...plan, tier: active ? plan.tier : 0, motion, barInSec, lastBar: !!sec && barInSec === sec.bars - 1 });
+    const tier = active ? plan.tier : 0;
+    return Object.freeze({ ...plan, tier, swell: tier ? plan.swell : 0, motion, barInSec, lastBar: !!sec && barInSec === sec.bars - 1 });
   });
   return Object.freeze({ program, spec, active, bars: Object.freeze(bars) });
 }
@@ -292,6 +294,9 @@ export interface PadScore {
 const ticks = (beat: number) => Math.round(beat * MIDI_PPQN);
 // Limit extensions of an existing voice, not the duration of a written slot.
 export const PAD_MAX_TIE_TICKS = 16 * MIDI_PPQN;
+// The low cello shares the piano's bass register. A full beat of unison
+// costs as much as moving a fifth, so a brief crossing need not force a leap.
+export const LOW_CELLO = { lo: 43, hi: 55, unisonCost: 7 * 4 } as const;
 type TimedKey = Pick<PianoNoteEvent, 'startBeat' | 'durationBeats' | 'midi'>;
 
 // Gesture heads and late-added passing lines each run in onset order.
@@ -376,6 +381,7 @@ export function* writePadBlocks(params: PadOptions, blockBars: BlockBars = 4,
   let compAt = intervalReader(pull ? [] : pianoNotes);
   const rawNotes: RawTickPadNote[] = [];
   const expression = createPadExpressionWriter();
+  const pianoTicks = new Uint16Array(LOW_CELLO.hi - LOW_CELLO.lo + 1);
   const usedMotions = new Set<PadMotion>();
 
   let prevVoices: number[] = [];
@@ -537,6 +543,8 @@ export function* writePadBlocks(params: PadOptions, blockBars: BlockBars = 4,
     let compRhLo = 0;
     let compRhHi = 0;
     const cello = spec.soloLine;
+    const lowCello = cello && !bassActive;
+    if (lowCello) pianoTicks.fill(0);
     const passTick = scoreStartTick + scoreDurTick - (cello ? 480 : 960);
     let compBlocked = 0;
     let passBlocked = 0;
@@ -549,6 +557,11 @@ export function* writePadBlocks(params: PadOptions, blockBars: BlockBars = 4,
         continue;
       }
       if (p.midi >= 36 && p.midi <= 99) {
+        if (lowCello && p.midi >= LOW_CELLO.lo && p.midi <= LOW_CELLO.hi) {
+          const key = p.midi - LOW_CELLO.lo;
+          const overlap = Math.min(off, releaseTick) - Math.max(on, entryTick);
+          pianoTicks[key] = Math.min(MIDI_PPQN, pianoTicks[key] + overlap);
+        }
         const conflict = compConflictKeys(p.midi, rh);
         compBlocked |= conflict;
         // A left-hand wave that ended earlier cannot clash with a late passing step.
@@ -565,8 +578,8 @@ export function* writePadBlocks(params: PadOptions, blockBars: BlockBars = 4,
     const allowedPcs = (chordAbsMask | absScaleMask) & ~(avoidMask | sharpAlterMask | bassB9Mask);
     const pitchBlocked = (m: number) =>
       !(allowedPcs & (1 << normPc(m))) || !!(compBlocked & padKey(m));
-    const lo = cello ? (bassActive ? 53 : 43) : Math.max(55, bassMaxMidi + 10);
-    const hi = cello && !bassActive ? 55 : spec.ceilingMidi;
+    const lo = lowCello ? LOW_CELLO.lo : cello ? 53 : Math.max(55, bassMaxMidi + 10);
+    const hi = lowCello ? LOW_CELLO.hi : spec.ceilingMidi;
     // 3. Harmonic Rhythm Filtering: ONLY truly short (< 2 beats) decorative chords hold-through or step aside.
     // Full 2-beat passing_chromatic / dim7 chords now run through the linear voice-leading solver (zero mid-chorus holes!).
     if (scoreDurTick < 960 && canTieFromPrev && prevSectionIdx === ch.cycleIndex && prevVoices.length > 0) {
@@ -703,7 +716,7 @@ export function* writePadBlocks(params: PadOptions, blockBars: BlockBars = 4,
       const refMidi =
         prevVoices.length > 0 && prevVoices[0] >= lo - 5 && prevVoices[0] <= hi + 5
           ? prevVoices[0]
-          : cello ? (bassActive ? 58 : 48) : 64;
+          : lowCello ? 48 : cello ? 58 : 64;
       const bassStep = bassActive && bassFirstMidi && prevBassMidi ? bassFirstMidi - prevBassMidi : 0;
 
       const candPcs: Array<{ pc: number; baseBonus: number }> = [];
@@ -716,7 +729,7 @@ export function* writePadBlocks(params: PadOptions, blockBars: BlockBars = 4,
         candPcs.push({ pc, baseBonus: bonus });
       };
 
-      if (cello && !bassActive) {
+      if (lowCello) {
         addPc(bassPc, -26);
         addPc(fifthPc, -10);
         addPc(thirdPc, -4);
@@ -780,7 +793,8 @@ export function* writePadBlocks(params: PadOptions, blockBars: BlockBars = 4,
             if (prevDom3Midi >= 0 && m - prevDom3Midi === 1) sc -= 24;
           }
           if (guideTargetPc >= 0 && c.pc === guideTargetPc) sc -= 24;
-          if (bitHas(compRhLo, compRhHi, m)) sc += 12;
+          if (lowCello) sc += Math.round(pianoTicks[m - LOW_CELLO.lo] * LOW_CELLO.unisonCost / MIDI_PPQN);
+          else if (bitHas(compRhLo, compRhHi, m)) sc += 12;
           if (sc < bestScore || (sc === bestScore && m < bestMidi)) {
             bestScore = sc;
             bestMidi = m;
