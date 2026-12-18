@@ -31,7 +31,7 @@ export function bassLandings({ chords, bassNotes, notes, arrangementPlan }: Prog
     } else {
       // A silent Bass slot may hand its written bass to Comp. Keep this
       // separate from a same-track landing. Never use an arbitrary later LH.
-      const entry = (arrangementPlan?.slots[note.targetSlot].timing ?? target.timing)?.gridStart;
+      const entry = (arrangementPlan?.slots[note.targetSlot].timing ?? target.timing)?.compGridStart;
       const handoff = entry === undefined ? undefined : notes.find(n => n.chordId === target.id &&
         n.hand === 'LH' && n.gridTick === Math.round(entry * MIDI_PPQN) && n.midi % 12 === target.bassPc);
       result.set(note.id, { state: 'rest', handoff });

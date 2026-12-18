@@ -15,7 +15,7 @@ for (const [seed, bar, quality, scale, ov] of [
   [3, 11, 'm7', 'Phrygian', {}],
   [673, 35, 'min', 'Aeolian', { templateA: 'jazz_8_dorian_vamp_cadence', templateB: 'rnb_8_just_two_of_us', templateC: 'lofi_minor_aeolian_ebb_8' }],
   [36, 15, 'm9', 'Dorian', {}], // M2 phrase
-  [78, 22, 'add9', 'Mixolydian', {}],
+  [78, 22, 'add9', 'Mixolydian', { templateA: 'pop_8_minor_hotel_descent', templateB: 'acg_piano_minor_harmonic_cadence_4', templateC: 'pop_8_minor_prechorus_bridge' }],
   [26, 24, 'm7b5', 'Locrian', { templateA: 'jazz_8_modal_so_what', templateB: 'lofi_8_jazzhop_minor_circle', templateC: 'rnb_8_just_two_of_us' }],
 ] as const) {
   test('M2 transposes the frozen ' + quality + ' contract at #' + seed + ' bar ' + bar, () => {

@@ -110,7 +110,7 @@ for (const [seed, returnsHome, oldDomain, newDomain, target] of [
       const pc = (degree: number) => (keyRootPc + degree) % 12;
       const slots = acrossDomains(keyRootPc, returnsHome).map((harmony, i) => ({
         ...base.slots[i], harmony,
-        timing: { scoreStart: i * 2, scoreDuration: 2, gridStart: i * 2, bassGridStart: i * 2 },
+        timing: { scoreStart: i * 2, scoreDuration: 2, gridStart: i * 2, compGridStart: i * 2, bassGridStart: i * 2 },
       }));
       const [ii, v, landing] = replay({ ...base, config: { ...base.config, keyRootPc }, slots, totalBeats: 6 });
       assert.equal(ii.pending?.pc, pc(target));

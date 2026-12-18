@@ -49,7 +49,9 @@
 | Comp | 读当前和弦、下一槽、实际 Bass 和手型限制。保留左右手、组号、滚奏毫秒偏移、微时差、干奏与释放意图。用 `afe_score_set_comp_limit` 传最迟收音 tick，0 表示固定门长 |
 | PAD | 在实际 Bass、Comp 之后写入。允许省略无安全音位的音。保留离键提前量、Program 和直拍 CC11 点 |
 
-**Comp 窗口**　[独立接口](../afe_comp/gemini_comp.h)的 `bass_at` 每个有效窗口只查一次，参数为整曲绝对直拍位置 `song_bar × 12000 + bar_offset_units`。返回 0 会覆盖预填低音。要复现工作台，可置空回调并按[整窗统计](../afe_comp/AURAFLOW_COMP_INTEGRATION_SPEC.md#契约-2-的-bass-输入)一起传首个重叠音、由最高低音推导的 `reg_lo`、`allow_lh_inner`、`lh_wave_floor` 和 `bass_avoid_keys`。独立选谱时 `preferred_afe_tex_id = 255` 才表示自动。工作台预选谱保留 `planned_pattern`。Comp 不计算 Swing、不发 CC64、不选 GM、不动态分配。旧固件适配器与当前单轨小包的字段和回调语义不同，不能直接覆盖源文件。
+**Comp 窗口**　[独立接口](../afe_comp/gemini_comp.h)的 `bass_at` 每个有效窗口只查一次，参数为整曲绝对直拍位置 `song_bar × 12000 + bar_offset_units`。返回 0 会覆盖预填低音。要复现工作台，可置空回调并按[整窗统计](../afe_comp/AURAFLOW_COMP_INTEGRATION_SPEC.md#契约-2-的-bass-输入)一起传首个重叠音、由最高低音推导的 `reg_lo`、`allow_lh_inner`、`lh_wave_floor` 和 `bass_avoid_keys`。Comp 不计算 Swing、不发 CC64、不选 GM、不动态分配。旧固件适配器与当前单轨小包的字段和回调语义不同，不能直接覆盖源文件。
+
+**Comp 选谱**　独立自动选谱使用 `preferred_afe_tex_id = 255`、`pattern_id = 0`、`pattern_resolved = 0`。工作台预先调用 [comp_plan_bar](../afe_comp/AURAFLOW_COMP_INTEGRATION_SPEC.md#基础谱与每小节的执行谱)，传入执行谱号及同一次规划的 `bar_use`，并置 `pattern_resolved = 1` 防止二次换谱。`planned_pattern` 独立控制自动伴奏触键。无鼓独奏由 `solo_policy` 决定是否换谱。
 
 ### 坐标与枚举换算
 

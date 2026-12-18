@@ -103,8 +103,32 @@ const FILL_ARCHETYPES: readonly FillArchetypeId[] = [
   'FILL_PIANO_NEGATIVE_SPACE',
 ];
 
+// One touch per groove. A single snare value denotes a soft or half-time
+// stroke. Only a 2/4 backbeat has the heavier fourth beat. Kick percentages
+// apply to the written groove, never to independent stripped pulses or fills.
+type DrumTouch = {
+  snare: number | 'backbeat';
+  kick: number;
+  brushKick: number;
+  stripped: readonly [number, number];
+  hats: readonly [number, number, number, number];
+  lift: 'written' | 'ride' | 'build';
+};
+export const DRUM_TOUCH = {
+  boombap:            { snare: 'backbeat', kick: 94, brushKick: 94, stripped: [56, 51], hats: [78, 52, 46, 54], lift: 'written' },
+  lofi_halftime:      { snare: 84,         kick: 90, brushKick: 90, stripped: [54, 49], hats: [68, 46, 42, 46], lift: 'written' },
+  jazz:               { snare: 'backbeat', kick: 43, brushKick: 43, stripped: [36, 32], hats: [72, 62, 48, 56], lift: 'written' },
+  jazz_bossa:         { snare: 'backbeat', kick: 49, brushKick: 49, stripped: [37, 33], hats: [66, 52, 44, 48], lift: 'written' },
+  rnb:                { snare: 'backbeat', kick: 96, brushKick: 96, stripped: [58, 52], hats: [74, 52, 44, 58], lift: 'written' },
+  rnb_halftime:       { snare: 86,         kick: 94, brushKick: 58, stripped: [56, 51], hats: [70, 50, 42, 52], lift: 'written' },
+  pop:                { snare: 'backbeat', kick: 98, brushKick: 98, stripped: [59, 53], hats: [74, 52, 46, 50], lift: 'ride' },
+  pop_16th_ballad:    { snare: 'backbeat', kick: 95, brushKick: 95, stripped: [57, 51], hats: [76, 60, 44, 48], lift: 'build' },
+  pianosong:          { snare: 84,         kick: 80, brushKick: 51, stripped: [48, 43], hats: [66, 48, 42, 46], lift: 'written' },
+  pianosong_cinematic: { snare: 78,        kick: 84, brushKick: 84, stripped: [52, 47], hats: [68, 50, 42, 52], lift: 'written' },
+} as const satisfies Record<GrooveModeId, DrumTouch>;
+
 type Score = (typeof scores)[number];
-function strokes(s: Score, id: number, even: boolean, hat: readonly number[]) {
+function strokes(s: Score, id: number, even: boolean, touch: DrumTouch) {
   const notes: DrumStepHit[] = [];
   for (let step = 0; step < 16; step++) {
     const bit = 1 << step;
@@ -112,19 +136,22 @@ function strokes(s: Score, id: number, even: boolean, hat: readonly number[]) {
     const backbeat = step === 4 || step === 12;
     if (s.open_hat_mask & bit) add(s.open_top_piece, 68, 0.34);
     else if (s.hat_mask & bit) {
-      const v = hat[[0, 2, 1, 3][step % 4]];
+      const v = touch.hats[[0, 2, 1, 3][step % 4]];
       if (s.top_piece === 'brush_swirl') add('brush_swirl', backbeat ? 54 : 62, 0.95);
       else add(s.top_piece, v + (backbeat && s.top_piece === 'ride' ? 6 : 0), s.top_piece === 'ride' ? 0.22 : 0.16);
     }
     if (s.pedal_hat_mask & bit) add('pedal_hat', 62, 0.14);
     if ((even ? s.kick_mask_b : s.kick_mask_a) & bit) {
-      const vel = (id >> 1) === 2 ? (step ? 68 : 82) : step === 0 ? 106 : step === 6 || step === 10 ? 98 : 90;
+      const vel = step === 0 ? 106 : step === 6 || step === 10 ? 98 : 90;
       add('kick', vel, 0.38);
     }
     if (s.snare_mask & bit) {
       if (s.snare_piece === 'brush_tap') add('brush_tap', backbeat ? 68 : 54, backbeat ? 0.18 : 0.14);
       else if (s.snare_piece === 'brush_swirl') add('brush_swirl', 76, 0.42);
-      else add(s.snare_piece, s.snare_piece === 'side_stick' || (id >> 1) === 8 ? 84 : step === 4 ? 98 : 104, 0.32);
+      else if (s.snare_piece === 'side_stick') add('side_stick', 84, 0.32);
+      else if (touch.snare !== 'backbeat') add('snare', touch.snare, 0.32);
+      else if (backbeat) add('snare', step === 4 ? 98 : 104, 0.32);
+      else throw new Error(`Missing snare touch for ${s.name} at step ${step}`);
     } else if ((s.ghost_mask & bit) && !(id === 0 && step === 15 && !even)) {
       // GK-08A uses standard kit. Play its quiet answer as a side stick, GM 37.
       add(id === 16 ? 'side_stick' : s.ghost_piece, (step % 2 ? 52 : 42) + (s.ghost_piece === 'brush_swirl' ? 2 : 0), 0.14);
@@ -133,47 +160,12 @@ function strokes(s: Score, id: number, even: boolean, hat: readonly number[]) {
   return notes;
 }
 
-function cadence(preset: number, s: Score): DrumStepHit[] {
-  const hit = (step: number, piece: DrumPiece, velocity: number, durBeats: number) => ({ step, piece, velocity, durBeats });
-  const snare = s.snare_piece, ghost = s.ghost_piece;
-  switch (preset) {
-    case 0: return [hit(12,snare,92,.24), hit(15,'kick',86,.22), hit(15,ghost,56,.14)];
-    case 1: return [hit(15,'kick',82,.24), hit(15,ghost,46,.14)];
-    case 2: return [hit(12,s.top_piece,76,.22), hit(12,'pedal_hat',62,.14), hit(14,s.top_piece,62,.18), hit(14,snare,74,.24)];
-    case 3: return [hit(12,s.top_piece,58,s.top_piece === 'brush_swirl' ? .95 : .22), hit(12,'pedal_hat',58,.14), hit(14,snare,62,.22)];
-    case 4: return [hit(12,snare,96,.28), hit(13,ghost,48,.14), hit(15,'kick',88,.24)];
-    case 5: return [hit(12,ghost,48,.16), hit(14,s.open_top_piece,64,.36), hit(15,'kick',84,.24)];
-    case 6: return [hit(12,snare,94,.30), hit(14,'tom_low',86,.30)];
-    case 7: return [hit(12,snare,94,.24), hit(14,'tom_hi',82,.22), hit(15,'tom_low',90,.26)];
-    default: return [];
-  }
-}
-function sectionCadence(preset: number, s: Score): DrumStepHit[] {
-  const hit = (step: number, piece: DrumPiece, velocity: number, durBeats: number) => ({ step, piece, velocity, durBeats });
-  const snare = s.snare_piece, ghost = s.ghost_piece;
-  switch (preset) {
-    case 0: return [hit(12,ghost,54,.14), hit(13,snare,74,.20), hit(14,snare,90,.24), hit(15,'kick',88,.22)];
-    case 1: return [hit(12,ghost,52,.16), hit(14,'tom_low',72,.26), hit(15,'kick',84,.24)];
-    case 2: return [hit(12,s.top_piece,76,.22), hit(12,'pedal_hat',62,.14), hit(13,'tom_hi',68,.20), hit(14,snare,76,.24), hit(15,'kick',66,.20)];
-    case 3: return [hit(12,s.top_piece,58,s.top_piece === 'brush_swirl' ? .95 : .22), hit(12,'pedal_hat',58,.14), hit(14,snare,66,.22), hit(15,'kick',58,.20)];
-    case 4: return [hit(12,s.open_top_piece,68,.30), hit(13,ghost,52,.14), hit(14,'tom_low',80,.24), hit(15,'kick',90,.24)];
-    case 5: return [hit(12,ghost,52,.16), hit(13,ghost,46,.14), hit(14,s.open_top_piece,68,.34), hit(15,'kick',86,.24)];
-    case 6: return [hit(12,snare,94,.24), hit(13,'tom_hi',84,.22), hit(14,'tom_low',90,.26), hit(15,snare,92,.22)];
-    case 7: return [hit(12,snare,94,.22), hit(13,'tom_hi',86,.20), hit(14,'tom_mid',88,.22), hit(15,'tom_low',92,.24)];
-    default: return [];
-  }
-}
-
-const hatVelocities: [number, number, number, number][] = [
-  [78, 52, 46, 54], [68, 46, 42, 46], [72, 62, 48, 56], [66, 52, 44, 48], [74, 52, 44, 58], [70, 50, 42, 52], [74, 52, 46, 50], [76, 60, 44, 48], [66, 48, 42, 46], [68, 50, 42, 52]
-];
-
 export function buildAfeDrumKits(): GrooveDrumKitSpec[] {
   return scores.map((s, id) => {
     const gk = id >> 1;
     const variant = (id & 1) as DrumKitVariantIndex;
     const fillPreset = (gk >= 8 ? 8 : gk) as GrooveDrumKitSpec['fillPreset'];
-    const hat = hatVelocities[gk];
+    const touch = DRUM_TOUCH[GROOVE_ORDER[gk]];
     return {
       id,
       groove: GROOVE_ORDER[gk],
@@ -199,14 +191,11 @@ export function buildAfeDrumKits(): GrooveDrumKitSpec[] {
       hatMask: s.hat_mask,
       openHatMask: s.open_hat_mask,
       pedalHatMask: s.pedal_hat_mask,
-      stepHits: strokes(s, id, false, hat),
-      evenStepHits: strokes(s, id, true, hat),
+      stepHits: strokes(s, id, false, touch),
+      evenStepHits: strokes(s, id, true, touch),
       fillPreset,
       fillArchetype: FILL_ARCHETYPES[gk],
-      fillHits: cadence(fillPreset, s),
-      sectionFillHits: sectionCadence(fillPreset, s),
       smallFillCutStep: 12,
-      bigFillCutStep: 12,
     };
   });
 }

@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-typedef struct { int on, off, pitch, vel; } PhraseKey;
+typedef struct { int on, off, pitch, vel, flags; } PhraseKey;
 typedef struct {
     void *host;
     PhraseKey (*read)(void *, int);
@@ -67,7 +67,7 @@ static inline bool phrase_conflicts_line(int pitch, PhraseLine line, int pass_lo
     return false;
 }
 
-typedef struct { uint32_t bits[4]; int high, second, velocity, on, off, count; } PhraseGrip;
+typedef struct { uint32_t bits[4]; int high, second, velocity, on, off, count; bool accented; } PhraseGrip;
 static inline PhraseGrip phrase_grip(PhraseKeys io, int from, int count, int *after) {
     PhraseGrip grip = {0};
     grip.on = io.read(io.host, from).on;
@@ -75,6 +75,7 @@ static inline PhraseGrip phrase_grip(PhraseKeys io, int from, int count, int *af
     for (; i < count; ++i) {
         PhraseKey n = io.read(io.host, i);
         if (n.on - grip.on > 36) break; // rolled fingers at one attack, never a sixteenth
+        if (n.flags & GA_NOTE_ACCENT) grip.accented = true;
         if (!phrase_has_bit(grip.bits, n.pitch)) {
             phrase_set_bit(grip.bits, n.pitch);
             if (n.pitch > grip.high) { grip.second = grip.high; grip.high = n.pitch; }
@@ -187,9 +188,9 @@ static inline PhraseLine phrase_render(PhraseKeys io, int count, PhraseWindow w)
         bool last = after == count;
         bool repeated = g.count >= 3 && prev.count == g.count;
         for (int k = 0; k < 4; ++k) repeated = repeated && prev.bits[k] == g.bits[k];
-        bool weak = (g.on+45) % 960 > 90;
+        const bool echo = w.legato && repeated && !g.accented && (g.on+45) % 960 > 90;
         PhraseGrip source = g;
-        if (w.legato && repeated && weak) {
+        if (echo) {
             for (int k = 0; k < 4; ++k) source.bits[k] = 0;
             unsigned remaining_guides = w.guides;
             int kept = 0;
@@ -224,7 +225,7 @@ static inline PhraseLine phrase_render(PhraseKeys io, int count, PhraseWindow w)
         for (int j = i; j < after; ++j) {
             PhraseKey n = io.read(io.host,j);
             int vel = n.vel, off = n.off;
-            if (w.legato && weak && repeated)
+            if (echo)
                 vel = phrase_has_bit(source.bits, n.pitch) ? phrase_max(1, vel-8) : 0;
             int stop_at = (last && line.count && phrase_conflicts_line(n.pitch, line, pass_lo))
                 ? line.keys[0].on : next;

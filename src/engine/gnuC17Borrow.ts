@@ -1,5 +1,5 @@
 import { LOCAL_BORROW_MODE } from './modalBorrowing';
-import { BORROW_KIND, BORROW_PAIRS } from './borrowPlanner';
+import { BORROW_KIND, BORROW_PAIRS, BORROW_WEIGHT_BY_GAP } from './borrowPlanner';
 
 // 1:1 GNU C17 mirror of borrowPlanner.ts (integer scoring, fixed storage).
 export const borrowPlannerSource = `
@@ -44,6 +44,10 @@ typedef struct {
     bool phrase_cut;
     bool keep_bar1;
 } M2DomainDecisionC;
+
+typedef struct {
+    uint8_t shift, root, bass, quality;
+} M2PivotC;
 
 typedef struct {
     uint8_t idx;
@@ -97,7 +101,7 @@ static inline bool m2_use_alt_variant(uint32_t h) {
 }
 
 static inline M2BorrowSpanC m2_after_iv(int style, uint32_t seed, size_t idx) {
-    if (style == 1 || style == 2) return m2_borrow_pair(BK_BACKDOOR_2BAR, style);
+    if (style == 2) return m2_borrow_pair(BK_BACKDOOR_2BAR, style);
     bool u69 = style == 4 || (style == 0 && m2_use_alt_variant(m2_local_draw(seed, idx, BK_IV_TO_IV_FULL, style, false)));
     return m2_single_chord(5, u69 ? QUAL_MIN69 : QUAL_MIN9);
 }
@@ -106,7 +110,7 @@ static inline M2DomainDecisionC m2_score_domain_shifts(
     int style, bool is_minor, uint32_t seed,
     const M2ChordSummaryC *from, const M2ChordSummaryC *to,
     const M2ChordSummaryC *bridge_tail, const M2ChordSummaryC *next_head,
-    bool phrase_cut, bool keep_bar1) {
+    M2PivotC pivot, bool phrase_cut, bool keep_bar1) {
     uint16_t from_mask = m2_chord_pc_mask(from->rel_root, (ChordQualityId)from->quality_id);
     uint16_t head_mask = m2_chord_pc_mask(to->rel_root, (ChordQualityId)to->quality_id);
     uint16_t tail_mask = m2_chord_pc_mask(bridge_tail->rel_root, (ChordQualityId)bridge_tail->quality_id);
@@ -151,9 +155,11 @@ static inline M2DomainDecisionC m2_score_domain_shifts(
             else if (entry_common == 0 && entry_gap > 2) continue;
         }
 
-        int exit_root = pc12((int)bridge_tail->rel_root + s);
-        int exit_bass = pc12((int)bridge_tail->rel_bass + s);
-        uint16_t exit_mask = m2_rot_mask12(tail_mask, s);
+        bool linked = s == pivot.shift;
+        int exit_root = linked ? pivot.root : pc12((int)bridge_tail->rel_root + s);
+        int exit_bass = linked ? pivot.bass : pc12((int)bridge_tail->rel_bass + s);
+        uint16_t exit_mask = linked ? m2_chord_pc_mask(pivot.root, (ChordQualityId)pivot.quality)
+                                    : m2_rot_mask12(tail_mask, s);
         int exit_common = m2_popcount12((uint16_t)(exit_mask & next_mask));
         if (exit_common > 4) exit_common = 4;
         int exit_gap = m2_pc_dist(exit_bass, (int)next_head->rel_bass);
@@ -189,7 +195,7 @@ static inline M2DomainDecisionC m2_score_domain_shifts(
             exit_dom_bonus +
             jitter;
 
-        if (score > best_score) {
+        if (score > best_score || (score == best_score && pivot.shift == best_shift && !linked)) {
             best_score = score;
             best_shift = (uint8_t)s;
         }
@@ -207,7 +213,7 @@ static inline M2DomainDecisionC m2_choose_domain_shift_c(
     const M2ChordSummaryC *bridge_bar4,
     const M2ChordSummaryC *bridge_bar5,
     const M2ChordSummaryC *bridge_tail,
-    const M2ChordSummaryC *next_head) {
+    const M2ChordSummaryC *next_head, M2PivotC pivot) {
 
     M2DomainDecisionC none = { 0u, false, false };
     if (style <= 0 || style > 4 || bridge_axis_tier >= 2u) return none;
@@ -219,7 +225,7 @@ static inline M2DomainDecisionC m2_choose_domain_shift_c(
     if (bridge_bars == 8 && bridge_axis_tier == 0u && !has_stepwise_bass &&
         bridge_bar4 != NULL && bridge_bar5 != NULL && ((h0 >> 16) & 0xffu) < 77u) {
         M2DomainDecisionC phrase = m2_score_domain_shifts(style, is_minor, seed, bridge_bar4, bridge_bar5,
-                                                         bridge_tail, next_head, true, false);
+                                                         bridge_tail, next_head, pivot, true, false);
         if (phrase.shift) return phrase;
     }
 
@@ -228,7 +234,7 @@ static inline M2DomainDecisionC m2_choose_domain_shift_c(
         bridge_head->category == CAT_DIATONIC &&
         !quality_has_dom7((ChordQualityId)bridge_head->quality_id);
     return m2_score_domain_shifts(style, is_minor, seed, keep_bar1 ? bridge_head : prev_tail,
-                                  keep_bar1 ? bridge_second : bridge_head, bridge_tail, next_head,
+                                  keep_bar1 ? bridge_second : bridge_head, bridge_tail, next_head, pivot,
                                   false, keep_bar1);
 }
 
@@ -245,6 +251,25 @@ static inline void m2_sort_local_cands(M2LocalCandC *cands, size_t cnt) {
         }
         cands[j] = cur;
     }
+}
+
+static inline M2LocalCandC m2_draw_local_gesture(
+    const M2LocalCandC *cands, size_t first, size_t cnt, const uint8_t *modes, uint32_t seed) {
+    static const uint8_t ESP_RODATA weights[] = { ${BORROW_WEIGHT_BY_GAP.join(', ')} };
+    const M2LocalCandC best = cands[first];
+    M2LocalCandC winner = best;
+    uint32_t total = weights[0];
+    for (size_t i = first + 1u; i < cnt; ++i) {
+        const M2LocalCandC c = cands[i];
+        size_t gap = (size_t)((best.score >> 4) - (c.score >> 4));
+        if (gap >= sizeof(weights) / sizeof(weights[0])) break;
+        if (c.idx != best.idx || modes[c.kind] != modes[best.kind] ||
+            m2_is_pair(c.kind) != m2_is_pair(best.kind) ||
+            (c.kind == BK_IV_TO_IV_FULL) != (best.kind == BK_IV_TO_IV_FULL)) continue;
+        total += weights[gap];
+        if (m2_mix_hash32(seed, c.kind, 0x4d324452u) % total < weights[gap]) winner = c;
+    }
+    return winner;
 }
 
 static inline void m2_push_local_cand(
@@ -337,7 +362,7 @@ static inline size_t m2_plan_local_borrows_c(
                 m2_push_local_cand(cands, &cand_n, max_cands, style, is_minor, seed, key_root_pc,
                     i, BK_EPIC_2BAR, merit, m2_borrow_pair(BK_EPIC_2BAR, style), prev_prev, next_slot);
             }
-            if (!keep_db && prev_slot != NULL && prev_slot->rel_root == 5 &&
+            if (style != 1 && !keep_db && prev_slot != NULL && prev_slot->rel_root == 5 &&
                 cur->rel_root == 7 && next_r == 0 && dur_h >= 8u) {
                 int merit = style >= 3 ? 31 : style == 0 ? 30 : 28;
                 m2_push_local_cand(cands, &cand_n, max_cands, style, is_minor, seed, key_root_pc,
@@ -370,15 +395,11 @@ static inline size_t m2_plan_local_borrows_c(
                 m2_push_local_cand(cands, &cand_n, max_cands, style, is_minor, seed, key_root_pc,
                     i, BK_CLEAN_BVI, merit, m2_single_chord(8, QUAL_MAJ9), prev_slot, next_slot);
             }
-            if (!keep_db && i > 0u && cur->rel_root == 4 && next_r == 5 &&
-                (prev_slot->rel_root == 0 || prev_slot->rel_root == 9) && dur_h >= 8u && style != 1) {
+            if (!keep_db && i > 0u && (cur->rel_root == 4 || cur->rel_root == 9) && next_r == 5 &&
+                prev_slot->rel_root == 0 && dur_h >= 8u && style != 1) {
                 int merit = style == 4 ? 27 : (style == 3 || style == 2) ? 25 : 22;
                 m2_push_local_cand(cands, &cand_n, max_cands, style, is_minor, seed, key_root_pc,
                     i, BK_CHROMATIC_BIII, merit, m2_single_chord(3, QUAL_MAJ9), prev_slot, next_slot);
-            }
-            if (!keep_db && n <= 3u && cur->rel_root == 5 && next_r != 7 && dur_h >= 6u) {
-                m2_push_local_cand(cands, &cand_n, max_cands, style, is_minor, seed, key_root_pc,
-                    i, BK_SHORT_LOOP_IV, 20, m2_single_chord(5, QUAL_MIN9), prev_slot, next_slot);
             }
         } else {
             if (i > 0u && cur->rel_root == 5 && next_r != 8 && next_r != 2 && dur_h >= 6u) {
@@ -447,7 +468,8 @@ static inline size_t m2_plan_local_borrows_c(
             if (chosen_n < 16u) chosen[chosen_n++] = (uint8_t)(c.idx - 1u);
         }
         if (chosen_n < 16u) chosen[chosen_n++] = c.idx;
-        out_picks[pick_n++] = c;
+        out_picks[pick_n++] = m2_draw_local_gesture(cands, k, cand_n, local_mode[is_minor ? 1 : 0],
+            m2_local_draw(seed, c.idx, BK_NONE, style, is_minor));
     }
 
     return pick_n;

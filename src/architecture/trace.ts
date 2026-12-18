@@ -1,3 +1,4 @@
+import type { EnsembleCue } from '../engine/bandDirector';
 import { arrangementChecksum } from '../engine/arrangementChecksum';
 import { getGrooveDrumKit, GROOVE_STYLE_META } from '../engine/corpus100';
 import {
@@ -75,6 +76,13 @@ export function probeConditions(seed: number, conditions: Conditions) {
   const match=rollSeed(seed,conditions);
   return {combinations, match, reason:match ? '' : '本轮未找到其他匹配的 Seed，已保留全部条件。'};
 }
+
+const cueNames: Record<EnsembleCue, string> = {
+  steady_pocket: '自然延续', micro_breath: '轻收尾', bass_spotlight: '低音接句',
+  drum_push: '鼓组推动', drum_climb: '长过门', drum_conversation: '鼓与低音对话',
+  stop_time_break: '停奏留鼓', band_stop_drop: '第三拍齐停', piano_turnaround: '钢琴答句',
+  harmonic_swell: '和声渐强', quiet_taper: '减弱收束', gear_shift_entry: '声部进入',
+};
 
 function weights(labels: string[], percentages: readonly number[]) {
   return labels.flatMap((label, i) => percentages[i] ? [label + ' ' + percentages[i] + '%'] : []).join(' · ');
@@ -170,6 +178,9 @@ export function traceSeed(seed: number): Trace {
   const arc = palette.arc === 'progressive' ? '标准递进' : '跌宕反差';
   const intro = INTRO_LABELS[palette.intro], outro = OUTRO_LABELS[palette.outro];
   const fills = bars.filter(b => b.fill);
+  const phraseCues = list(bars.filter(b => b.barInSection % 4 === 3 &&
+    !['intro','outro'].includes(palette.sections[b.section].slotRef))
+    .map(b => b.bar + ' ' + cueNames[b.cue]));
   const drumFills = new Set(song.drums.filter(d => d.isFill).map(d => d.bar));
   const compPool = getUnifiedCompPool(groove).filter(p => p.afePattern);
   const compCodes = compPool.map(p => p.shortLabel);
@@ -212,7 +223,7 @@ export function traceSeed(seed: number): Trace {
       ['跨段连接', stats.step3ConnectorCount+' 槽'], ['解决义务', harmony.filter(ch=>ch.mustResolve).length+' 槽'],
     ],
     L3: [
-      ['直拍谱',writtenLabel], ['Drum',score.drumScore.hits.length+' 击'],
+      ['正文句尾',phraseCues], ['直拍谱',writtenLabel], ['Drum',score.drumScore.hits.length+' 击'],
       ['Bass',score.bassScore.bassNotes.length+' 音'], ['Comp',score.phrased.notes.length+' 音'],
       ['PAD',score.padScore.notes.length+' 音'], ['释放意图',list(plan.slots.map(s=>s.release.pedal))],
     ],
@@ -332,6 +343,8 @@ export function traceSeed(seed: number): Trace {
     plan: { value: writtenLabel, rows: [
       ['总长', totalBars + ' 小节 · ' + structure!.phrases.length + ' 个乐句'],
       ['逐段', sections.map(s => s.label + ' ' + s.start + '–' + s.end).join(' · ')],
+      ['正文句尾', phraseCues],
+      ['低音接句', list(bars.filter(b => b.bassFill).map(b => b.bar + ' ' + b.bassFill))],
       ['和声局部推动', list(bars.filter((b, i) => Math.abs(b.energy -
         palette.sections[b.section].directives[i + 1 - sections[b.section].start].energy) > 1e-6).map(b => b.bar))],
       ['停奏小节', list(bars.filter(b => b.stop || b.transition === 'drop').map(b => b.bar))],

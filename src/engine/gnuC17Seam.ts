@@ -23,6 +23,11 @@ typedef struct {
     bool whole;
 } M3Choice;
 
+typedef struct {
+    int section;
+    M3Choice choice;
+} M3BridgePivot;
+
 static inline bool m3_dominant(const ChordSpec *ch) {
     return quality_has_dom7(ch->quality_id) ||
         (!l2_has_iv(ch->quality_id, 3) && quality_has_dom7_sus(ch->quality_id));
@@ -180,7 +185,8 @@ static inline M3Choice m3_choose(const M3Context *w) {
                     18, draw >= 2 && draw < 5 ? 4 : 0);
     }
     if ((w->mask & HARMONY_L2_BORROW) && !domain) {
-        if (style <= 2 && !minor && !w->has_backdoor) {
+        bool keep_v = style == 1 && p->rel_root == iv && natural;
+        if (style <= 2 && !minor && !w->has_backdoor && !keep_v) {
             TonalTagC op = ttag_color(LCOLOR_BACKDOOR);
             M3Slot iv9 = {"iv9", op, L2_SCALE_DORIAN, iv, iv, QUAL_MIN9, CAT_MODAL_INTERCHANGE};
             M3Slot b7 = {style == 1 ? "♭VII9#11" : "♭VII13", op, L2_SCALE_LYDIAN_DOM, back, back,
@@ -232,7 +238,7 @@ typedef struct {
     M3Choice choice;
     size_t index;
     uint8_t shift, scope;
-    bool buildup;
+    bool buildup, bass_pivot;
 } M3Edit;
 
 static inline void m3_write(ChordSpec *downbeat, const M3Edit *edit) {
@@ -246,6 +252,7 @@ static inline void m3_write(ChordSpec *downbeat, const M3Edit *edit) {
         m3_write_slot(downbeat, downbeat, &choice->first, 2, edit->shift, edit->scope, 8);
     else {
         downbeat->duration_beats = 2;
+        downbeat->bass_pivot = edit->bass_pivot;
         if (edit->buildup) l2_set_energy(downbeat, downbeat, 8);
     }
 }
@@ -272,7 +279,8 @@ static inline bool m3_apply_loop(ChordArray *out, size_t first, const GeneratorO
 }
 
 static inline bool m3_apply_song(ChordArray *out, size_t first, const GeneratorOptions *o, uint8_t mask,
-                                 const PlannedSection *sections, int count, bool minor) {
+                                 const PlannedSection *sections, int count, bool minor,
+                                 const M3BridgePivot *pivot) {
     M3Edit edits[MAX_SONG_SECTIONS];
     if (count > MAX_SONG_SECTIONS || first > out->count || out->count > out->capacity) return false;
     int used = 0;
@@ -302,10 +310,10 @@ static inline bool m3_apply_song(ChordArray *out, size_t first, const GeneratorO
             .chorus = next->profile < SP_IN_NONE && next->label[0] == 'B',
             .bridge = next->profile == SP_C, .outro = next->profile >= SP_OUT_BUTTON
         };
-        M3Choice choice = m3_choose(&ctx);
+        M3Choice choice = pivot->section == i ? pivot->choice : m3_choose(&ctx);
         if (!choice.kind) continue;
         if (ctx.chorus && ctx.buildup) last_chorus = choice.kind;
-        edits[used++] = (M3Edit){choice, end-1, head->modal_shift, head->borrow_scope, ctx.buildup};
+        edits[used++] = (M3Edit){choice, end-1, head->modal_shift, head->borrow_scope, ctx.buildup, pivot->section == i};
         if (!choice.whole) ++extra;
     }
 

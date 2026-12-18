@@ -121,7 +121,7 @@ test('replacing a chord discards queued fingers and old note-offs for reused key
 test('a cancelled playback cannot leak queued notes into ch0 preview or a new playback', () =>
   playback(({ engine, advance, played, active }) => {
     const song = generateProgression({
-      ...resolveSeedToConfig(5),
+      ...resolveSeedToConfig(5), afePattern: 1085,
       templateA: 'jazz_8_minor_line_cliche', templateB: 'pop_8_minor_prechorus_bridge', templateC: 'acg_piano_minor_harmonic_cadence_4',
     });
     engine.start(song);

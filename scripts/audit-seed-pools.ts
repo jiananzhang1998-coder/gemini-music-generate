@@ -3,7 +3,7 @@
 // measures the dependence of form and comp on the selected groove.
 import assert from 'node:assert/strict';
 import { drumProgram, GROOVE_MODE_META, GROOVE_STYLE_META } from '../src/engine/corpus100';
-import { createArrangementPlan, generateProgression, TEMPLATE_META, TEMPLATE_ORDER } from '../src/engine/harmonyEngine';
+import { createArrangementPlan, generateProgression, getTemplateArrangementProfile, TEMPLATE_META, TEMPLATE_ORDER } from '../src/engine/harmonyEngine';
 import { GROOVE_PAD_POOLS } from '../src/engine/padEngine';
 import {
   BRIDGE_LABELS, BRIDGE_POOLS, INTRO_IDS, INTRO_WEIGHTS, OUTRO_IDS, OUTRO_WEIGHTS,
@@ -14,11 +14,11 @@ import {
   resolveSeedToConfig, seedMatchesInvariants, STYLE_FORM_WEIGHTS, type SeedInvariants,
 } from '../src/engine/seedFunnel';
 import { rollSeed } from '../src/workbenchSeed';
-import { getRoleHarmonyPool } from '../src/engine/songAssembler';
+import { getRoleHarmonyPool, rootOverlapCount } from '../src/engine/songAssembler';
 import { isMinorTemplate } from '../src/engine/songForms';
 import { getUnifiedCompPool, getUnifiedDrumPool } from '../src/engine/styleRoller';
 import { templateHasRole, templateHasStyle } from '../src/engine/templateTags';
-import type { GrooveStyleBankId, ResolvedSongFormId, SongPalette, TemplateId } from '../src/engine/types';
+import { COMP_BUTTON, type GrooveStyleBankId, type ResolvedSongFormId, type SongPalette, type TemplateId } from '../src/engine/types';
 
 const input = process.argv[2] ?? '2000';
 const single = input.startsWith('--seed=');
@@ -32,14 +32,25 @@ function example(kind: string, seed: number, details: string) {
   if (!examples.has(kind)) examples.set(kind, '#' + seed + ' ' + details);
 }
 
-// Compare menu candidates to positive weights and to the search cache. A
-// listed template may still be excluded by A/B contrast or an absent role.
+// Compare menu candidates to positive weights and to the search cache.
 function weighted(ids: readonly string[], weights: readonly number[], menu: readonly string[]) {
+  assert.equal(weights.length, ids.length);
   assert.equal(weights.reduce((a, b) => a + b, 0), 100);
   assert.deepEqual(ids.filter((_, i) => weights[i] > 0).sort(), [...menu].sort());
 }
 const eligible = new Set<TemplateId>(), used = new Set<TemplateId>();
 function rolePools(style: GrooveStyleBankId, minor: boolean, form?: ResolvedSongFormId) {
+  // Check the automatic head tier independently of the seed resolver.
+  const profile = getTemplateArrangementProfile;
+  const available = TEMPLATE_ORDER.filter(id => templateHasStyle(id, style) && isMinorTemplate(id) === minor);
+  const heads = available.filter(id => templateHasRole(id, 'A') && TEMPLATE_META[id].bars <= 8);
+  const blues = form === 'jazz_blues';
+  const tails = available.filter(id => templateHasRole(id, 'B') && (TEMPLATE_META[id].bars === 12) === blues);
+  const tier = (a: TemplateId) => Math.max(0, ...tails.map(b => {
+    if (a === b || rootOverlapCount(profile(a).rootFingerprint, profile(b).rootFingerprint) >= 3) return 0;
+    return !blues && profile(a).startRoot !== profile(b).startRoot ? 2 : 1;
+  }));
+  const best = form && form !== 'cycle_arc' ? Math.max(...heads.map(tier)) : 0;
   return roles.map(role => {
     const pool = getRoleHarmonyPool(style, minor, role, TEMPLATE_ORDER, id => TEMPLATE_META[id].bars, form);
     for (const id of TEMPLATE_ORDER) {
@@ -48,7 +59,8 @@ function rolePools(style: GrooveStyleBankId, minor: boolean, form?: ResolvedSong
       const fits = bars === 12 ? blues && (!form || form === 'jazz_blues')
         : [4, 8].includes(bars) && !(blues && form === 'jazz_blues');
       const allowed = templateHasStyle(id, style) && isMinorTemplate(id) === minor &&
-        templateHasRole(id, role) && fits && !(role === 'B' && form === 'cycle_arc');
+        templateHasRole(id, role) && fits && !(role === 'B' && form === 'cycle_arc') &&
+        (role !== 'A' || tier(id) >= best);
       const label = [style, form ?? 'all', minor ? 'minor' : 'major', role, id].join('/');
       assert.equal(pool.includes(id), allowed, label + ' menu');
       assert.equal(isTemplateInPool(style, minor, role, id, form), allowed, label + ' search');
@@ -207,8 +219,13 @@ for (let seed = first; seed <= last; seed++) {
   n.padPlayed += +(song.padNotes.length > 0);
   const comp = getUnifiedCompPool(groove).filter(c => c.afePattern);
   const fillBars = new Set(song.drums.filter(d => d.isFill).map(d => d.bar));
+  const directives = p.sections.flatMap(s => s.directives);
   for (const b of plan.bars) {
-    assert.ok(comp.some(c => c.afePattern === b.comp.pattern), tag + ' COMP base');
+    if (directives[b.bar - 1].hold) {
+      assert.deepEqual([b.comp.use, b.comp.pattern, b.comp.resolvedPattern], [COMP_BUTTON, 0, 0], tag + ' button');
+    } else {
+      assert.ok(comp.some(c => c.afePattern === b.comp.pattern), tag + ' COMP base');
+    }
     if (b.fill) {
       n.fills++;
       n.fillsPlayed += +fillBars.has(b.bar);

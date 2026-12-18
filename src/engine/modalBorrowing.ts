@@ -30,7 +30,7 @@ export function countBorrowedSlots(chords: readonly ChordEvent[]) {
 // permits the local idiom only. Local ids refer to the M2.1 borrow planner kinds.
 export const BORROW_MODES = [
   [
-    { mode: 'Aeolian', shift: 3, weight: 50, local: [1, 2, 3, 5, 6, 7, 8, 9, 10] },
+    { mode: 'Aeolian', shift: 3, weight: 50, local: [1, 2, 3, 5, 7, 8, 9, 10] },
     { mode: 'Mixolydian', shift: 5, weight: 30, local: [4] },
     { mode: 'Phrygian', shift: 8, weight: 20, local: [] },
   ],

@@ -172,7 +172,7 @@ function padFixture(groove: GrooveModeId, profile: string, lengths: number[]) {
     padEnabled: true, requestedProgram: 48, keyRootPc: 0, pianoNotes: [], bassNotes: [], fillKinds: [],
     sections: [{
       cycleIndex: 0, slotRef: 'A', label: profile, profile, bars: Math.ceil(totalBeats / 4),
-      energy: 0.8, template: '4536251', directives: [], seam: 'none',
+      energy: 0.8, template: '4536251', sectionMood: 'groove', directives: [], seam: 'none',
     }],
   } satisfies Parameters<typeof generatePadTrack>[0];
 }
@@ -230,23 +230,31 @@ test('Bloom staggers new voices by style and shortens delays before cuts. Block 
 
 test('Line connects actual targets in steps and stays monophonic in Cantabile and manual Bossa', () => {
   const ov701 = { templateA: 'jazz_8_modal_so_what', templateB: 'jazz_autumn_leaves_8', templateC: 'jazz_min_251_8' } as const;
-  for (const seed of [7, 5, 701, 20]) {
+  for (const seed of [7, 5, 57, 701, 20, 13]) {
     const song = generateProgression(seed === 701 ? { ...withPad(seed), ...ov701 } : withPad(seed));
     const line = song.padNotes;
-    assert.equal(song.padProgram, seed === 5 || seed === 7 ? 42 : 49);
+    assert.equal(song.padProgram, [5, 7, 57].includes(seed) ? 42 : 49);
     if (seed === 701) {
-      // Sustained F4 in Comp blocks a passing step between G4 (67) and E4 (64).
+      // Comp sustains F4. PAD holds Eb4 through the two Cm11 bars without doubling the piano.
       const bar = song.chords.find(c => c.bar === 31)!;
       const start = bar.timing!.scoreStart + 2;
       assert.ok(song.notes.some(n => n.chordId === bar.id && n.hand === 'RH' && n.midi === 65 &&
         n.startBeat >= start && n.durationBeats * MIDI_PPQN >= 168));
       const sustained = line.filter(n => n.chordId === bar.id);
-      assert.deepEqual(sustained.map(n => n.midi), [67]);
-      assert.ok(sustained[0].durationBeats > 3);
-    } else if (seed === 7) {
-      assert.ok(line.length > 0);
+      assert.deepEqual(sustained.map(n => n.midi), [63]);
+      assert.ok(!sustained[0].isPassing && sustained[0].durationBeats > 7);
+    } else if (seed === 57 || seed === 20) {
+      assert.equal(line.length, seed === 57 ? 29 : 30);
+      assert.ok(line.every(n => !n.isPassing));
     } else {
-      assert.ok(line.some(n => n.isPassing));
+      const passing = line.filter(n => n.isPassing);
+      assert.equal(passing.length, 1);
+      if (seed === 7) {
+        // The piano approaches G3 through F3 in bar 13. Cello has room for G2–A2–Bb2.
+        assert.equal(line.length, 22);
+        assert.deepEqual(line.filter(n => n.startBeat >= 48 && n.startBeat <= 52).map(n => n.midi), [43, 45, 46]);
+      }
+      if (seed === 13) assert.equal(passing[0].midi, 64);
     }
     for (const [i, n] of line.entries()) {
       assert.equal(n.motion, 'line');
@@ -544,4 +552,19 @@ test('Ch4 PAD TS vs GNU C17 parity across 100 seeds, both tiers and manual PAD i
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('PAD leaves semitone space around a left-hand C4 without changing the played trio', () => {
+  const cfg = resolveSeedToConfig(1341);
+  const song = generateProgression({ ...cfg, padEnabled: true });
+  const without = generateProgression({ ...cfg, padEnabled: false });
+  const nonPad = (s: typeof song) => compileMidiScore(s).events
+    .filter(e => (e.data[0] & 15) !== 4 && e.data[0] < 0xf0).map(e => [e.tick, e.data]);
+  assert.deepEqual(nonPad(song), nonPad(without));
+  const left = song.notes.find(n => n.hand === 'LH' && n.midi === 60 && n.gridTick === 116 * MIDI_PPQN)!;
+  assert.ok(left && left.durationBeats > 0.9);
+  const pad = song.padNotes.filter(n => n.startBeat < left.startBeat + left.durationBeats &&
+    n.startBeat + n.durationBeats > left.startBeat);
+  assert.deepEqual(pad.map(n => [n.midi, n.startBeat, n.durationBeats]), [[67, 116, 3.425]]);
+  assert.ok(song.padNotes.some(n => n.startBeat === 119.5 && Math.abs(n.midi - pad[0].midi) <= 2));
 });

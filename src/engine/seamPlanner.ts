@@ -193,7 +193,9 @@ export function chooseSeam(w: SeamWindow): SeamDecision | undefined {
       18, draw >= 2 && draw < 5 ? 4 : 0);
   }
   if ((mask & HARMONY_L2_BORROW) && !domain) {
-    if (style <= 2 && !minor && !w.hasBackdoor) {
+    // IV–V–I retains its dominant in Jazz, including a plain V without a seventh.
+    const keepV = style === 1 && p.relRoot === iv && natural;
+    if (style <= 2 && !minor && !w.hasBackdoor && !keepV) {
       consider({kind: 'backdoor', first: note(iv, 'm9'), last: note(back, w.backdoor)}, 18, draw >= 5 ? 5 : 0);
     }
     if (style >= 3 && !w.hasAeolian) {

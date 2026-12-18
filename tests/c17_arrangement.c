@@ -10,6 +10,11 @@ static void cc64(double beat, uint8_t value, void *user) {
     printf("%ld %d 64 %d\n", lround(beat * 480), 0xb2, value);
 }
 
+static void cc11(uint32_t tick, uint8_t value, void *user) {
+    (void)user;
+    printf("%u 180 11 %u\n", (unsigned)tick, value);
+}
+
 /* A caller-owned PSRAM-style buffer can be retried after capacity failure.
    Keep one pre-existing item to check append and rollback semantics. */
 static bool fixed_score_matches(const GeneratorOptions *opts, const ChordArray *expected) {
@@ -166,8 +171,8 @@ int main(int argc, char **argv) {
     render_comp_pedal_for_notes(&piano, &score, &opts, &clock, cc64, NULL);
     if (pad.count) {
         puts("0 180 11 92");
-        for (size_t i = 0; i < expression.count; ++i)
-            printf("%u 180 11 %u\n", (unsigned)points[i].tick, points[i].value);
+        PadExpressionCursor cursor = {0};
+        render_pad_expression(&cursor, points, expression.count, opts.tempo_bpm, cc11, NULL);
     }
     for (size_t i = 0; i < bass.count; ++i) {
         PianoNoteEvent n = bass.items[i];

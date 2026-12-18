@@ -461,14 +461,7 @@ export const AUTHORED_TEMPLATE_TONAL_TAGS: Readonly<Record<TemplateId, AuthoredT
       6: HOME_DOM,                // G7(b9) -> Cm9
     },
   },
-  piano_8_minor_chromatic_sigh: {
-    slots: {
-      1: color('passing_chromatic', 'melodic minor'), // Gm(maj7)/F# chromatic line cliché
-      3: color('passing_chromatic', 'melodic minor'), // Em7(b5) viø7 (E Locrian nat2)
-      5: color('borrowed_chord'),                     // Ebm6 relative-major iv6 sigh (Eb Dorian = Bb Aeolian)
-      7: HOME_DOM,                                    // D7 -> Gm(add9)
-    },
-  },
+  piano_8_minor_chromatic_sigh: CLEAN,
   pop_8_minor_hotel_descent: {
     slots: {
       1: HOME_DOM,                           // F#7/A# (V6/5) chromatic bass descent

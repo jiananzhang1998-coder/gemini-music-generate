@@ -60,49 +60,61 @@ export function planCompRelease(ch: ChordEvent, groove: GrooveModeId, contract: 
 export function generatePedalsForTexture(
   chords: ChordEvent[],
   groove: GrooveModeId,
-  contract: GrooveContract,
-  fillBarsSet: Set<number>,
-  performance?: { notes: readonly PianoNoteEvent[]; passingStarts: ReadonlyMap<string, number>;
-    fillCuts?: ReadonlyMap<number, number>; stopTimeBars?: ReadonlySet<number>;
-    project?: (beat: number) => number;
-    slots?: readonly { release: ReturnType<typeof planCompRelease> }[] }
+  { notes, slots, project }: {
+    notes: readonly PianoNoteEvent[];
+    slots: readonly { release: ReturnType<typeof planCompRelease> }[];
+    project: (beat: number) => number;
+  },
 ): SustainPedalEvent[] {
   const pedals: SustainPedalEvent[] = [];
   const depth: Sam5504PedalDepth =
     groove === 'pianosong' || groove === 'pianosong_cinematic' ? 108 : 64;
 
-  const firstKey = new Map<string, number>();
-  const lastRelease = new Map<string, number>();
-  const dry = new Set<string>();
-  // A pedal cannot sustain just the harmony while letting a grace note or a snare cut release.
-  // Preserve rests of >= 192 ticks across the entire grip, including overlapping fingers.
-  for (const n of performance?.notes ?? []) {
-    if (!firstKey.has(n.chordId)) firstKey.set(n.chordId, n.startBeat);
-    const released = lastRelease.get(n.chordId);
-    if (((n.compFlags ?? 0) & (COMP_GRACE | COMP_RELEASE)) ||
-        (released !== undefined && Math.round((n.startBeat - released) * 480) >= 192)) {
-      dry.add(n.chordId);
-    }
-    lastRelease.set(n.chordId, Math.max(lastRelease.get(n.chordId) ?? 0, n.startBeat + n.durationBeats));
-  }
+  let pos = 0;
+  const held = new Set<number>();
+  const tick = (beat: number) => Math.round(beat * 480);
   for (const [i, chord] of chords.entries()) {
-    const intent = performance?.slots?.[i].release ?? planCompRelease(chord, groove, contract, b => ({
-      stop: performance?.stopTimeBars?.has(b+1) ?? false, rhythmRest: false, fill: fillBarsSet.has(b+1),
-      cutStep: ((performance?.fillCuts?.get(b+1) ?? (b*4 + (contract.fillStartBeat ?? 3.0))) - b*4)*4,
-    }));
-    if (dry.has(chord.id) || intent.pedal === 'dry') continue;
-    const start = chord.beatStart;
-    const attack = Math.max(start, performance ? firstKey.get(chord.id) ?? Infinity : start);
-    const lift = intent.liftBy === undefined ? Infinity : performance?.project?.(intent.liftBy) ?? intent.liftBy;
-    let effectiveEnd = Math.min(start + chord.durationBeats - 0.12,
-      (performance?.passingStarts.get(chord.id) ?? Infinity) - 0.04, lift);
-    if (intent.pedal === 'follow_release') effectiveEnd = Math.min(effectiveEnd, lastRelease.get(chord.id) ?? Infinity);
-    const release = lastRelease.get(chord.id);
-    if (release !== undefined && Math.round((effectiveEnd - release) * 480) >= 192) effectiveEnd = release;
-    if (effectiveEnd <= attack + 0.25) continue;
-
-    pedals.push({ startBeat: attack + 0.04, endBeat: effectiveEnd, chordId: chord.id, depth });
+    const intent = slots[i].release;
+    const first = pos;
+    while (pos < notes.length && notes[pos].chordId === chord.id) ++pos;
+    if (intent.pedal === 'dry' || pos === first) continue;
+    const start = tick(chord.beatStart);
+    const lift = intent.liftBy === undefined ? Infinity : project(intent.liftBy);
+    const limit = tick(Math.min(chord.beatStart + chord.durationBeats - 0.12, lift));
+    // A pedal spans one continuous run of safe keys. A rest starts only after
+    // the last overlapping finger lifts. Dry gestures reserve their full gate.
+    // Change pedal before a semitone step can catch the previous key.
+    held.clear();
+    let attack = -1, lastOff = 0, firstOff = Infinity, dryUntil = 0, split = false;
+    const finish = (end: number) => {
+      if (attack < 0) return;
+      if (intent.pedal === 'follow_release' || end - lastOff >= 192) end = Math.min(end, lastOff);
+      if (end - attack > 120 && firstOff < end) {
+        pedals.push({ startBeat: (attack + 19) / 480, endBeat: end / 480, chordId: chord.id, depth: split ? 64 : depth });
+      }
+      attack = -1;
+      firstOff = Infinity;
+      held.clear();
+    };
+    for (let j = first; j < pos; j++) {
+      const n = notes[j];
+      const on = tick(n.startBeat), off = tick(n.startBeat + n.durationBeats);
+      const passing = n.articulation === 'passing';
+      const dry = passing || !!((n.compFlags ?? 0) & (COMP_GRACE | COMP_RELEASE));
+      const step = held.has(n.midi - 1) || held.has(n.midi + 1);
+      if (dry || step || (attack >= 0 && on - lastOff >= 192)) {
+        split = true;
+        finish(Math.min(lastOff, on - 20, limit));
+      }
+      if (passing || on >= limit) break;
+      if (dry) dryUntil = Math.max(dryUntil, off);
+      if (on < dryUntil) continue;
+      if (attack < 0) attack = Math.max(start, on, lastOff);
+      held.add(n.midi);
+      if (off > attack + 19) firstOff = Math.min(firstOff, off);
+      lastOff = Math.max(lastOff, off);
+    }
+    finish(limit);
   }
-
   return pedals;
 }

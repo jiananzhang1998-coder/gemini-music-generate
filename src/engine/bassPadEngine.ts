@@ -9,7 +9,7 @@ import {
   bassPattern,
   bassPatternMeta,
   bassPatternSimple,
-  GROOVE_BASS_FILLS,
+  selectBassFill,
   kickBassPattern,
   kickBassPatternSimple,
   resolveBassPatternIndex,
@@ -81,7 +81,8 @@ export function resolveSafeBassApproach(
   answer: number,
   allowChromatic = true,
   avoidMask = 0,
-  prevPitch = root
+  prevPitch = root,
+  melodic = false
 ): number {
   const safeScale = scale & ~avoidMask;
   const step = target >= root ? 1 : -1;
@@ -108,24 +109,27 @@ export function resolveSafeBassApproach(
   }
   if (distance === 2) {
     const mid = root + step;
-    if (!isAvoid(mid) && (allowChromatic || (safeScale & (1 << normPc(mid))))) return mid;
+    if ((!melodic || mid !== prevPitch) && !isAvoid(mid) && (allowChromatic || (safeScale & (1 << normPc(mid))))) return mid;
     if (answer !== target && answer !== prevPitch) return answer;
     for (const cand of [target + step, target + 2 * step, target - 2 * step]) {
       if (okNeighbor(cand, false)) return cand;
     }
     return answer !== target ? answer : root;
   }
+  // Only the ordinary pulse may rearticulate the preceding tone. Remember
+  // that option during the first pass so a fill never re-admits it later.
+  let restrike = -1;
   for (let midi = target - step; midi !== root; midi -= step) {
-    if (midi !== prevPitch && (safeScale & (1 << normPc(midi)))) return midi;
+    if (!(safeScale & (1 << normPc(midi)))) continue;
+    if (midi !== prevPitch) return midi;
+    if (!melodic) restrike = midi;
   }
   if (allowChromatic && okNeighbor(target - step, true)) return target - step;
   for (const cand of [target + step, target + 2 * step, target - 2 * step]) {
     if (okNeighbor(cand, false)) return cand;
   }
   if (answer !== target && answer !== prevPitch) return answer;
-  for (let midi = target - step; midi !== root; midi -= step) {
-    if (safeScale & (1 << normPc(midi))) return midi;
-  }
+  if (restrike >= 0) return restrike;
   if (root !== target && root !== prevPitch) return root;
   return answer !== target ? answer : root;
 }
@@ -147,6 +151,18 @@ function normPc(pc: number): number {
 // Fit the entire M3 line before choosing the first octave. The same answer
 // is used for the previous chord's approach, even when a window is tacet.
 export function lineBassMidi(chords: readonly ChordEvent[], idx: number, lo: number, hi: number): number | undefined {
+  // Fit both roots of a domain pivot before either is voiced. B2 → C2
+  // and B1 → C2 share pitch classes but only the latter keeps the step.
+  const from = chords[idx]?.bassPivot ? idx : idx - 1;
+  if (chords[from]?.bassPivot && chords[from + 1]) {
+    const a = chords[from].bassPc, b = chords[from + 1].bassPc;
+    const step = normPc(b - a + 6) - 6;
+    const low = lo + normPc((step > 0 ? a : b) - lo);
+    if (low + Math.abs(step) <= hi) {
+      const start = step < 0 ? low - step : low;
+      return idx === from ? start : start + step;
+    }
+  }
   for (let middle = Math.max(1, idx - 1); middle <= idx + 1 && middle + 1 < chords.length; ++middle) {
     const dir = chords[middle].bassDirection;
     if (!dir) continue;
@@ -239,6 +255,14 @@ function pickChordColorMidi(
   return fallback;
 }
 
+// A major seventh directly below the sounding root is an avoid tone. The
+// diatonic sixth keeps the colour step above the fifth in a major-key fill.
+export const BASS_COLOR_INTERVALS = { sixth: [9, 8, 10], b7: [10, 11], melodicSeventh: [10, 9] } as const;
+
+// Only a written octave accent can leave the anchor register. Its longest
+// articulation is the detached quarter used by the 1-5-8 piano bass line.
+export const BASS_OCTAVE_ACCENT = { ceiling: 52, gate: 0.92 } as const;
+
 // Balance incoming leap against distance to the next bass, penalizing leaps > 7st and exact repeats.
 function walkingTone(pc: number, previous: number, target: number, low: number): number {
   let pitch = low + normPc(pc - low);
@@ -259,9 +283,9 @@ function walkingTone(pc: number, previous: number, target: number, low: number):
 // Check both sides of the landing before widening the interval. Piano prefers
 // a scale step in its lower register. Jazz can also use a chromatic neighbour.
 function nearestApproach(fallback: number, previous: number, target: number, scale: number,
-  avoid: number, jazzWalk: boolean): number {
+  avoid: number, jazzWalk: boolean, maxDistance: number): number {
   const near = target >= previous ? -1 : 1;
-  for (let distance = 1; distance <= (jazzWalk ? 7 : 2); ++distance) {
+  for (let distance = 1; distance <= maxDistance; ++distance) {
     const allowed = (jazzWalk && distance === 1 ? 0xfff : scale) & ~avoid;
     for (let side = 0; side < 2; ++side) {
       const m = target + (side ? -near : near) * distance;
@@ -275,6 +299,7 @@ function nearestApproach(fallback: number, previous: number, target: number, sca
 const ROOT = { role: 'root', intent: 'anchor' } as const;
 const PEDAL = { role: 'pedal', intent: 'anchor' } as const;
 const FIFTH = { role: 'fifth', intent: 'answer' } as const;
+const OCTAVE = { role: 'octave', intent: 'answer' } as const;
 const ANSWER = { role: 'walking_step', intent: 'answer' } as const;
 const WALK = { role: 'walking_step', intent: 'walk' } as const;
 
@@ -376,17 +401,19 @@ export function createBassWriter(params: BassOptions) {
 
     const nextSlot = (idx + 1) % chords.length;
     const nextChord = chords[nextSlot];
-    const scoreStart = chord.timing?.scoreStart ?? chord.beatStart;
-    const scoreDuration = chord.timing?.scoreDuration ?? chord.durationBeats;
+    const timing = slot?.timing ?? chord.timing;
+    const scoreStart = timing?.scoreStart ?? chord.beatStart;
+    const scoreDuration = timing?.scoreDuration ?? chord.durationBeats;
     // Keep the harmonic window intact. A required inversion may wait an eighth
     // for an exclusive kick; optional ornaments simply yield to the drummer.
     const barStart = (chord.bar - 1) * 4;
-    const pickupEntry = barPlan?.bassEntryBeat ?? (!slot && mode === 'fill_in' ? barStart + 3 : undefined);
-    if (!slot && pickupEntry !== undefined && (!drumsEnabled || groove.startsWith('pianosong') ||
-        pickupEntry < scoreStart || pickupEntry >= scoreStart + scoreDuration)) return;
-    const entryBeat = pickupEntry ?? chord.timing?.bassGridStart ?? scoreStart;
+    const pickup = slot ? barPlan?.bassEntryBeat !== undefined : mode === 'fill_in';
+    const standaloneEntry = !slot && pickup ? barStart + 3 : undefined;
+    if (standaloneEntry !== undefined && (!drumsEnabled || groove.startsWith('pianosong') ||
+        standaloneEntry < scoreStart || standaloneEntry >= scoreStart + scoreDuration)) return;
+    const entryBeat = standaloneEntry ?? timing?.bassGridStart ?? scoreStart;
     const bassEntry = reserved(entryBeat) ? entryBeat + 0.5 : entryBeat;
-    const nextTiming = chords[idx + 1]?.timing;
+    const nextTiming = params.plan?.slots[idx + 1]?.timing ?? chords[idx + 1]?.timing;
     const gridEnd = nextTiming?.bassGridStart ?? scoreStart + scoreDuration;
     let pickupLimit = nextTiming && nextTiming.gridStart < gridEnd
       ? nextTiming.gridStart : gridEnd;
@@ -435,7 +462,6 @@ export function createBassWriter(params: BassOptions) {
     const effectiveScale = scale | afeRotateMask12(relChordMask, chord.rootPc);
     const safeScale = effectiveScale & ~strictAvoid;
     const safeFifth = (strictAvoid & (1 << normPc(fifth))) || !(effectiveScale & (1 << normPc(fifth))) ? rootMidi : fifth;
-    const melodicCeil = regHi;
     const tctx = chord.tonalContext;
     const isLocalBorrow = !!tctx?.localBorrow;
     const activeTon = tctx ? activeTonicization(tctx) : undefined;
@@ -444,20 +470,42 @@ export function createBassWriter(params: BassOptions) {
       (activeTon.phase === 'dom_v' || activeTon.phase === 'sub_v') &&
       activeTon.endSlot === nextSlot;
     const chordToneSafeScale = afeRotateMask12(relChordMask, chord.rootPc) & ~strictAvoid;
-    // For a large jump on an ordinary answer, prefer a nearby chord member.
-    // Keep the written bass, altered-chord sevenths, octave accents and landing notes intact.
-    const closeAnswer = (from: number, to: number, nextFifth: boolean) => {
-      let best = to;
+    const colorMidi = (degree: 'sixth' | 'b7', from: number, melodic: boolean) => {
+      // The ordinary pocket moves down from the written bass, including inversions.
+      const low = rootMidi - 2;
+      if (!melodic && degree === 'b7' && from <= rootMidi && low >= regLo && (safeScale & (1 << normPc(low)))) return low;
+      const colors = BASS_COLOR_INTERVALS[melodic && degree === 'b7' ? 'melodicSeventh' : degree];
+      for (const iv of colors) {
+        const m = pickChordColorMidi(chord.rootPc, iv, rootMidi, regLo, regHi, safeScale, -1);
+        if (m < 0) continue;
+        if (!melodic) return m;
+        const near = m - 12 >= regLo && Math.abs(m - 12 - from) < Math.abs(m - from) ? m - 12 : m;
+        if (near !== from && Math.abs(near - from) <= 7) return near;
+      }
+      return melodic ? -1 : safeFifth;
+    };
+    // A pulse may reiterate the same note. A melodic answer must move from
+    // the last sounded stroke and leave the next written degree available.
+    const voiceAnswer = (from: number, preferred: number, next: BassStroke['degree'] | undefined,
+      melodic: boolean, target: number) => {
+      if (melodic) {
+        if (preferred >= 0 && preferred !== from) return preferred;
+      } else if (jazz || altered || preferred === rootMidi + 12 || Math.abs(preferred - from) <= 7) return preferred;
+      const reserved = next === 'fifth' ? safeFifth :
+        melodic && (next === 'b7' || next === 'sixth') ? colorMidi(next, from, true) : -1;
+      const toward = reserved >= 0 ? reserved : target;
+      let best = melodic ? rootMidi : preferred, bestCost = Infinity;
       for (let m = regLo; m <= regHi; ++m) {
-        if (m === from || (nextFifth && m === safeFifth) || Math.abs(m - from) > 7) continue;
-        if (!(chordToneSafeScale & scale & (1 << normPc(m)))) continue;
-        if (Math.abs(best - from) > 7 || Math.abs(m - to) < Math.abs(best - to)) best = m;
+        const step = Math.abs(m - from);
+        if (!step || step > 7 || m === reserved || !(chordToneSafeScale & scale & (1 << normPc(m)))) continue;
+        const cost = melodic ? 2 * step + Math.abs(m - toward) : Math.abs(m - preferred);
+        if (cost < bestCost) { best = m; bestCost = cost; }
       }
       return best;
     };
     const allowChromaticApproach = !(groove.startsWith('pianosong') || groove === 'pop_16th_ballad');
-    const approachTo = (target: number, prev = rootMidi) =>
-      resolveSafeBassApproach(rootMidi, target, scale, safeFifth, allowChromaticApproach, strictAvoid, prev);
+    const approachTo = (target: number, prev = rootMidi, melodic = false) =>
+      resolveSafeBassApproach(rootMidi, target, scale, safeFifth, allowChromaticApproach, strictAvoid, prev, melodic);
     let lastPitch = rootMidi;
 
     const humanizeMax = contract.humanizeMaxBeats ?? 0.01;
@@ -479,7 +527,6 @@ export function createBassWriter(params: BassOptions) {
       const lockKick = !!(grid.anchors & bit);
       const independentPulse = followKit && !!(grid.pulse & bit) && !lockKick;
       const jitter = !steady && !lockKick && !independentPulse && humanizeMax > 0 ? (rng() * 2 - 1) * humanizeMax : 0;
-      const earliest = Math.max(chord.timing?.gridStart ?? 0, pickupEntry ?? (mode ? barStart : 0));
       const remaining = Math.min(change, cut) - gridBeat;
       if (remaining <= 0.04) return;
       const backbeat = Math.floor(gridBeat / 4) * 4 + 2;
@@ -506,7 +553,7 @@ export function createBassWriter(params: BassOptions) {
         ...(fillId ? { fillId } : {}),
         startBeat: gridBeat,
         durationBeats: Math.min(gate, remaining - 0.02, snare - 0.08 - gridBeat),
-        lockKick, independentPulse, jitter, gate, earliest, change, cut, snare,
+        lockKick, independentPulse, jitter, gate, earliest: entryBeat, change, cut, snare,
         velocity: Math.max(34, Math.min(108, Math.round(vel + velJitter))),
         ...action,
       });
@@ -514,7 +561,7 @@ export function createBassWriter(params: BassOptions) {
       prevBassMidi = rootMidi;
     };
 
-    if (pickupEntry !== undefined || slot?.attackOnce) {
+    if (pickup || slot?.attackOnce) {
       // Enter through the slot's planned grid, even when the harmony starts earlier.
       pushBass(rootMidi, scoreStart, slot?.attackOnce ? 0.70 : 0.85, velBase + (slot?.attackOnce ? 6 : -6), ROOT);
       return;
@@ -532,7 +579,7 @@ export function createBassWriter(params: BassOptions) {
       return;
     }
     const sustained = groove === 'pianosong' || groove === 'pianosong_cinematic';
-    const sustainedPedal = sustained &&
+    const sustainedPedal = sustained && !barPlan?.bassFill &&
       (bassPatternIndex === 0 || bassSparse || mode === 'stripped' || barEnergy < 0.68 || scoreDuration < 4);
     // Piano pedals cover the whole written slot. Only a quiet, resolving dominant
     // may add a pickup in a stripped verse. Keep the full gate if beat four is reserved.
@@ -570,7 +617,9 @@ export function createBassWriter(params: BassOptions) {
     }
     const windowLength = followKit ? gridEnd - scoreStart : scoreDuration;
     // Jazz quarter-note passing walks allow the diatonic major 2nd (9th) even above a minor 3rd.
-    const hasB2 = chord.intervals.some(iv => iv % 12 === 1);
+    const hasB2 = !!(relChordMask & (1 << 1));
+    // Keep the bass low under a flat ninth and preserve written inversions.
+    const octaveCeiling = chord.bassPc === chord.rootPc && !hasB2 ? BASS_OCTAVE_ACCENT.ceiling : regHi;
     const walkSafeScale = !hasB2 ? (scale & ~(strictAvoid & ~(1 << normPc(chord.rootPc + 2)))) : safeScale;
     const pickSafeMidi = (cand: number, fb: number, mask = safeScale, hi = 55) =>
       cand >= 33 && cand <= hi && (mask & (1 << normPc(cand))) ? cand : fb;
@@ -588,52 +637,25 @@ export function createBassWriter(params: BassOptions) {
             ? bassPatternSimple(groove, length)
             : bassPattern(groove, length, sustainedPedal ? 0 : bassPatternIndex));
 
-      // L3 Bass Turnaround Fill Bank (eligible 4-bar phrase ends, yielding to drum fills, solo kicks & slash bass)
-      let activeFill: BassFillId | undefined;
-      let fillStartBeat = Infinity;
-      const fillPool = GROOVE_BASS_FILLS[groove];
-      const phraseBar = Math.floor((scoreStart + offset) / 4) + 1;
+      const phraseStart = scoreStart + offset;
+      const phraseBar = Math.floor(phraseStart / 4) + 1;
       const phrasePlan = params.plan?.bars[phraseBar - 1];
-      // Drum phase and the song draw stay absolute. Only the musical boundary is section-local.
-      const sectionBar = phrasePlan && mode !== undefined ? phrasePlan.barInSection + 1 : phraseBar;
-      const canFill = !bassSparse && !sustainedPedal && mode !== 'stripped' &&
-        length >= 4 && offset + length >= windowLength &&
-        sectionBar % 4 === 0 && barEnergy >= 0.68 &&
-        target !== rootMidi && chord.bassPc === chord.rootPc &&
-        !isLocalBorrow &&
-        phrasePlan?.allowBassApproach !== false &&
-        (followKit || groove === 'jazz_bossa' ? !phrasePlan?.fill : (phrasePlan?.fill ?? 0) <= 1) &&
-        fillPool.length > 0 &&
-        (((Math.floor(phraseBar / 4) + (seed >>> 4)) % 3) !== 2);
-      if (canFill) {
-        const chosenFill = fillPool[(Math.floor(phraseBar / 4) + (seed >>> 8)) % fillPool.length];
-        const fillRows = bassFillStrokes(chosenFill, groove === 'jazz');
-        fillStartBeat = fillRows[0].beat;
-        let fillSafe = true;
-        const gridHere = kickGridAt(scoreStart + offset);
-        const restMask = phrasePlan?.bassRestMask ?? 0;
-        let fillStepMask = 0;
-        for (const fr of fillRows) {
-          const fs = Math.round(fr.beat * 4);
-          const bit = 1 << fs;
-          const at = scoreStart + offset + fr.beat;
-          if (((gridHere.solo | restMask) & bit) || at >= pickupLimit || at + 0.04 >= cut) {
-            fillSafe = false;
-            break;
-          }
-          fillStepMask |= bit;
-        }
-        if (fillSafe && followKit) {
-          // Never drop an authored kickGrid.pulse step when splicing a fill tail
-          const startStep = Math.round(fillStartBeat * 4);
-          const pulseTail = gridHere.pulse & ((~0 << startStep) & 0xffff);
-          if (pulseTail & ~fillStepMask) fillSafe = false;
-        }
-        if (fillSafe) {
-          activeFill = chosenFill;
-          pattern = [...pattern.filter(s => s.beat < fillStartBeat), ...fillRows];
-        }
+      let activeFill = phrasePlan?.bassFill;
+      // A standalone template has no director. Keep its own phrase cadence,
+      // but use the same tail admission test and respect early change windows.
+      if ((!phrasePlan || mode === undefined) && !bassSparse && !sustainedPedal && mode !== 'stripped' &&
+          length >= 4 && offset + length >= windowLength && phraseStart % 4 === 0 &&
+          phraseBar % 4 === 0 && barEnergy >= 0.68 && target !== rootMidi &&
+          chord.bassPc === chord.rootPc && !isLocalBorrow && phrasePlan?.allowBassApproach !== false &&
+          (followKit || groove === 'jazz_bossa' ? !phrasePlan?.fill : (phrasePlan?.fill ?? 0) <= 1) &&
+          (Math.floor(phraseBar / 4) + (seed >>> 4)) % 3 !== 2) {
+        const openSteps = Math.max(0, Math.min(16, Math.ceil((Math.min(pickupLimit, cut) - phraseStart - 0.04) * 4)));
+        const restMask = (phrasePlan?.bassRestMask ?? 0) | (0xffff << openSteps);
+        activeFill = selectBassFill(groove, seed ^ 0x42415353, phraseBar, kickGridAt(phraseStart), restMask);
       }
+      const fillRows = activeFill ? bassFillStrokes(activeFill, groove === 'jazz') : undefined;
+      const fillStartBeat = fillRows?.[0].beat ?? Infinity;
+      if (fillRows) pattern = [...pattern.filter(s => s.beat < fillStartBeat), ...fillRows];
 
       // Plan beat 3 first so an optional 2& can never double it.
       let twoFeelAnswer = safeFifth;
@@ -720,14 +742,15 @@ export function createBassWriter(params: BassOptions) {
           }
         }
         const useJazzEnclosure = beatPlan?.allowBassApproach !== false && jazzWalk4 && !isLocalBorrow && target !== rootMidi &&
-          (activeFill === 'jazz_enclosure' || (bassPatternIndex === 1 && !activeFill && bar % 2 === 0));
+          (fillId === 'jazz_enclosure' || (bassPatternIndex === 1 && !activeFill && bar % 2 === 0));
         const useDoubleChrom = beatPlan?.allowBassApproach !== false && !isLocalBorrow && target !== rootMidi &&
-          (activeFill === 'double_chrom' || (jazzWalk4 && bassPatternIndex === 1 && !activeFill && bar % 4 === 3));
+          (fillId === 'double_chrom' || (jazzWalk4 && bassPatternIndex === 1 && !activeFill && bar % 4 === 3));
         const enclosureSide = (bar & 1) ? 1 : -1;
         // Preview beat 3 for a prospective skip. The skip must fit on both sides
         // without changing either of the two structural quarters.
         const preview = groove === 'jazz' && stroke.degree === 'ghost';
-        switch (preview ? 'fifth' : stroke.degree) {
+        const degree = chord.bassPivot ? 'root' : preview ? 'fifth' : stroke.degree;
+        switch (degree) {
           case 'third': {
             if (groove === 'jazz') {
               const def3 = walkingTone(thirdPc === chord.bassPc ? chord.rootPc : thirdPc, lastPitch, target, regLo);
@@ -747,7 +770,7 @@ export function createBassWriter(params: BassOptions) {
               }
               action = WALK;
             } else {
-              pitch = pickChordColorMidi(chord.rootPc, thirdIv, rootMidi, regLo, melodicCeil, safeScale, safeFifth);
+              pitch = pickChordColorMidi(chord.rootPc, thirdIv, rootMidi, regLo, regHi, safeScale, safeFifth);
               if (syncopation && (pitch === twoFeelAnswer || pitch === rootMidi ||
                   Math.abs(rootMidi - pitch) > 7 || Math.abs(twoFeelAnswer - pitch) > 7)) continue;
               action = ANSWER;
@@ -834,32 +857,28 @@ export function createBassWriter(params: BassOptions) {
             break;
           }
           case 'octave': {
-            // One register-safe lift. Return to the root after a fifth, or connect
-            // to the coming fifth by a third. Never substitute an out-of-range fifth.
-            if (rootMidi + 12 <= regHi) pitch = rootMidi + 12;
-            else if (lastPitch !== rootMidi) pitch = rootMidi;
-            else pitch = pickChordColorMidi(chord.rootPc, thirdIv, rootMidi, regLo, regHi, safeScale, safeFifth);
-            if (pitch === lastPitch && !fillId && !((kickGridAt(sb).pulse & beatBit(sb)) && followKit)) continue;
-            action = ANSWER;
-            break;
-          }
-          case 'sixth': {
-            const p6 = pickChordColorMidi(chord.rootPc, 9, rootMidi, regLo, melodicCeil, safeScale, -1);
-            const pb6 = p6 >= 0 ? p6 : pickChordColorMidi(chord.rootPc, 8, rootMidi, regLo, melodicCeil, safeScale, -1);
-            const pb7 = pb6 >= 0 ? pb6 : pickChordColorMidi(chord.rootPc, 10, rootMidi, regLo, melodicCeil, safeScale, -1);
-            pitch = pb7 >= 0 ? pb7 : safeFifth;
-            action = ANSWER;
-            break;
-          }
-          case 'b7': {
-            let p7 = -1;
-            if (lastPitch <= rootMidi) {
-              const lowB7 = rootMidi - 2;
-              if (lowB7 >= regLo && (safeScale & (1 << normPc(lowB7)))) p7 = lowB7;
+            // Keep both sides of a high accent within an octave. A pickup can
+            // yield to the drummer, so the actual target must be reachable too.
+            const high = rootMidi + 12;
+            const next = pattern[si + 1]?.degree;
+            const exit = next === 'fifth' ? safeFifth :
+              next === 'approach' && target >= rootMidi ? approachTo(target, high) : -1;
+            const lift = high <= regHi || (high <= octaveCeiling && lastPitch >= rootMidi && exit >= rootMidi);
+            if (lift) {
+              pitch = high;
+              if (high > regHi) gate = Math.min(gate, BASS_OCTAVE_ACCENT.gate);
+              action = OCTAVE;
+            } else {
+              pitch = lastPitch !== rootMidi ? rootMidi :
+                pickChordColorMidi(chord.rootPc, thirdIv, rootMidi, regLo, regHi, safeScale, safeFifth);
+              action = ANSWER;
             }
-            if (p7 < 0) p7 = pickChordColorMidi(chord.rootPc, 10, rootMidi, regLo, melodicCeil, safeScale, -1);
-            if (p7 < 0) p7 = pickChordColorMidi(chord.rootPc, 11, rootMidi, regLo, melodicCeil, safeScale, -1);
-            pitch = p7 >= 0 ? p7 : safeFifth;
+            if (pitch === lastPitch && !fillId && !((kickGridAt(sb).pulse & beatBit(sb)) && followKit)) continue;
+            break;
+          }
+          case 'sixth':
+          case 'b7': {
+            pitch = colorMidi(degree, lastPitch, !!fillId);
             action = ANSWER;
             break;
           }
@@ -904,7 +923,7 @@ export function createBassWriter(params: BassOptions) {
               }
               pitch = specialLead >= regLo
                 ? specialLead
-                : nearestApproach(rootMidi, lastPitch, target, scale, strictAvoid, groove === 'jazz');
+                : nearestApproach(rootMidi, lastPitch, target, scale, strictAvoid, groove === 'jazz', 7);
               action = { role: groove === 'jazz' ? 'walking_step' : 'pickup_4a',
                 intent: Math.abs(pitch - target) === 1 ? 'chromatic' : 'approach', ...landing };
             }
@@ -914,7 +933,7 @@ export function createBassWriter(params: BassOptions) {
               pitch = safeFifth;
               action = altered ? ANSWER : FIFTH;
             } else {
-              pitch = approachTo(target, lastPitch);
+              pitch = approachTo(target, lastPitch, !!fillId);
               action = { role: 'pickup_4a', intent: 'approach', ...landing };
             }
             break;
@@ -936,7 +955,7 @@ export function createBassWriter(params: BassOptions) {
             } else if (sb > scoreStart && sb % 4 === 2.5 && (barEnergy > 0.85 || (!bassSparse && mode !== undefined && barEnergy >= 0.72 && bar % 2 === 0))) {
               if (!bassSparse && barEnergy >= 0.85 && bar % 2 === 1 && rootMidi + 12 <= regHi) {
                 pitch = rootMidi + 12;
-                action = ANSWER;
+                action = OCTAVE;
               } else {
                 pitch = safeFifth;
                 action = altered ? ANSWER : FIFTH;
@@ -951,11 +970,10 @@ export function createBassWriter(params: BassOptions) {
         }
         if (stroke.degree === 'strong_eighth' && mode !== undefined && stroke.beat % 1 !== 0 &&
             !isLastPopStep && pitch === lastPitch && !(kickGridAt(sb).anchors & beatBit(sb))) continue;
-        if (!jazz && !altered && !fillId && stroke.degree !== 'ghost' && action.intent === 'answer' &&
-            Math.abs(pitch - lastPitch) > 7 && pitch !== rootMidi + 12) {
-          const closer = closeAnswer(lastPitch, pitch, pattern[si + 1]?.degree === 'fifth');
-          if (closer !== pitch) {
-            pitch = closer;
+        if (action.intent === 'answer' && stroke.degree !== 'ghost') {
+          const voiced = voiceAnswer(lastPitch, pitch, pattern[si + 1]?.degree, !!fillId, target);
+          if (voiced !== pitch) {
+            pitch = voiced;
             action = ANSWER;
           }
         }
@@ -970,7 +988,7 @@ export function createBassWriter(params: BassOptions) {
         if (stroke.degree === 'pedal' && pedalApproach) {
           const fallback = approachTo(target, lastPitch);
           const approachPitch = quietDominant
-            ? nearestApproach(fallback, lastPitch, target, scale, strictAvoid, false) : fallback;
+            ? nearestApproach(fallback, lastPitch, target, scale, strictAvoid, false, 2) : fallback;
           pushBass(approachPitch, approachBeat, 0.88, velBase - 10,
             { role: 'walking_step', intent: 'approach', ...landing });
         }

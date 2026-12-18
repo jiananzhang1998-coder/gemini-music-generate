@@ -4,7 +4,9 @@
 
 ## 接收方先做三件事
 
-1. 解压交接包，在包根目录运行 `shasum -a 256 -c SHA256SUMS`。看 `versions.json` 的源码摘要、SEED 版本和 `crossRepoReports`。为真时，包内还附有本次主机跨仓比对报告。
+> **识别隔离导入。** 如果 `versions.json` 含 `isolated_import: true`，本包报告来自一次性工作树。请先查 `checks/isolated-import.json` 中的现场改动、原导入器锁定值、候选头与副本生成物摘要。真实固件仓和导入器均保留原状。正式导入需在固件仓单独评审候选摘要和本地改动。下文 2026-12-17 的版本仅用于回看当日基线，本次比对的版本请以本包记录为准。
+
+1. 解压交接包，在包根目录运行 `shasum -a 256 -c SHA256SUMS`。`versions.json` 分开记录编号规则 `seedVersion: 2` 和本次参考谱 `fixtureVersion: comp-v3`。`crossRepoReports` 为真时，包内还附有本次主机跨仓比对报告。
 2. 核对固件主仓 `firmware_head`、该提交记录的引擎 `gitlink` 和现场引擎 `engine_checkout`。2026-12-17 这轮对照使用主仓 **bc452935**、现场引擎 **a944d3c8**。主仓记录的是 **a6fb945d**。只按主仓记录还原会落到另一版引擎。
 3. 读包内 `CONTRACT.md` 和 `reference/index.json`。完整源码在 `source/auraflow_project_src.zip`，解压进入 `auraflow_gemini_comp/`，契约原文在 `docs/AURAFLOW_MIGRATION_BOUNDARY.md`。用该快照复验，避免遗漏本地未提交的文件。
 
@@ -49,12 +51,31 @@ bun scripts/verify-afe-handoff.ts
 # 从临时源码压缩包解出干净副本，再检查 KB、Comp、WASM 重编和上面的全部样本
 npm run preflight
 
-# 附加音色测试、156 编号的默认/PAD 打开/取消鼓花三组审计及原生分块矩阵
+# 附加音色测试、156 编号的默认/PAD 打开/取消鼓花/关鼓四组审计及原生分块矩阵
 # 目录名需未使用，成功后生成同名目录及相邻 ZIP
 python3 scripts/prepare-afe-handoff.py --out output/afe-ready-new
 ```
 
-基准为 `tests/fixtures/afe-seed-v2.json`。MIDI 来自 2026-12-17 首次交接归档，直拍谱与四轨 Program 用该归档的源码重放固定。预检只读基准，失败时不更新预期值。要保留单独的探针和 MIDI，可给 `verify-afe-handoff.ts` 加 `--out 新目录`。如音乐规则有意变化，先审查对应层的差异，另行评审基准变更。
+### SEED v2 与演奏基准
+
+按 `tests/fixtures/afe-seed-v2.json` 的原始顺序读取 111 个样本的编号、配器覆盖与四轨 Program。预检从打包源码重放，只读校验。下表列出 `versions.json` 中四份文件各自的 SHA-256 字段。
+
+| 文件 | 摘要字段 |
+|---|---|
+| `afe-seed-v2.json` | `source_fixtures_sha256` |
+| `afe-seed-v2-comp-v2.json` | `comp_v2_fixtures_sha256` |
+| `afe-seed-v2-performance-v1.json` | `previous_fixtures_sha256` |
+| `afe-seed-v2-comp-v3.json` | `fixtures_sha256` |
+
+Comp v3 单独记录扩充铺底、独奏及尾奏选谱后的参考输出。它用 `previousSha256` 关联 performance-v1，后者再关联 Comp v2。两者的 `sourceSha256` 都锁定 SEED v2。相对 performance-v1 的差异按下列四个摘要分别计数，见 `checks/replay.json` 的 `changesSincePrevious`。逐项编号见 `reference/changes.json`，同一编号可能出现在多列。
+
+本版 111 份编曲计划综合摘要均有变化，其中包含尾奏角色等元数据。94 份执行谱路由变化，79 份同时改变直拍事件与 SMF1，另 15 份均为重击结尾，路由变化但实奏 MIDI 保持一致。剩余 17 份的路由、直拍事件与 SMF1 均保持一致。
+
+- `invariantsSha256` 沿用原摘要格式，覆盖编曲计划、Bass 和鼓的直拍原谱与 MIDI 轨、四轨音色和起始控制器、速度及曲终位置。计划单独排除 `bars[].comp.resolvedPattern`，此项由路由摘要锁定。
+- `routingSha256` 锁定每小节执行谱号与每个和弦实际渲染的谱名。逐槽比较 TS 与 GNU C17 的小节号、基础谱、用途与执行谱。普通、过门和独奏的 `use` 依次为 0、1、2，基础谱和执行谱均须为正数。自洽谱在独奏时可保留。重击结尾的最后两小节依次为 `hold = 1` 和 `hold = 2`，分别落键和延留。这两小节的 `use = 3`，基础谱号和执行谱号均为 0。
+- `writtenSha256` 与 `sha256` 分别校验全量直拍事件和完整 SMF1 文件。两个分块宽度下，原生直拍事件逐项与 TS 对照。TS 按两种宽度导出的 SMF1 逐字节对照，再与参考摘要核验。PAD 继续根据实奏的 Comp 避让。
+
+预检失败时不更新预期值。给 `verify-afe-handoff.ts` 加 `--out 新目录` 可保留已验证的探针、MIDI 和差异清单。复核本版基准的生成过程时，可执行 `bun scripts/verify-afe-handoff.ts --candidate 新目录`。该模式将候选 JSON、探针和 MIDI 写入新目录，保留历史输入、跨端原谱和分块对照，输出 `candidate: true` 与 `matched: 0`。交接包只接受普通校验的 111 份匹配结果。音乐规则有意变化时，先逐项审查差异，再另立版本，保留历史文件。
 
 ### 可选的跨仓报告
 

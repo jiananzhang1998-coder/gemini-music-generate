@@ -81,7 +81,8 @@ test('Pop drum rests keep the band pattern at the edges and allow a solo only wh
       const request = requests[bar.bar - 1];
       const parts = request.parts!;
       assert.ok(Object.isFrozen(parts) && Object.isFrozen(parts.pad));
-      assert.equal(bar.comp.use === 2, parts.compSolo);
+      const body = ['A','B','C'].includes(sections[bar.section].slotRef);
+      assert.equal(bar.comp.use === 2, parts.compSolo || (!drumsEnabled && body));
       assert.equal(bar.drumSparse, parts.drumSparse);
       assert.equal(Boolean(bar.comp.density & 0x80), parts.compSparse);
       assert.equal(bar.comp.allowPassing, false);

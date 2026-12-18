@@ -1,6 +1,8 @@
 import { afePatterns } from './afeComp';
 import { drumProgram, getGrooveDrumKit } from './corpus100';
 import { DEFAULT_AUDITION_BY_GROOVE } from './harmonyEngine';
+import { STYLES } from './sectionArrangement';
+import { GROOVE_BPM_MIN, GROOVE_BPM_MAX } from './seedFunnel';
 import type {
   DrumKitVariantIndex,
   GrooveAuditionTextureId,
@@ -43,13 +45,11 @@ export {
 } from './seedFunnel';
 export type { SeedFunnelSnapshot, SeedInvariants } from './seedFunnel';
 
-export const STYLE_BPM_RANGE: Record<GrooveStyleBankId, { min: number; max: number }> = {
-  boombap: { min: 66, max: 92 },
-  jazz: { min: 88, max: 132 },
-  rnb: { min: 60, max: 96 },
-  pop: { min: 70, max: 122 },
-  pianosong: { min: 60, max: 90 },
-};
+// The two grooves in each style occupy adjacent slots in the seed resolver.
+export const STYLE_BPM_RANGE = Object.fromEntries(STYLES.map((style, i) => [style, {
+  min: Math.min(GROOVE_BPM_MIN[2 * i], GROOVE_BPM_MIN[2 * i + 1]),
+  max: Math.max(GROOVE_BPM_MAX[2 * i], GROOVE_BPM_MAX[2 * i + 1]),
+}])) as Record<GrooveStyleBankId, { min: number; max: number }>;
 
 /**
  * Unified 20-kit master drum pool (2 kits A/B per groove across 10 grooves = 20 kits).
@@ -75,7 +75,7 @@ export function getUnifiedDrumPool(groove: GrooveModeId, popBKitProgram?: 16 | 2
 
 const AFE_PATTERN_ZH_LABELS: Record<string, string> = {
   'LF-03': '留白八分分解',
-  'JZ-03': 'Bossa 短切分',
+  'JZ-03': '摇摆分解导音对话',
   'RB-02': '内声点奏与顶音应答',
   'RB-01': '福音渐起滚奏',
   'PP-01': '正反拍八分推动',

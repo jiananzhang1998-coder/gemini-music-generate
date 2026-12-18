@@ -1,6 +1,7 @@
 import { drumProgram, getGrooveDrumKit, GM128_GROOVE_CC_PROFILES, GROOVE_MODE_META } from './corpus100';
 import { bassBrightness, PAD_PROGRAM_CATALOG, resolvePadChannelCc } from './instrumentWhitelist';
 import { ProgressionResult } from './types';
+import { createPadExpressionSink } from './padExpression';
 
 import { closeNoteGates, DRUM_GM_NOTE, loopNoteOffTick, MIDI_PPQN } from './midiNotes';
 export { DRUM_GM_NOTE } from './midiNotes';
@@ -88,7 +89,7 @@ export function buildMidiPerformanceAutomations(result: ProgressionResult): Midi
     }
   }
 
-  // 2. Natural Outro Ritardando on non-looping expressive endings (final 2 bars)
+  // 2. End the slowdown at the last attack of a button, or the end of a moving outro.
   const outroKind = result.songPalette?.outro;
   const expressiveRitardGroove =
     groove === 'pianosong' ||
@@ -103,13 +104,9 @@ export function buildMidiPerformanceAutomations(result: ProgressionResult): Midi
     (outroKind === 'button' || outroKind === 'plagal_cadence' || outroKind === 'vamp_fade' || outroKind === 'vamp_pedal_fade')
   ) {
     const baseBpm = Math.max(40, Math.min(200, result.config.tempoBpm));
-    const steps: Array<[number, number]> = [
-      [totalBeats - 6, 0.96],
-      [totalBeats - 4, 0.91],
-      [totalBeats - 2, 0.85],
-      [totalBeats - 1, 0.79],
-    ];
-    for (const [bAt, ratio] of steps) {
+    const landing = result.chords.find(ch => ch.directive?.hold === 1)?.beatStart ?? totalBeats;
+    for (const [lead, ratio] of [[6, 0.96], [4, 0.91], [2, 0.85], [1, 0.79]]) {
+      const bAt = landing - lead;
       if (bAt > 0.5 && bAt < totalBeats - 0.1) {
         tempoChanges.push({ beat: bAt, bpm: Math.max(40, Math.round(baseBpm * ratio * 10) / 10) });
       }
@@ -237,10 +234,15 @@ export function compileMidiScore(result: ProgressionResult, format: 0 | 1 = 0, {
     for (const [ccNum, ccVal] of padInitCcs) {
       events.push({ tick: 0, order: 1, data: [0xb0 | PAD, ccNum, ccVal] });
     }
+    const expression = createPadExpressionSink(result.config.tempoBpm, (tick, value) => {
+      events.push({ tick, order: 2, data: [0xb0 | PAD, 11, value] });
+    });
     for (const ev of result.padCcEvents ?? []) {
       if (ev.cc !== 11 && ev.cc !== 74) continue;
       const tick = Math.max(0, Math.min(endTick, Math.round(ev.beat * ticksPerQuarter)));
-      events.push({ tick, order: 2, data: [0xb0 | PAD, ev.cc & 0x7f, Math.max(0, Math.min(127, Math.round(ev.value)))] });
+      const value = Math.max(0, Math.min(127, Math.round(ev.value)));
+      if (ev.cc === 11) expression(tick, value);
+      else events.push({ tick, order: 2, data: [0xb0 | PAD, 74, value] });
     }
   }
 
@@ -316,7 +318,12 @@ export function compileMidiScore(result: ProgressionResult, format: 0 | 1 = 0, {
     { note: 86, pitch: 64, level: 112, pan: 64, reverb: 0 },                                 // Mute Surdo (0 Reverb!)
     { note: 87, pitch: 64, level: 116, pan: 64, reverb: 4 },                                 // Open Surdo
   ];
+  // Configure only keys this take uses. Several strokes share a GM key,
+  // and imported takes may still contain percussion outside today's kits.
+  const drumKeys = new Uint8Array(128);
+  for (const hit of result.drums) drumKeys[DRUM_GM_NOTE[hit.piece]] = 1;
   for (const d of dreamDrumNrpns) {
+    if (!drumKeys[d.note]) continue;
     // NRPN 18rr: Per-Drum Pitch Coarse
     pushNrpn(0xb9, 0x18, d.note, d.pitch);
     // NRPN 1Arr: Per-Drum Level

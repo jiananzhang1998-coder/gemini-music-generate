@@ -1,9 +1,35 @@
+import { MIDI_PPQN, transportStepTicks } from './midiNotes';
+
 /** A PAD phrase owns a single expression contour across all fingers.
  * These profiles are also the source of the generated C17 read-only tables.
  * Positions stay on the straight grid until the host projects them. */
 export type PadExpressionPoint = { tick: number; value: number };
 export const PAD_EXPRESSION_MIN_TICKS = 600;
 export const PAD_EXPRESSION_TAIL = [76, 62, 48] as const;
+export const PAD_RAMP = { stepMs: 50, maxDelta: 3, maxSpan: 2 * MIDI_PPQN } as const;
+
+/** L4 only. Stream between performed points without expanding the score buffer.
+ * Hold through long gaps, easing into the next point during its last two beats. */
+export function createPadExpressionSink(bpm: number, emit: (tick: number, value: number) => void) {
+  const interval = Math.round(bpm * MIDI_PPQN * PAD_RAMP.stepMs / 60000);
+  const minimum = transportStepTicks(bpm);
+  let lastTick = 0, lastValue = -1;
+  return (tick: number, value: number) => {
+    if (lastValue >= 0 && value !== lastValue) {
+      const span = Math.min(tick - lastTick, PAD_RAMP.maxSpan);
+      const distance = Math.abs(value - lastValue);
+      const steps = Math.min(distance, Math.floor(span / minimum),
+        Math.max(Math.round(span / interval), Math.ceil(distance / PAD_RAMP.maxDelta)));
+      for (let i = 1; i < steps; i++) {
+        emit(tick - span + Math.round(span * i / steps),
+          Math.round((lastValue * (steps - i) + value * i) / steps));
+      }
+    }
+    if (value !== lastValue) emit(tick, value);
+    lastTick = tick;
+    lastValue = value;
+  };
+}
 
 // The energy input is already quantized to 0..100 by the voicing writer.
 // Share the same discrete dynamic levels between the two score writers.

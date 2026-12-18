@@ -1,12 +1,17 @@
 #include "workbench_comp.h"
 
-int plan_pattern(int groove, int row, unsigned seed, int role, int density, int manual, int narrow, int afe) {
-    return comp_plan_pattern(groove, row, seed, role, density, manual, narrow, afe);
+int plan_pattern(int groove, int row, unsigned seed, int role, int density, int manual, int afe) {
+    return comp_plan_pattern(groove, row, seed, role, density, manual, afe);
+}
+/* WASM i32 contains the chosen uint16 pattern and the GA_* bar use at bit 16. */
+int plan_bar(int base, int locked, int solo, int fill, int narrow) {
+    const CompBarPlan bar = comp_plan_bar(base, locked, solo, fill, narrow);
+    return bar.pattern | (bar.use << 16);
 }
 int plan_pickup(int prev, int pattern, int bar, int bass, int request, int simple) {
     return comp_pickup_ticks(prev, pattern, bar, bass, request, simple);
 }
-int plan_role(int section, int bar, int simple) { return comp_role(section, bar, simple); }
+int plan_role(int section, int bar, int answer_bars) { return comp_role(section, bar, answer_bars); }
 
 // One instance per synchronous Web arrangement. The native caller owns its own player.
 static CompWindowPlayer player;

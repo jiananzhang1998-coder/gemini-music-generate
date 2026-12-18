@@ -11,7 +11,7 @@ import type { GeneratorConfig } from '../src/engine/types';
 // #341 blocks both semitones. #5042 has one safe neighbour that would repeat
 // beat three. The other two should keep the safe chromatic approach.
 for (const [seed, bar, symbol, expectedIntent, ov] of [
-  [226, 19, 'F9(#11)', 'approach', {}],
+  [341, 19, 'F9(#11)', 'approach', {}],
   [5042, 15, 'Bmaj7(#11)', 'approach', { templateA: 'jazz_8_minor_diatonic', templateB: 'jazz_8_minor_diatonic', templateC: 'jazz_min_251_8' }],
   [355, 27, 'Abmaj7(#11)', 'chromatic', { templateA: 'lofi_8_jazzhop_minor_circle', templateB: 'rnb_8_just_two_of_us', templateC: 'jazz_8_minor_line_cliche' }],
   [208393, 31, 'Gmaj7(#11)', 'chromatic', {}],

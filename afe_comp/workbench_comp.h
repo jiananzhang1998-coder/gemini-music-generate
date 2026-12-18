@@ -46,7 +46,7 @@ static inline bool comp_play_button(CompWindowPlayer *p, int groove, int narrow,
     ga_comp_voicing_result_t v;
     if (ga_comp_solve_voicing(&req, ga_comp_resolve_arch(groove, 0), &p->state, &v)) return false;
     if (!v.phase1_count) return true;
-    if (v.lh_inner_midi >= 0 && !emit(ctx, v.lh_inner_midi, 1, 70, tick, tick + 3782, 0, 0, 0, 0)) return false;
+    if (v.lh_pool.anchor && !emit(ctx, v.lh_pool.anchor, 1, 70, tick, tick + 3782, 0, 0, 0, 0)) return false;
     for (int i = 0; i < v.phase1_count; ++i)
         if (!emit(ctx, v.phase1_midis[i], 0, 67-3*i, tick + (19*(i+1)), tick + 3782, 0, 0, 0, 0)) return false;
     return true;
@@ -61,22 +61,20 @@ static inline int comp_play_window(CompWindowPlayer *p, int groove, int row, uns
     const int gain = 780000 + 28 * (int)lroundf(energy * 10000);
     float win_lo = fmaxf(written, entry);
     float win_hi = fminf(written + length, end);
-    const ga_comp_pattern_t *selected = pattern ? ga_comp_pattern_by_id(pattern) : NULL;
-    if (win_hi <= win_lo + 1e-6f) {
-        return selected && selected->gk_index == groove ? selected->pattern_id : (1000 + groove * 10);
-    }
+    if (!pattern) return -1;
+    if (win_hi <= win_lo + 1e-6f) return pattern;
     int bar = (int)floorf(win_lo / 4.0f);
     ga_comp_window_req_t req = {
         .exclude_straight_bossa = afe_clock != 0,
         .planned_pattern = planned != 0,
         .attack_once = attack_once,
-        .pattern_id = selected && selected->gk_index == groove ? selected->pattern_id : 0,
+        .pattern_id = pattern, .pattern_resolved = 1,
         .gk_index = groove, .drum_row = row + 1, .song_bar = bar,
         .bar_offset_units = (uint16_t)lroundf((win_lo - bar * 4.0f) * GA_COMP_UNITS_PER_BEAT),
         .window_dur_units = (uint16_t)lroundf((win_hi - win_lo) * GA_COMP_UNITS_PER_BEAT),
         .bar_use = use, .density_hint = density, .phrase_bar_pos = bar % 4,
         .actual_bass_midi = bass, .allow_lh_inner = !bass,
-        .lh_wave_floor = bass && (groove >= 7 || groove < 2) ? bass_high + 4 : 0,
+        .lh_wave_floor = bass ? bass_high + 5 : 0,
         .bass_avoid_keys = bass_avoids,
         .reg_lo = bass_high >= (groove < 2 ? 50 : 48) ? bass_high + 1 : (groove < 2 ? 50 : 48), .reg_hi = narrow ? 60 : 72,
         .preferred_afe_tex_id = 255, .seed = seed,

@@ -5,9 +5,14 @@ static void pedal(double beat, uint8_t value, void *ctx) {
     printf("%ld:%u,", lround(beat * 480), value);
 }
 
+static void cc11(uint32_t tick, uint8_t value, void *ctx) {
+    uint32_t *hash = ctx;
+    *hash = fnv_word(fnv_word(*hash, tick), value);
+}
+
 /* Batch host fixture. Print one line per seed, retaining the fields outside the note checksum. */
 int main(int argc, char **argv) {
-    if (argc != 4 && argc != 7 && argc != 8 && !(argc == 5 && !strcmp(argv[4], "--pad-on"))) return 1;
+    if (argc != 4 && argc != 7 && argc != 8 && argc != 9 && !(argc == 5 && !strcmp(argv[4], "--pad-on"))) return 1;
     const bool force_pad = argc == 5 || (argc >= 7 && atoi(argv[4]));
     const int end = atoi(argv[2]);
     for (int seed = atoi(argv[1]); seed <= end; ++seed) {
@@ -16,7 +21,8 @@ int main(int argc, char **argv) {
         if (force_pad) o.pad_mode = 1u;
         if (argc >= 7 && atoi(argv[5])) o.tempo_bpm = atoi(argv[5]);
         if (argc >= 7 && atoi(argv[6])) o.drum_fill_enabled = false;
-        if (argc == 8 && atoi(argv[7])) o.bass_mode = BASS_ON;
+        if (argc == 9 && atoi(argv[8])) o.drums_enabled = false;
+        if (argc >= 8 && atoi(argv[7])) o.bass_mode = BASS_ON;
         MasterClockBus clock = init_master_clock_bus(o.tempo_bpm, arrangement_contract(&o));
         ATTR_CLEANUP(chord_array_free) ChordArray score = {0};
         ATTR_CLEANUP(note_array_free) NoteArray bass = {0}, piano = {0}, pad = {0};
@@ -41,11 +47,19 @@ int main(int argc, char **argv) {
         printf(" E");
         for (size_t j = 0; j < expression.count; ++j)
             printf("%u:%u:%u,", (unsigned)points[j].grid_tick, (unsigned)points[j].tick, points[j].value);
+        uint32_t expression_hash = 0x811c9dc5u;
+        if (pad.count) {
+            PadExpressionCursor cursor = {0};
+            cc11(0, 92, &expression_hash);
+            for (size_t j = 0; j < expression.count; ++j)
+                render_pad_expression(&cursor, points + j, 1, o.tempo_bpm, cc11, &expression_hash);
+        }
         printf(" B");
         for (size_t j = 0; j < bass.count; ++j) {
             const PianoNoteEvent *n = &bass.items[j];
             printf("%u:%u:%u,", n->bass_intent, n->bass_target_slot, n->bass_target_midi);
         }
+        printf(" %08x", (unsigned)expression_hash);
         for (size_t i = 0; i < score.count; ++i) {
             const ChordSpec *ch = &score.items[i];
             unsigned mask = 0;
@@ -72,6 +86,8 @@ int main(int argc, char **argv) {
             printf(",%d,%d,%d,%d,%d", r->drum_sparse,
                 (ch->directive.parts & ARR_BASS_SPARSE) != 0, comp_sparse(&o,ch),
                 comp_solo(&o,ch), comp_connect_allowed(&o,ch));
+            printf(",%u,%u,%u,%u", r->cue, r->bass_fill, r->comp_use, r->comp_resolved_pattern);
+            printf(",%d,%d", ch->comp_shift_ticks, ch->bass_shift_ticks);
         }
         puts("");
     }

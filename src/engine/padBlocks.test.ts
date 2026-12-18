@@ -17,8 +17,10 @@ test('the score fingerprint covers the performed expression contour independentl
   }));
   const song = performArrangement(score);
   const events = song.padCcEvents!;
-  // Seed 5 now borrows the full bridge after its mid-phrase pivot fails.
-  assert.equal(events.length, 101);
+  // Bar 19 has a sustained cello A2 under the moving piano arpeggio.
+  assert.equal(events.length, 104);
+  assert.deepEqual(events.filter(e => e.beat >= 72 && e.beat < 76).map(e => [e.cc, e.value]),
+    [[11, 84], [11, 96], [11, 86]]);
   assert.equal(events.length, score.padScore.expression.length);
   const fingerprint = arrangementChecksum(song);
   for (const padCcEvents of [[], events.slice(1),
@@ -67,7 +69,8 @@ test('PAD publishes only closed voices while a tie or a passing step spans two p
 test('a short jazz chord can release a forbidden common tone at the written seam', () => {
   for (const [seed, songAssembly, bar, pitch, symbol, ov] of [
     [26, 'rondo', 13, 60, 'B13(#11)', { templateA: 'jazz_8_modal_so_what', templateB: 'lofi_8_jazzhop_minor_circle', templateC: 'rnb_8_just_two_of_us' }],
-    [1229, 'jazz_blues', 37, 57, 'C13(#11)', {}],
+    [1229, 'jazz_blues', 37, 61, 'C13(#11)', { templateA: 'lofi_8_jazzhop_minor_circle', templateB: 'jazz_12_minor_blues', templateC: 'rnb_8_just_two_of_us' }],
+    [127, 'jazz_blues', 35, 59, 'D13(#11)', {}],
   ] as const) {
     const plan = createArrangementPlan({ ...resolveSeedToConfig(seed), ...ov, songAssembly, textureComplexity: 'complex', padEnabled: true });
     const score = generateArrangementScore(plan, 2);
@@ -76,7 +79,7 @@ test('a short jazz chord can release a forbidden common tone at the written seam
     assert.equal(slot.timing.scoreDuration, 1.5);
     assert.ok(score.padScore.notes.some(n => n.midi === pitch && n.offTick === tick - 36));
     assert.ok(!score.padScore.notes.some(n => n.onTick < bar * 1920 && n.offTick > tick));
-    if (songAssembly === 'rondo') {
+    if (seed === 26 || seed === 1229) {
       assert.ok(score.bassScore.bassNotes.some(n => n.chordId === slot.harmony.id && pitch - n.midi === 25));
     } else {
       assert.ok(score.phrased.notes.some(n => n.chordId === slot.harmony.id &&

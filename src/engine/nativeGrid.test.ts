@@ -14,6 +14,7 @@ import { resolveSeedToConfig } from './seedFunnel';
 const fixture = `
 #include "harmony_engine.h"
 _Static_assert(sizeof(PianoNoteEvent) <= 40, "the straight grid must fit the original host event");
+_Static_assert(sizeof(RegularKickGrid) <= 32, "bar resolution must fit the existing rhythm row");
 static void dump(const NoteArray *notes, bool comp) {
     for (size_t i = 0; i < notes->count; ++i) {
         const PianoNoteEvent *n = &notes->items[i];
@@ -34,6 +35,13 @@ int main(int argc, char **argv) {
             opts.song_assembly = SONG_FORM_SINGLE;
             opts.tpl = (TemplateKind)(i / GROOVE_FORM_COUNT);
             opts.groove_form = (GrooveFormId)(i % GROOVE_FORM_COUNT);
+        } else {
+            int base, narrow, locked;
+            if (sscanf(argv[i+1], "%*u/%d/%d/%d", &base, &narrow, &locked) == 3) {
+                opts.afe_pattern = base;
+                opts.afe_narrow = narrow != 0;
+                opts.lock_comp_texture = locked != 0;
+            }
         }
         opts.simple_texture = false; /* Exercise the full PAD choreography. */
         opts.bass_mode = BASS_ON;
@@ -42,6 +50,14 @@ int main(int argc, char **argv) {
         ATTR_CLEANUP(chord_array_free) ChordArray score = {0};
         ATTR_CLEANUP(note_array_free) NoteArray bass = {0}, piano = {0};
         if (!build_and_mutate_progression(&opts, &score)) return 1;
+        if (!single) {
+            for (size_t j = 0; j < score.count; ++j) {
+                const ChordSpec *ch = &score.items[j];
+                printf("%u/%u/%u ", (unsigned)ch->comp_pattern, (unsigned)ch->rhythm.comp_use,
+                       (unsigned)ch->rhythm.comp_resolved_pattern);
+            }
+            puts("");
+        }
         int ticks = 0;
         for (size_t i = 0; i < score.count; ++i)
             ticks += (int)lroundf((float)score.items[i].duration_beats * 480);
@@ -71,9 +87,14 @@ test('native Comp and PAD read straight intervals across two- and four-bar block
     execFileSync('cc', ['-std=gnu17', '-O1', '-Wall', '-Wextra', '-Werror', 'grid.c', '-lm', '-o', 'grid'], { cwd: dir });
     const read = (args: string[]) => execFileSync(join(dir, 'grid'), args,
       { encoding: 'utf8', maxBuffer: 4*1024*1024 }).split('\n');
-    const seeds = [127, 945, 298066, ...Array.from({ length: 64 }, (_, i) => i+1)];
-    const songs = read(seeds.map(String)), singles = read(['--single']);
-    assert.equal(songs.length, 4 * seeds.length + 1);
+    const seeds = [127, 945, 1341, 87115, 110868, 197979, 298066, ...Array.from({ length: 64 }, (_, i) => i+1)];
+    const cases = seeds.map(seed => ({ seed, afePattern: 0, afeNarrow: false, autoSectionArrangement: true }));
+    for (const afePattern of [1081, 1083, 1085]) for (const afeNarrow of [false, true])
+      for (const autoSectionArrangement of [false, true])
+        cases.push({ seed: 5, afePattern, afeNarrow, autoSectionArrangement });
+    const songs = read(cases.map(c => [c.seed, c.afePattern, +c.afeNarrow, +!c.autoSectionArrangement].join('/')));
+    const singles = read(['--single']);
+    assert.equal(songs.length, 5 * cases.length + 1);
     assert.equal(singles.length, 2 * TEMPLATE_ORDER.length * GROOVE_MODES.length + 1);
     const releases = new Set<number>();
     const tick = (b: number) => Math.round(b * MIDI_PPQN);
@@ -108,9 +129,16 @@ test('native Comp and PAD read straight intervals across two- and four-bar block
     const withParts = (seed: number) => ({
       ...resolveSeedToConfig(seed), textureComplexity: 'complex', bassMode: 'on', padEnabled: true,
     } as const);
-    for (const [i, seed] of seeds.entries())
-      check(createArrangementPlan(withParts(seed)),
-        songs.slice(4*i, 4*i+4), 'seed ' + seed);
+    for (const [i, c] of cases.entries()) {
+      const plan = createArrangementPlan({ ...withParts(c.seed), ...c });
+      const label = JSON.stringify(c);
+      const choices = plan.slots.map(s => {
+        const { pattern, use, resolvedPattern } = plan.bars[s.harmony.bar - 1].comp;
+        return [pattern, use, resolvedPattern].join('/');
+      });
+      assert.deepEqual(songs[5*i].trim().split(' '), choices, label + ' Comp choices');
+      check(plan, songs.slice(5*i+1, 5*i+5), label);
+    }
     let i = 0;
     for (const template of TEMPLATE_ORDER) for (const groove of GROOVE_MODES) {
       check(createArrangementPlan({ ...withParts(i+1), template, groove, songAssembly: 'single' }),

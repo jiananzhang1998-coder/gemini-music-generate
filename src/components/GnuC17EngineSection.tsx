@@ -100,7 +100,7 @@ export const GnuC17EngineSection: React.FC<GnuC17EngineSectionProps> = ({ seed }
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 rounded-xl border border-[#DDD7CD] bg-[#EFECE5]/70">
         <div className="text-xs text-[#52525B]">
           <span className="font-semibold text-[#18181B]">工程与 AFE Comp 3.0 交付压缩包：</span>
-          含 93 条 C17 只读谱（53 条常规谱、40 条伴随谱）与渲染引擎（-std=c17 -Werror）、TS/React 工程源码及单文件 MD 规格书。
+          包含 C17 常规谱与伴随谱、选谱和渲染引擎、TS/React 工程源码及带源码附录的规格书。
           试听音色库和 Worklet 需另行复制，校验方法见源码包内 docs/WEB_AUDIO_ASSETS.md。
         </div>
         <div className="flex flex-wrap items-center gap-2 lg:shrink-0">

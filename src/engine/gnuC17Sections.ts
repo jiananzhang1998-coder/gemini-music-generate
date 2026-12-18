@@ -1,14 +1,15 @@
+import { SPLIT_DROP_PERCENT } from './bandDirector';
 import {
   arrangeParts, autoBassStart, BODY_SOURCE_BARS, bodySectionLabel,
   DRUM_IDS, FORM_IDS, INTRO_IDS, INTRO_WEIGHTS, OUTRO_IDS, OUTRO_WEIGHTS,
-  roleSectionLength, sectionBars, SONG_FORM_SKELETONS, SPLIT_DROP_PERCENT, STYLES, type LocalChord,
+  roleSectionLength, sectionBars, SONG_FORM_SKELETONS, STYLES, type LocalChord,
 } from './sectionArrangement';
 import { GROOVE_MODES } from './corpus100';
 import type { BarParts, ChordQualityId } from './types';
 
 // Keep the common orchestration in the spare byte of native BarDirective.
 const flags = { DRUM_SPARSE: 1, BASS_OFF: 2, BASS_SPARSE: 4, COMP_SOLO: 8,
-  COMP_SPARSE: 16, CONNECT: 32 } as const;
+  COMP_SPARSE: 16, CONNECT: 32, BODY: 64, PAD_SLOT: 128 } as const;
 function encodeParts(parts: BarParts) {
   return (parts.drumSparse ? flags.DRUM_SPARSE : 0) |
     (parts.bass === 'off' ? flags.BASS_OFF : parts.bass === 'support' ? flags.BASS_SPARSE : 0) |
@@ -76,9 +77,9 @@ export function sectionTables(qualityEnum: (id: ChordQualityId) => string) {
           return full.pad.tier | (full.pad.swell << 2) | (+full.pad.cutBeforeFill << 4) |
             (light.pad.tier << 5) | (start < 0 ? 64 : start === 4 ? 128 : 0);
         }));
-        return intern(programs, `{${b.source},${+!!b.pedal},${a ?? 0},${c ?? 0},{SD_${d.drum.toUpperCase()},${d.tier},${d.fill},${+d.entry},${d.hold ?? 0},0,0,${plain}},${sparse},{${players.join(",")}},${d.energy}}`);
+        return intern(programs, `{${b.source},${+!!b.pedal},${a ?? 0},${c ?? 0},{SD_${d.drum.toUpperCase()},${d.tier},0,${+d.entry},${d.hold ?? 0},0,0,${plain}},${sparse},{${players.join(",")}},${d.energy}}`);
       });
-      indexes.push(intern(spans, `{${indices.length},{${indices.join(',') || 0}}}`));
+      indexes.push(intern(spans, `{${indices.length},${+(bars[0]?.mood === 'intimate')},{${indices.join(',') || 0}}}`));
     }
     return '{' + indexes.join(',') + '}';
   });
@@ -91,7 +92,7 @@ typedef struct { uint8_t root, bass, quality; uint16_t scale; const char *roman;
 enum { ${Object.entries(flags).map(([k,v]) => 'ARR_' + k + '=' + v).join(', ')} };
 typedef struct { int8_t source; uint8_t pedal, first, second; BarDirective dir; uint8_t sparse_parts, players[4]; double energy; } SectionBar;
 enum { MAX_SONG_SECTIONS = ${maxBodySections} + 2, MAX_SECTION_BARS = ${maxBars} };
-typedef struct { uint8_t count; ${barIdxType} ids[MAX_SECTION_BARS]; } SectionSpan;
+typedef struct { uint8_t count, intimate; ${barIdxType} ids[MAX_SECTION_BARS]; } SectionSpan;
 /* Each role admits a source of N bars iff bit N is set. An absent role has mask zero. */
 typedef struct { uint8_t count, ids[${maxBodySections}]; uint16_t source_masks[3]; } BodyFormC;
 static const LocalChord ESP_RODATA SECTION_CHORDS[] = {${chordRows.join(',\n')}};
@@ -103,8 +104,8 @@ ${forms.join(',\n')}
 };
 static const char *const SECTION_NAMES[] = {${profiles.map(p => JSON.stringify(bodySectionLabel(p))).join(',')}};
 static const uint8_t SPLIT_DROP_PERCENT[5] = {${STYLES.map(style => SPLIT_DROP_PERCENT[style]).join(', ')}};
-static const uint8_t INTRO_WEIGHTS[5][6] = {${INTRO_WEIGHTS.map(w => '{' + w + '}').join(',')}};
-static const uint8_t OUTRO_WEIGHTS[5][6] = {${OUTRO_WEIGHTS.map(w => '{' + w + '}').join(',')}};
+static const uint8_t ESP_RODATA INTRO_WEIGHTS[5][${INTRO_IDS.length}] = {${INTRO_WEIGHTS.map(w => '{' + w + '}').join(',')}};
+static const uint8_t ESP_RODATA OUTRO_WEIGHTS[5][${OUTRO_IDS.length}] = {${OUTRO_WEIGHTS.map(w => '{' + w + '}').join(',')}};
 `;
 }
 
@@ -139,8 +140,9 @@ static inline bool build_planned_sections(const GeneratorOptions *o, const Chord
     if (!plan || !is_assembled_song(o) || !score->count || score->count > HARMONY_PLAN_SLOT_CAP) return false;
     SongPaletteC p = song_palette_options(o,o->groove_form/2,effective_song_minor(o),o->song_assembly);
     PlannedSection source[MAX_SONG_SECTIONS];
-    int count = plan_sections(&p,source,o->seed);
-    plan_song_modal_interchange_c(source,count,&p,o->seed,resolve_effective_l2_mask(o),o->key_root_pc,NULL);
+    int count = plan_sections(&p,source);
+    M3BridgePivot pivot = { .section = -1 };
+    plan_song_modal_interchange_c(source,count,&p,o->seed,resolve_effective_l2_mask(o),o->key_root_pc,NULL,&pivot);
     plan->section_count = (uint8_t)count;
     plan->phrase_count = 0;
     plan->slot_count = (uint16_t)score->count;

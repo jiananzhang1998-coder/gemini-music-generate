@@ -108,11 +108,12 @@ test('the piano sample uses automatic bass directly from the seed', () => {
   const live=traceSeed(345571);
   assert.equal(Object.fromEntries(live.facts.audition.rows)['样本来源'],'仅 Seed');
   assert.equal(Object.fromEntries(traceSeed(202604).facts.audition.rows)['PAD 实奏'],'未发声');
-  assert.equal(live.checksum,'0b3fdeaa');
+  assert.equal(live.checksum,'4dbe7aa7'); // PS-03 in the four-bar outro
+  assert.equal(Object.fromEntries(live.facts.output.rows)['Ch2 钢琴'], '373 音');
   assert.deepEqual(live.sections.map(s => [s.start, s.end]), [[1, 4], [5, 12], [13, 20], [21, 28], [29, 36], [37, 40]]);
   assert.equal(live.facts.abc.value, 'A 9 · B 15 · C 9');
   assert.equal(Object.fromEntries(live.facts.output.rows)['Ch3 Bass'], '0 音');
-  assert.equal(Object.fromEntries(live.facts.output.rows)['Ch4 PAD'], '19 音');
+  assert.equal(Object.fromEntries(live.facts.output.rows)['Ch4 PAD'], '20 音');
   assert.equal(Object.fromEntries(live.facts.drums.rows)['实际鼓过门'], '无');
   assert.equal(Object.fromEntries(live.facts.drums.rows)['钢琴独奏过门'], '12、16');
 });
